@@ -37,7 +37,35 @@ function project(root) {
 	return { read, names, local };
 }
 
-function knowledge({ read, names, local }, scopes, stages, files, goal) {
+const privatePath = /secret|credential|password|private|\.env|tokens?\./i;
+
+// Rank paths before opening any Markdown. Breadth first keeps top-level guides in budget.
+function references({ names, local }, terms, research) {
+	const queue = ["docs"];
+	const matches = [];
+	for (const dir of queue) {
+		for (const name of names(dir)) {
+			if (!/^[\p{L}\d_ -][\p{L}\d_. -]*$/u.test(name) || privatePath.test(name)) continue;
+			const path = dir + "/" + name;
+			if (!/\.md$/i.test(name)) {
+				if (queue.length < 24 && dir.split("/").length < 3 && local(path, true)) queue.push(path);
+				continue;
+			}
+			const words = path
+				.toLowerCase()
+				.slice(5, -3)
+				.split(/[^\p{L}\d]+/u);
+			const score =
+				terms.filter((term) => term !== "research" && words.includes(term)).length * 4 +
+				(research && /^docs\/(engineering\/)?[\w-]*research\.md$/i.test(path) ? 1 : 0);
+			if (score) matches.push({ path, score: score + Number(/^readme\.md$/i.test(name)) });
+		}
+	}
+	return matches.sort((a, b) => b.score - a.score).slice(0, 8);
+}
+
+function knowledge(projectFiles, scopes, stages, files, goal, gates) {
+	const { read, names, local } = projectFiles;
 	const registry = parse(read(".agents/skill-sources.yaml"), { maxAliasCount: 0 })?.skills ?? {};
 	const ids = Object.keys(registry).filter(
 		(id) =>
@@ -64,8 +92,7 @@ function knowledge({ read, names, local }, scopes, stages, files, goal) {
 	const relevant = (text) => terms.some((term) => text.toLowerCase().includes(term));
 	const sources = [];
 	function add(path, body) {
-		if (sources.length >= 10 || /secret|credential|password|private[-_]?key|\.env|token[s]?\./i.test(path))
-			return;
+		if (sources.length >= 10 || privatePath.test(path)) return;
 		body ??= read(path);
 		if (/-----BEGIN .*PRIVATE KEY|(?:password|secret|api[_-]?key|token)\s*[:=]|bearer\s+\S+/i.test(body))
 			return;
@@ -103,6 +130,7 @@ function knowledge({ read, names, local }, scopes, stages, files, goal) {
 	if (scopes.includes("ui")) {
 		if (files.some((f) => f.startsWith(".agents/dashboard/"))) add(".agents/dashboard/DESIGN.md");
 		add("DESIGN.md");
+		add("docs/design-system.md");
 		add("docs/design-reference.md");
 	}
 	for (const file of files.slice(0, 6)) {
@@ -112,7 +140,14 @@ function knowledge({ read, names, local }, scopes, stages, files, goal) {
 		if (dir) add(dir + "AGENTS.md");
 		add(file);
 	}
-	for (const dir of ["docs", "docs/references", ...skills.map((s) => s.replace("SKILL.md", "references"))])
+	if (
+		stages.includes("design") &&
+		gates.some((g) => ["contract", "permissions", "concurrency", "release", "reviewer"].includes(g))
+	)
+		add("docs/architecture.md");
+	if (gates.includes("release")) add("docs/operations.md");
+	for (const { path } of references(projectFiles, terms, gates.includes("research"))) add(path);
+	for (const dir of skills.map((s) => s.replace("SKILL.md", "references")))
 		for (const name of names(dir))
 			if (/^[\p{L}\d_.-]+\.md$/u.test(name) && relevant(name)) add(dir + "/" + name);
 	return { skills, stageSkills, sources };
@@ -331,6 +366,7 @@ export function plan(input) {
 			stages,
 			files,
 			goal,
+			gates,
 		),
 	};
 }

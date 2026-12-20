@@ -173,3 +173,32 @@ test("JavaScript concurrency retains independent checks without inferred Rust gu
 	const explicit = plan({ goal: "Concurrent writes", files: ["src/index.js"], scopes: ["async"] });
 	assert.ok(explicit.skills.some((path) => path.includes("rust-async")));
 });
+
+test("nested guides rank named references ahead of broad research and skip private links", (t) => {
+	const { root, put } = fixture(t);
+	for (const path of [
+		"product/openfilm/editor.md",
+		"product/openfilm/README.md",
+		"product/OpenMontage-review.md",
+		"private/openfilm.md",
+		"design-system.md",
+		"engineering/product-research.md",
+		"engineering/studio-research.md",
+		"architecture.md",
+		"operations.md",
+	])
+		put("docs/" + path, "Guide " + path);
+	symlinkSync(join(root, "docs/private"), join(root, "docs/openfilm-linked"));
+	const paths = (goal) => plan({ root, goal }).sources.map((s) => s.path);
+	const openfilm = paths("Изучи OpenFilm как референс импорта");
+	assert.equal(openfilm[0], "docs/product/openfilm/README.md");
+	assert.ok(openfilm.includes("docs/product/openfilm/editor.md"));
+	assert.ok(!openfilm.some((path) => /private|linked|OpenMontage/.test(path)));
+	assert.ok(paths("Compare openmontage").includes("docs/product/OpenMontage-review.md"));
+	assert.ok(paths("Research Studio").includes("docs/engineering/studio-research.md"));
+	assert.ok(paths("Изучи аналог").includes("docs/engineering/product-research.md"));
+	assert.ok(paths("Improve UI layout").includes("docs/design-system.md"));
+	assert.ok(paths("Add payment API").includes("docs/architecture.md"));
+	assert.ok(paths("Deploy migration").includes("docs/operations.md"));
+	assert.ok(!paths("Fix typo").includes("docs/architecture.md"));
+});
