@@ -36,4 +36,4 @@ These are fixed regression cases. The counts do not estimate live agent failure 
 
 ## Solo workflow pilot
 
-The [paired reading-list trials](pilot-workflow.md) compare a plain task note with the generated Solo workflow. The report includes first submissions, interrupted work, timings and token usage. Only the offline controls run in harness CI.
+The [paired reading-list trials](pilot-workflow.md) compare a plain task note with the generated Solo workflow. The report includes first submissions, interrupted work, timings and token usage. The [Solo follow-up](solo-overhead.md) repeats the small tasks and adds batch import and concurrent updates. Only the offline controls run in harness CI.

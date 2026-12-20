@@ -23,6 +23,10 @@ For every UI task, including internal tools, templates, and the monitor, apply t
 
 ## Delegation
 
-When a call map, compatibility check, review, or release assessment is required, declare the [additional roles](docs/harness.md#role-assignments) with `--roles` at start. Check assignments with `pnpm workflow status ID`.
+Inspect the request and code first. The lead chooses the [workflow and mode](.agents/CONTEXT.md#mode-and-agents) and respects explicit choices. A solo developer can use any mode.
 
-The lead opens or continues one [workflow](.agents/CONTEXT.md) per routed task. Follow the requested mode. In **Auto** (default), delegate a substantive assignment early for medium work. Split large work across specialists and reserve an independent check. Keep small changes local. Record constraints when delegation is unavailable. In **Solo**, work alone. In **Team**, launch a separate specialist for each stage owned by a role other than lead. The lead records work and results via `work`, `finish`, and `cancel`. Subagents report to the lead and leave workflow writes and further delegation to the lead.
+- **Solo** for local work. Keep planning for changes to access rules or concurrent writes, even in one file. For a small, understood change use `--mode solo --size small`. Start at implementation when eligible. Use `pass`, `verify`, then the delivery `pass`. Skip self-assignments. Only explicitly required roles need assignment records.
+- **Auto** for work that benefits from selective delegation. Delegate a substantive question early on medium tasks. Split large tasks across specialists and reserve an independent check. Record constraints if delegation is unavailable.
+- **Team** for coordinated work with separate stage owners. Launch a separate specialist for each stage owned by a role other than lead.
+
+Only the lead writes workflow state. Use `work`, `finish` and `cancel` for actual assignments. Subagents report to the lead without further delegation.

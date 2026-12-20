@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const generator = fileURLToPath(new URL("../scripts/broccoli.mjs", import.meta.url));
 const dependencies = fileURLToPath(new URL("../node_modules", import.meta.url));
 
-function fixture(t) {
+function fixture(t, compact = false) {
 	const temp = mkdtempSync(join(tmpdir(), "broccoli-scenario-"));
 	t.after(() => rmSync(temp, { recursive: true, force: true }));
 	const project = join(temp, "project");
@@ -52,20 +52,28 @@ function fixture(t) {
 		invoke(project, process.execPath, [".agents/scripts/workflow.mjs", action, "demo", ...args]);
 	const reject = (action, ...args) =>
 		invoke(project, process.execPath, [".agents/scripts/workflow.mjs", action, "demo", ...args], 1);
-	run("start", "feature", "Handle both cases", "--scope", "web", "--mode", "solo");
+	const start = (...flags) => run("start", "feature", "Handle both cases", "--scope", "web", "--mode", "solo", ...flags);
+	if (!compact) start();
 	const tree = join(project, ".work", "trees", "demo");
-	const scenarios = join(tree, "openspec", "changes", "demo", "specs", "example");
+	const delta = "openspec/changes/demo/specs/example";
+	const scenarios = join(compact ? project : tree, delta);
 	mkdirSync(scenarios, { recursive: true });
-	const specFile = join(scenarios, "spec.md");
+	const specFile = join(tree, delta, "spec.md");
 	const spec = [
 		"## ADDED Requirements", "", "### Requirement: Handle cases",
 		"The feature SHALL handle both cases.", "",
 		"#### Scenario: Case A", "- **WHEN** A is requested", "- **THEN** handle A", "",
 		"#### Scenario: Case B", "- **WHEN** B is requested", "- **THEN** handle B", "",
 	].join("\n");
-	writeFileSync(specFile, spec);
-	for (const stage of ["discovery", "requirements", "design", "implement"])
-		run("pass", "Finished " + stage);
+	writeFileSync(join(scenarios, "spec.md"), spec);
+	if (compact) {
+		git("add", "openspec");
+		git("commit", "-m", "Agreed scenarios");
+		assert.match(start("--size", "small"), /active implement/);
+	} else {
+		for (const stage of ["discovery", "requirements", "design", "implement"])
+			run("pass", "Finished " + stage);
+	}
 	const put = (names) => {
 		writeFileSync(join(tree, "apps/web/src/scenario-fixture.json"), JSON.stringify(names));
 		writeFileSync(join(tree, "apps/web/src/scenario-fixture.ts"), "export const implemented = true;\n");
@@ -110,4 +118,27 @@ test("[scenario-evidence] Manual observation is visible", (t) => {
 	assert.match(report(), /Observed B in the local app/);
 	assert.match(report(), /Web checks/);
 	assert.match(run("pass", "Delivery"), /done deliver/);
+});
+
+test("[solo-overhead] Compact Solo keeps evidence and recovery", (t) => {
+	const { run, reject, put, specFile, spec } = fixture(t, true);
+	run("block", "Interrupted");
+	const blocked = run("status");
+	assert.match(blocked, /Case B/);
+	assert.match(blocked, /workflow resume demo/);
+	run("resume", "Continue");
+	writeFileSync(specFile, spec.split("#### Scenario: Case B")[0]);
+	assert.match(reject("pass", "Lost B"), /Scenario titles changed/);
+	writeFileSync(specFile, spec);
+	put(["[demo] Case A"]);
+	run("pass", "Implemented");
+	assert.match(reject("verify", "Incomplete"), /Case B/);
+	run("resume", "Covered both");
+	put(["[demo] Case A", "[demo] Case B"]);
+	run("verify", "Both green");
+	put(["[demo] Case A"]);
+	assert.match(reject("pass", "Stale"), /Candidate changed/);
+	put(["[demo] Case A", "[demo] Case B"]);
+	assert.match(run("pass", "Deliver"), /done deliver/);
+	assert.doesNotMatch(run("status"), /action: (work|finish)/);
 });

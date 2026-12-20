@@ -44,6 +44,14 @@ Starting a linked feature, improvement or bugfix moves an available Next item in
 
 After verify, the final pass at deliver checks the candidate and moves the row into Done with the check and date. Release and OpenSpec archive are separate. A back transition reopens the row in Now and requires another verify before delivery. Without Git, compare candidate files manually as well. Save the roadmap with the work. Use one lead and one writing directory. If a write was interrupted, reconcile the roadmap and history, ensure no write is active before deleting a leftover `.work/roadmap.lock`, and recover the last confirmed stage.
 
+## Selecting a workflow
+
+The lead inspects the task and chooses a route and execution mode. One developer may use several agents. Respect explicit choices. Use Solo for work one agent can safely complete, Auto for selective delegation and Team when distinct owners need to coordinate. An omitted mode still defaults to Auto.
+
+For a small local change, combine analysis with task start. Check the expected behavior, reproduce the defect or measure the baseline, and identify a direct fix first. The [compact example](../.agents/CONTEXT.md#commands) uses `--mode solo --size small` to enter implement. Run the usual implementation pass, verification and delivery pass. The lead does not assign work to itself at each stage.
+
+The CLI retains the full route for research, custom stages, explicit roles and scopes outside backend, web, Vite and end-to-end tests. Existing scenario titles are pinned on compact start. UI changes still require design evidence. Returning to an earlier planning stage with `back` or reclassifying a bugfix restores full planning under the same ID. To use a staged Solo route from the start, omit size. Existing checkpoints keep their current stage and open assignments.
+
 ## Role assignments
 
 | Role | Stage | Output for the lead |
@@ -73,7 +81,7 @@ pnpm workflow finish map-health lead "Call and test map checked against source"
 pnpm workflow status map-health
 ```
 
-At collect, the lead also accepts the analyst's result. After advancing to compare, record contract work and findings in the same way. In Solo, the lead records each role sequentially using the ID `lead`. Auto defaults to medium work and delegates early. The lead can still self-check when the client or the user limits delegation. Team requires a distinct specialist for each stage owner other than lead and each mandatory additional assignment. The CLI records submitted IDs and results. The lead starts and identifies agents in the client.
+At collect, the lead also accepts the analyst's result. After advancing to compare, record contract work and findings in the same way. In Solo, only explicitly requested supplemental checks need separate assignment records using the ID `lead`. These are self-checks. Auto defaults to medium work and delegates early. The lead can still self-check when the client or the user limits delegation. Team requires a distinct specialist for each stage owner other than lead and each mandatory additional assignment. The CLI records submitted IDs and results. The lead starts and identifies agents in the client.
 
 Without `--roles`, additional checks are suggestions. A required assignment needs `work` and `finish` at the same revision as the transition. In Team, the primary role must also finish at that revision. At verify in Team, QA's work, finish and transition must all share one revision even without extra roles. Repeat checks after `back`, `resume`, cancellation or revision changes. Without Git, check file contents manually. If a report finds a defect, fix it or block. The lead evaluates whether the report's claims hold. Publishing requires separate authorization.
 

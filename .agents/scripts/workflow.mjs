@@ -24,7 +24,7 @@ import { checkSkills, parseScopes, showSkills } from "./skills.mjs";
 import { checkRoles } from "./roles.mjs";
 import { checkAssignments, showRoles, validateRoles } from "./role-plan.mjs";
 
-import { ensure, route, routes, roleFor, currentCrew, loadTask, agentId, modeOf, sessionKey, contextKey } from "./tasks.mjs";
+import { ensure, route, routes, compactSolo, roleFor, currentCrew, loadTask, agentId, modeOf, sessionKey, contextKey } from "./tasks.mjs";
 
 // New generated projects need a stable candidate even before git init.
 function projectFiles() {
@@ -83,6 +83,23 @@ function revision(cwd) {
 		if (stat?.isSymbolicLink()) hash.update(readlinkSync(file));
 	}
 	return `${sha}+dirty.${hash.digest("hex")}`;
+}
+
+function showNext(state) {
+	if (state.mode === "solo" && !state.roles?.length) {
+		if (state.status === "blocked")
+			console.log(`solo · resolve the blocker, then use pnpm workflow resume ${state.change} "Resolution"`);
+		else if (currentCrew(state).get("lead")?.action === "work")
+			console.log("solo · finish or cancel the open lead assignment before advancing");
+		else {
+			const command = state.stage === "verify" ? "verify" : "pass";
+			console.log(`solo · after this stage use pnpm workflow ${command} ${state.change} "Result" · no assignments`);
+		}
+	} else {
+		showPlan(state);
+		showRoles(state);
+	}
+	showSkills(state.stage, state.scope);
 }
 
 function showPlan(state) {
@@ -163,12 +180,15 @@ function run([action, id, ...args]) {
 	state.mode = modeOf(state);
 	if (start && state.mode === "auto") state.size ??= "medium";
 	if (state.size !== undefined)
-		ensure(state.mode === "auto" && ["small", "medium", "large"].includes(state.size),
-			"Use --size small, medium or large with Auto");
+		ensure((state.mode === "auto" && ["small", "medium", "large"].includes(state.size)) ||
+			(state.mode === "solo" && state.size === "small"),
+			"Use --size small, medium or large with Auto, or small with Solo");
 	const stages = route(state.route);
 	validateRoles(state, stages);
 	if (start) {
-		state.stage = stages[0];
+		const compact = compactSolo(state, stages);
+		if (!compact && state.mode === "solo") delete state.size;
+		state.stage = compact ? "implement" : stages[0];
 		if (state.route !== "research") state.scenarios = [];
 	}
 	const stage = state.stage;
@@ -204,9 +224,7 @@ function run([action, id, ...args]) {
 		console.log(stringify(state));
 		showRoadmap(id);
 		if (state.status !== "done") {
-			showPlan(state);
-			showRoles(state);
-			showSkills(stage, state.scope);
+			showNext(state);
 		}
 		if (
 			sha !== state.revision ||
@@ -290,6 +308,8 @@ function run([action, id, ...args]) {
 				stages.includes(target) && stages.indexOf(target) <= index,
 				"Return only to the current or an earlier stage",
 			);
+			if (state.mode === "solo" && stages.indexOf(target) < stages.indexOf("implement"))
+				delete state.size;
 			state.stage = target;
 			break;
 		case "reclassify": {
@@ -300,6 +320,7 @@ function run([action, id, ...args]) {
 			actor.fromRoute = state.route;
 			actor.toRoute = "feature";
 			state.route = actor.toRoute;
+			if (state.mode === "solo") delete state.size;
 			const nextStages = route(state.route);
 			validateRoles(state, nextStages);
 			state.stage = nextStages[0];
@@ -362,6 +383,7 @@ function run([action, id, ...args]) {
 			if (start) sweepTrees();
 			if (start ? isolate : state.worktree && !existsSync(".work/trees/" + id)) rollback = createTree(state);
 			const directory = taskDirectory(state);
+			if (start && compactSolo(state, stages)) state.scenarios = readScenarios(directory, id);
 			if (start && !state.scope?.includes("ui")) state.uiBaseline = inDirectory(directory, uiRevision);
 			sha = revision(directory);
 			if (start || rollback) {
@@ -413,9 +435,7 @@ function run([action, id, ...args]) {
 		catch (error) { console.warn("Task complete. Retry workflow cleanup " + id, error.message); }
 	}
 	if (status === "active") {
-		showPlan(state);
-		showRoles(state);
-		showSkills(state.stage, state.scope);
+		showNext(state);
 	}
 }
 try {

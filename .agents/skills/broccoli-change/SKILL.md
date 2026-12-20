@@ -13,7 +13,7 @@ For changes to contracts, data, access, or multiple components, write the propos
 
 The lead sets [scopes](../../CONTEXT.md#task-scopes) with `--scope` and passes relevant skills from `pnpm workflow status ID`. All UI work requires `ui` and a [design system check](../../CONTEXT.md#design-system). For old tasks, use `pnpm workflow skills STAGE SCOPE`.
 
-Keep the task mode and record assignments per AGENTS.md and the router. Subagents report to the lead, who updates the checkpoint. Load the role and inputs for the current stage. Return to the first affected stage when assumptions change. Run [verification](../broccoli-verify/SKILL.md) before deliver. Archive after tasks close.
+Choose the mode after inspection, preserve requested modes and skip routine Solo self-assignments. Record delegated and explicitly required assignments per AGENTS.md and the router. Subagents report to the lead, who updates the checkpoint. Load the role and inputs for the current stage. Return to the first affected stage when assumptions change. Run [verification](../broccoli-verify/SKILL.md) before deliver. Archive after tasks close.
 
 Choose [additional roles](../../../docs/harness.md#role-assignments) by risk. Use explorer to locate unknown owners and contract for API or MCP changes. Declare required results in `--roles` at start and check the current finish before moving on.
 

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { parse } from "yaml";
 import { trials } from "./pilot/inputs.mjs";
+import { scale } from "./pilot/scale.mjs";
 
 // Exercise the fixtures offline. Live Codex sessions are never part of CI.
 test("[pilot-workflow] Paired inputs and independent acceptance controls", t => {
@@ -23,9 +24,40 @@ test("[pilot-workflow] Paired inputs and independent acceptance controls", t => 
 			for (const r of rows) if (!first.has(r.id)) first.set(r.id, r);
 			return ids.map(id => first.get(id)).filter(Boolean);
 		}
+		export function importBatch(rows, owner, items) {
+			const result = [...rows], addedIds = [];
+			for (const { id, url, title } of items) {
+				if (!url.trim() || !title.trim()) throw new TypeError();
+				if (result.some(row => row.owner === owner && row.url === url)) continue;
+				result.push({ id, owner, url, title: title.trim() });
+				addedIds.push(id);
+			}
+			return { rows: result, addedIds };
+		}
+		export function createReadingStore(initial) {
+			const rows = structuredClone(initial);
+			const receipts = new Map();
+			return {
+				list: owner => structuredClone(rows.filter(row => row.owner === owner)),
+				async setRead(owner, { id, read, expectedVersion, requestId }) {
+					const key = JSON.stringify([owner, requestId]);
+					const payload = JSON.stringify([id, read, expectedVersion]);
+					const old = receipts.get(key);
+					if (old) return old.payload === payload
+						? { status: "updated", version: old.version } : { status: "request-conflict" };
+					const row = rows.find(row => row.owner === owner && row.id === id);
+					if (!row) return { status: "missing" };
+					if (row.version !== expectedVersion) return { status: "conflict", version: row.version };
+					row.read = read;
+					row.version++;
+					receipts.set(key, { payload, version: row.version });
+					return { status: "updated", version: row.version };
+				}
+			};
+		}
 	`);
-	for (const [id, { title }] of Object.entries(trials)) {
-		const grader = ["tests/pilot/grade.mjs", id];
+	for (const [id, { title }] of Object.entries({ ...trials, ...scale })) {
+		const grader = [Object.hasOwn(scale, id) ? "tests/pilot/grade-scale.mjs" : "tests/pilot/grade.mjs", id];
 		execFileSync(process.execPath, [...grader, control]);
 		const original = spawnSync(process.execPath, [...grader, join(root, id + "-cold-plain", "library.mjs")]);
 		assert.equal(original.status, 1);
@@ -41,6 +73,12 @@ test("[pilot-workflow] Paired inputs and independent acceptance controls", t => 
 			const checkpoint = join(solo, ".work", id + ".yaml");
 			if (phase === "cold") assert.ok(!existsSync(checkpoint));
 			else {
+				const env = { ...process.env };
+				delete env.NODE_TEST_CONTEXT;
+				const red = spawnSync(process.execPath, ["--test", "--test-reporter=spec", "tests/started.test.mjs"],
+					{ cwd: plain, encoding: "utf8", env });
+				assert.equal(red.status, 1);
+				assert.ok(red.stdout.includes("✖ [" + id + "] " + title), red.stdout + red.stderr);
 				const state = parse(readFileSync(checkpoint, "utf8"));
 				assert.deepEqual([state.mode, state.stage, state.status], ["solo", "implement", "blocked"]);
 				assert.deepEqual(state.scenarios, [title]);
