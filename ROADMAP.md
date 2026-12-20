@@ -10,12 +10,18 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Next
 
-- `solo-overhead` (after pilot-workflow) P1. Remove Solo self-assignments and redundant steps. Repeat the paired Markdown and Solo trials, preserve acceptance and recovery, and check Auto and Team behavior.
+- `solo-overhead` (after pilot-workflow) P1. Let the lead select a route and execution mode after inspection. Fold routine planning into small Solo changes, drop self-assignments and measure three levels of work without losing acceptance or recovery.
+- `adaptive-workflows` (after solo-overhead) P1. Use one plan for chat and Workspace. Select stages, skills and Solo, Auto or Team from the task and project constraints. Honor explicit choices and keep planning read-only.
+- `quality-gates` (after adaptive-workflows) P1. Require evidence for the affected behavior, contracts, UI, permissions and review independently of the chosen stages. Reject stale evidence and weaker plans.
+- `workflow-replanning` (after quality-gates) P1. Revisit the plan when the diff or risk grows. Preserve the task ID, accepted inputs and valid evidence, invalidate affected checks and recover after interruption.
+- `adaptive-evals` (after workflow-replanning) P1. Rerun small, medium and complex tasks with automatic selection, compare Markdown, Solo, Auto and Team, and check quality, recovery, human interventions and cost.
 - `pilot-reading-list` (after pilot-workflow) P1. Run the [first application scenario](docs/architecture.md#first-application-pilot) with PostgreSQL, two users, concurrent updates, lost responses, retries, deletion, migration and recovery.
 - `architecture-boundaries` (after pilot-reading-list) P1. Fail CI on forbidden imports, dependency cycles, bypassed access checks and incompatible contracts using positive and negative fixtures from the pilot.
 
 ## Later
 
+- `agent-lifecycle` (after adaptive-workflows) P2. Derive assignments, outcomes, cancellation and monitor updates from client events, with recovery for missing or duplicate events.
+- `context-budget` (after solo-overhead) P2. Load only relevant stage instructions and skills. Measure their effect and monitor overhead against accepted results and resumed work.
 - `review-independence` (after acceptance-integrity) P1. Distinguish solo self-checks from independently reviewed changes. Require distinct reviewers when requested and show omitted assignments with reasons.
 - `workspace-recovery` P1. Interrupt a parallel integration after patch application and before checkpoint import. Prove recovery without a duplicate patch or lost edits.
 - `feedback-regressions` (after agent-negative-evals) P1. Turn a recurring failure into a reproducible case, compare before and after and run a separate control set before adoption.
