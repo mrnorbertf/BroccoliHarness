@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · Release readiness"
+  short_description: "Check release, smoke tests, rollback, and restore"
+  default_prompt: "Use $broccoli-release. Assess release readiness and recovery."

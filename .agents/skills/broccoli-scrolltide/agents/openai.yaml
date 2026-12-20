@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · Scroll demonstration"
+  short_description: "Show product behavior through scrolling"
+  default_prompt: "Use $broccoli-scrolltide. Design a product demo and check mobile and desktop with normal and reduced motion."

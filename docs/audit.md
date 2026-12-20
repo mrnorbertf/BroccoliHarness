@@ -1,0 +1,19 @@
+# Adoption checklist
+
+Use a disposable checkout to compare the existing workflow with a proposed change. Record the baseline and candidate revisions in a private work log. Share only synthetic inputs and results that the team has cleared for publication.
+
+## Example scenarios
+
+| Sample application | Exercise | Check |
+| --- | --- | --- |
+| Reading list | Import a sample article, interrupt the import and retry | The reader sees one copy. A second account cannot open it |
+| Inventory tracker | Disconnect a device, edit a stock count and reconnect | Both devices agree on the count or show a conflict for review |
+| Room booking | Submit two requests for the same time slot | One reservation succeeds. The other request gets a clear explanation |
+
+## Compare the workflows
+
+1. Choose one scenario and write down the expected result before testing. Identify the commands, approval steps and handoff files that the current project uses.
+2. Run the same scenario from a clean checkout on each revision. Repeat after an interruption. Check that a new session can find the last completed step and resume safely.
+3. Compare outcomes, elapsed time, manual steps and recovery failures. Mark missing measurements as unknown.
+4. Check the files produced by each run. Keep local paths, credentials, real customer records and private repository links out of shared examples.
+5. Document any exceptions and the steps to restore the previous workflow. Follow the [operations guide](operations.md) for deployment and recovery checks.

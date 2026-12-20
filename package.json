@@ -1,0 +1,37 @@
+{
+  "name": "broccoli-harness",
+  "private": true,
+  "version": "0.3.1",
+  "type": "module",
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=24.18"
+  },
+  "scripts": {
+    "broccoli": "node scripts/broccoli.mjs",
+    "dashboard": "pnpm dashboard:build && node .agents/scripts/dashboard.mjs",
+    "dashboard:build": "vite build .agents/dashboard/src",
+    "workflow": "node .agents/scripts/workflow.mjs",
+    "roadmap": "node .agents/scripts/roadmap.mjs",
+    "roles:check": "node .agents/scripts/roles.mjs --originals",
+    "roles:updates": "node .agents/scripts/role-updates.mjs",
+    "skills:check": "node .agents/scripts/skills.mjs --originals",
+    "skills:updates": "node .agents/scripts/skill-updates.mjs",
+    "spec:validate": "openspec validate --all --strict --no-interactive",
+    "check": "pnpm spec:validate && node --test tests/*.test.mjs",
+    "check:ci": "pnpm check && node tests/bootstrap.mjs"
+  },
+  "dependencies": {
+    "smol-toml": "1.9.1",
+    "yaml": "^2.8.2"
+  },
+  "devDependencies": {
+    "@base-ui/react": "1.10.0",
+    "@fission-ai/openspec": "2.4.1",
+    "@tailwindcss/vite": "4.3.5",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwindcss": "4.3.5",
+    "vite": "8.4.4"
+  }
+}

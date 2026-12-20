@@ -1,0 +1,41 @@
+{
+  "name": "broccoli-product",
+  "product": "__PRODUCT__",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=24.18"
+  },
+  "scripts": {
+    "setup": "pnpm install --frozen-lockfile && cargo fetch --locked",
+    "dev": "pnpm --filter web dev",
+    "api": "cargo run --locked",
+    "dashboard": "pnpm dashboard:build && node .agents/scripts/dashboard.mjs",
+    "dashboard:build": "vite build .agents/dashboard/src",
+    "workflow": "node .agents/scripts/workflow.mjs",
+    "roadmap": "node .agents/scripts/roadmap.mjs",
+    "roles:check": "node .agents/scripts/roles.mjs",
+    "roles:updates": "node .agents/scripts/role-updates.mjs",
+    "skills:check": "node .agents/scripts/skills.mjs",
+    "skills:updates": "node .agents/scripts/skill-updates.mjs",
+    "plan": "node .agents/scripts/profile.mjs broccoli.yaml",
+    "spec:validate": "openspec validate --all --strict --no-interactive",
+    "check": "pnpm plan && pnpm workflow check && pnpm spec:validate && cargo fmt --all -- --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked && pnpm --filter web check",
+    "check:ci": "pnpm check && pnpm dashboard:build && pnpm --filter web build && playwright test"
+  },
+  "dependencies": {
+    "smol-toml": "1.9.1",
+    "yaml": "^2.8.2"
+  },
+  "devDependencies": {
+    "@base-ui/react": "1.10.0",
+    "@fission-ai/openspec": "2.4.1",
+    "@playwright/test": "1.66.1",
+    "@tailwindcss/vite": "4.3.5",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwindcss": "4.3.5",
+    "vite": "8.4.4"
+  }
+}

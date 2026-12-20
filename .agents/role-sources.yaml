@@ -1,0 +1,256 @@
+version: 1
+roles:
+  lead:
+    parents:
+      team-orchestrator: Assign work by mode, set write boundaries, and have one lead integrate results.
+      verifier: Accept only evidence from the current revision.
+  analyst:
+    parents:
+      analyst: Separate requirements, testable assumptions, and unknowns. The lead records OpenSpec.
+      spec-flow-analyzer: Branch scenarios at failure before dispatch and after a committed write.
+      code-explorer: Verify the current path in source before refining requirements.
+  architect:
+    parents:
+      api-designer: Align Utoipa, API errors, and client compatibility.
+      workflow-orchestrator: Define transitions, concurrent retries, and rollback without executing operations.
+  implementer:
+    parents:
+      implementer-prompt: Test before and after, report status and blockers.
+      rust-pro: Handle Tokio errors and Axum and Tower boundaries.
+      frontend-developer: Implement React client states with Vite and Base UI.
+  reviewer:
+    parents:
+      task-reviewer-prompt: Separate acceptance from implementation defects.
+      rust-reviewer: Review Rust async locks and error handling in the diff.
+      typescript-reviewer: Review type narrowing and rejected promises.
+      react-reviewer: Check effects, focus, and stale responses.
+      api-reviewer: Verify the public contract and affected consumers.
+      agent-native-reviewer: Verify data visibility and operation outcomes via allowed tools.
+  qa:
+    parents:
+      verifier: Distinguish confirmed, defect, and missing evidence per criterion.
+      pr-test-analyzer: Map tests to behavior and uncovered branches.
+      accessibility-runtime-tester: Check keyboard, focus, and recovery and record accessibility limits.
+      testing-evidence-collector: Verify appearance and operation effects through distinct evidence.
+      playwright-tester: Reproduce and retry in an isolated Chromium via project Playwright.
+  release:
+    parents:
+      deployment-verification-agent: Assess release readiness, stop criteria, and rollback checks without publishing.
+      data-migration-reviewer: Verify data and schema invariants.
+  explorer:
+    parents:
+      explorer: Read and reference files and symbols without editing or choosing a design.
+      code-explorer: Trace the path from entry to data and tests.
+  contract:
+    parents:
+      api-reviewer: Map client and server versions, incompatibilities, and migration.
+      agent-native-reviewer: Compare allowed MCP operations with HTTP and UI without broadening access.
+
+sources:
+  accessibility-runtime-tester:
+    repo: github/awesome-copilot
+    path: agents/accessibility-runtime-tester.agent.md
+    commit: ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b
+    blob: ba789a0de55a2c59eda2a52b61c774288c1d9165
+    sha256: 53d57ab559cf81776e794a1858f14990f7e8ef953c439fbc1673efef5ebdb75a
+    license: MIT
+    notice: github.md
+    noticeSha256: e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823
+  agent-native-reviewer:
+    repo: EveryInc/compound-engineering-plugin
+    path: skills/ce-code-review/references/personas/agent-native-reviewer.md
+    commit: 2797c4f322fdd0a11a7f3b1087599fa84442f084
+    blob: 4453ffd2a310588122a2fb41a850f5febf994c07
+    sha256: 13a0b4e982270d15117f8ecf69fe1a7fe680b1224202cd9e012e09fec6103852
+    license: MIT
+    notice: EveryInc.md
+    noticeSha256: 61d89de7646effdaba2d0a4ab7bd0eba60b4094b83efe5bc73c7940e43e93fc6
+  analyst:
+    repo: Yeachan-Heo/oh-my-codex
+    path: prompts/analyst.md
+    commit: 384ce6532caa790330d2086c76759f0c5aec297b
+    blob: 1b01b952b9a9aac071784462a53804f0dc6a5283
+    sha256: c4f74fb651155bb39281ea97fb582d22b6d5e8b33b45073633ec11baf1baa7f9
+    license: MIT
+    notice: Yeachan-Heo.md
+    noticeSha256: 4fd42de3188b327edb30d8997f8669b590ccfde847bb85af2e73a5c7161d4ec0
+  api-designer:
+    repo: VoltAgent/awesome-claude-code-subagents
+    path: categories/01-core-development/api-designer.md
+    commit: d58092ecba03def44ffe690bd7deeecef6f01a07
+    blob: 46a05f5e73c57c1b258de54331beebd5c982a3ed
+    sha256: dc8547318598b6abecfad8d3c5709c9bb21fc38c2e5f5b4f452bb02f668df1be
+    license: MIT
+    notice: VoltAgent.md
+    noticeSha256: 8ed27772f4430d6e3815599b849c1b6e59088671133ef67e9b1be4acef2b75da
+  api-reviewer:
+    repo: Yeachan-Heo/oh-my-codex
+    path: prompts/api-reviewer.md
+    commit: 384ce6532caa790330d2086c76759f0c5aec297b
+    blob: 750172a89555c60ec47a51cbcdd6074040ed1cab
+    sha256: ff3b4a765c7122189261407feb4683f79faad5b85994075af5e8afa5aa09b096
+    license: MIT
+    notice: Yeachan-Heo.md
+    noticeSha256: 4fd42de3188b327edb30d8997f8669b590ccfde847bb85af2e73a5c7161d4ec0
+  code-explorer:
+    repo: affaan-m/ECC
+    path: agents/code-explorer.md
+    commit: 555c441111f6f208982c5f46f8e2c6805e9f91fa
+    blob: a97d0c3ce35f0493273f448fb70ec6f72f8c8278
+    sha256: 3dbb33769147f6c7ffb739c550b7b8867e1b8ea84f1179197fdbc3028dc34fb7
+    license: MIT
+    notice: affaan-m.md
+    noticeSha256: 326146379f01bb137c0a5d3c54770c1aa31076705c8b88a7f6b26a460f6221b2
+  data-migration-reviewer:
+    repo: EveryInc/compound-engineering-plugin
+    path: skills/ce-code-review/references/personas/data-migration-reviewer.md
+    commit: 2797c4f322fdd0a11a7f3b1087599fa84442f084
+    blob: ef24165e0dd65292a4531737bdaa9381889f51ae
+    sha256: 15ea857bc64c287a16b1b07c074a3bef5d69a19c667b40efba30cfb0268950bd
+    license: MIT
+    notice: EveryInc.md
+    noticeSha256: 61d89de7646effdaba2d0a4ab7bd0eba60b4094b83efe5bc73c7940e43e93fc6
+  deployment-verification-agent:
+    repo: EveryInc/compound-engineering-plugin
+    path: skills/ce-code-review/references/personas/deployment-verification-agent.md
+    commit: 2797c4f322fdd0a11a7f3b1087599fa84442f084
+    blob: 2efc784e35fd6fd2a703b884a9d1812fad7a644e
+    sha256: cae04a513e0bb5314865722e03a4fe2308170ac08c969bfe7b2056ec3f4645c1
+    license: MIT
+    notice: EveryInc.md
+    noticeSha256: 61d89de7646effdaba2d0a4ab7bd0eba60b4094b83efe5bc73c7940e43e93fc6
+  explorer:
+    repo: affaan-m/ECC
+    path: .codex/agents/explorer.toml
+    commit: 555c441111f6f208982c5f46f8e2c6805e9f91fa
+    blob: 0d2fec0871ed2d4a2a06a64d4bc960f63cba6b78
+    sha256: 60261322fc3888d03a6739dbb500ae51c8fef4676df825a23b609a325116bc0b
+    license: MIT
+    notice: affaan-m.md
+    noticeSha256: 326146379f01bb137c0a5d3c54770c1aa31076705c8b88a7f6b26a460f6221b2
+  frontend-developer:
+    repo: wshobson/agents
+    path: plugins/frontend-mobile-development/agents/frontend-developer.md
+    commit: ec7a90c03fcb6a453bf79e14de611b23d04c1c53
+    blob: 01b212677f075d1cc1fed742272fbefd6e02b4c1
+    sha256: 5f2ac8f077913cd0921139003583f6d77766239f0638eb17fe555e852c603a26
+    license: MIT
+    notice: wshobson.md
+    noticeSha256: f89abb55d9f073f38f1703e4518f0613c788c6174be7f13b8dfe48a1c076c746
+  implementer-prompt:
+    repo: obra/superpowers
+    path: skills/subagent-driven-development/implementer-prompt.md
+    commit: 522986dabe61efd8bee711a6ffe30df679cf6195
+    blob: a14d5b64a84ada9c4baea59d0cf7b3b6353df016
+    sha256: b8ddb561a3a0e881be025f89f96978d9bacd9c07e117a4f75104362534f8b2f0
+    license: MIT
+    notice: obra.md
+    noticeSha256: a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400
+  playwright-tester:
+    repo: github/awesome-copilot
+    path: agents/playwright-tester.agent.md
+    commit: ccf3a00b8ff9e1f885aa0b6d6599d04ec11d226b
+    blob: 809af0e3303952d7cdbcef52a87ec659d25bedcd
+    sha256: 67b9e4210df2fff06ed111fbcc67261f90f36cd3d4ff5b09dadaa4c31772b079
+    license: MIT
+    notice: github.md
+    noticeSha256: e32449d23085399adc1222f7a17408b730550258e51627c153cb108ca9955823
+  pr-test-analyzer:
+    repo: affaan-m/ECC
+    path: agents/pr-test-analyzer.md
+    commit: 555c441111f6f208982c5f46f8e2c6805e9f91fa
+    blob: 07bf41ebda6590a73a274e4598e3a00dc654a919
+    sha256: 5432aaf7e5fcb0813ac21828382971cc00f17d56ee95eac6d0ce180fc5d58016
+    license: MIT
+    notice: affaan-m.md
+    noticeSha256: 326146379f01bb137c0a5d3c54770c1aa31076705c8b88a7f6b26a460f6221b2
+  react-reviewer:
+    repo: affaan-m/ECC
+    path: agents/react-reviewer.md
+    commit: 555c441111f6f208982c5f46f8e2c6805e9f91fa
+    blob: 789f22007aa2b6bc3ca45f0b3baee78f087484ac
+    sha256: cbc32f10fd330b6d97849fe02402611d9e40a979bc21fc45c8456c2e74787de6
+    license: MIT
+    notice: affaan-m.md
+    noticeSha256: 326146379f01bb137c0a5d3c54770c1aa31076705c8b88a7f6b26a460f6221b2
+  rust-pro:
+    repo: wshobson/agents
+    path: plugins/systems-programming/agents/rust-pro.md
+    commit: ec7a90c03fcb6a453bf79e14de611b23d04c1c53
+    blob: 78dd8db88ec8c09d017d7e9040f394d1e4ba7215
+    sha256: a327490f71278df0276b4e7dcc3991d45ace4a09cc068cf1632f5ec6fec11b52
+    license: MIT
+    notice: wshobson.md
+    noticeSha256: f89abb55d9f073f38f1703e4518f0613c788c6174be7f13b8dfe48a1c076c746
+  rust-reviewer:
+    repo: affaan-m/ECC
+    path: agents/rust-reviewer.md
+    commit: 555c441111f6f208982c5f46f8e2c6805e9f91fa
+    blob: 380fb0d9fb3753fcdb7f8b80343a35e9fd6cbe8d
+    sha256: 10af67c5764677596d43f32a952d8ec28662bb353fd986d726daefd3382ebeca
+    license: MIT
+    notice: affaan-m.md
+    noticeSha256: 326146379f01bb137c0a5d3c54770c1aa31076705c8b88a7f6b26a460f6221b2
+  spec-flow-analyzer:
+    repo: EveryInc/compound-engineering-plugin
+    path: skills/ce-plan/references/agents/spec-flow-analyzer.md
+    commit: 2797c4f322fdd0a11a7f3b1087599fa84442f084
+    blob: 6dede8fec2c805498a482bb439e821f1dc530f7c
+    sha256: 4fc6159809372c0e185e29d203c7d7f112e03792589b55431627cdeb2b6163bb
+    license: MIT
+    notice: EveryInc.md
+    noticeSha256: 61d89de7646effdaba2d0a4ab7bd0eba60b4094b83efe5bc73c7940e43e93fc6
+  task-reviewer-prompt:
+    repo: obra/superpowers
+    path: skills/subagent-driven-development/task-reviewer-prompt.md
+    commit: 522986dabe61efd8bee711a6ffe30df679cf6195
+    blob: 4cf7860a45d386800fc3eaa6f346210146f3c397
+    sha256: 61a04c2fb29907887d8babee1594f5e35ae26d461e7e584f5b7c283215165e08
+    license: MIT
+    notice: obra.md
+    noticeSha256: a37e0e9697144819e1d965176ac4ae5bc3fa02d11e7812036bbcadf6dafe2400
+  team-orchestrator:
+    repo: Yeachan-Heo/oh-my-codex
+    path: prompts/team-orchestrator.md
+    commit: 384ce6532caa790330d2086c76759f0c5aec297b
+    blob: a57c62f5e6cbd7ba2a66b24db99eda96baea2a58
+    sha256: 86dd2852fd5364cec32882409d1837bab239468754e360a84fd8325eb93c7d2a
+    license: MIT
+    notice: Yeachan-Heo.md
+    noticeSha256: 4fd42de3188b327edb30d8997f8669b590ccfde847bb85af2e73a5c7161d4ec0
+  testing-evidence-collector:
+    repo: msitarzewski/agency-agents
+    path: testing/testing-evidence-collector.md
+    commit: dca2ec4dfad654e7e0b355786aa79566ecdeb7d1
+    blob: 321ce36bd2586254b0d7194c5f62965204170532
+    sha256: ff1868ae89f3be62f6f0da1fc8693582f18578c77751b8a65a53169ef15ececd
+    license: MIT
+    notice: msitarzewski.md
+    noticeSha256: 9a45258434d5cedf0af73c9ad4771373701225038d246c49219026c33677f66f
+  typescript-reviewer:
+    repo: affaan-m/ECC
+    path: agents/typescript-reviewer.md
+    commit: 555c441111f6f208982c5f46f8e2c6805e9f91fa
+    blob: c72b2edd6acfbd3b2ed6f82241c841d359d13afa
+    sha256: 33753b05487c1aae4235fbff901cceb646735316015f79401569958d1507d2e4
+    license: MIT
+    notice: affaan-m.md
+    noticeSha256: 326146379f01bb137c0a5d3c54770c1aa31076705c8b88a7f6b26a460f6221b2
+  verifier:
+    repo: Yeachan-Heo/oh-my-codex
+    path: prompts/verifier.md
+    commit: 384ce6532caa790330d2086c76759f0c5aec297b
+    blob: ed118e2710eeb1f80ce0c1347e795e6f4f78d990
+    sha256: fbcd52e789aa580b9f3b75cb46a6d4a48b3c79581551e5f6298bd92f57291bc0
+    license: MIT
+    notice: Yeachan-Heo.md
+    noticeSha256: 4fd42de3188b327edb30d8997f8669b590ccfde847bb85af2e73a5c7161d4ec0
+  workflow-orchestrator:
+    repo: VoltAgent/awesome-claude-code-subagents
+    path: categories/09-meta-orchestration/workflow-orchestrator.md
+    commit: d58092ecba03def44ffe690bd7deeecef6f01a07
+    blob: d0095491a2cf4950f3b6a0979f59d90497875ac7
+    sha256: a16503ee948611597be642f6228ecb149de743b37c7e29e526c45cba0062b57d
+    license: MIT
+    notice: VoltAgent.md
+    noticeSha256: 8ed27772f4430d6e3815599b849c1b6e59088671133ef67e9b1be4acef2b75da

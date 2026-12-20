@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · React composition"
+  short_description: "Simplify a reusable component API"
+  default_prompt: "Use $broccoli-vercel-composition-patterns. Simplify the API of a reusable component."

@@ -1,0 +1,20 @@
+---
+name: broccoli-adopt
+description: Adopt or upgrade BroccoliHarness in a repository with its own rules, stack, and OpenSpec.
+---
+
+# Adopt the harness
+
+Map existing AGENTS, CLAUDE, .agents, .codex, worktrees, CI, specs, and handoffs. Use the [adoption checklist](../../../docs/audit.md) to compare workflows and verify the current SHA.
+
+Generate a temporary reference with the same CLI. Compare only the relevant instructions, routes, roles, and scripts. On upgrades, compare the old reference, local copy, and new reference. Keep owners, manual checks, and exceptions. Never overwrite a project directory with the template.
+
+For application agents, compare the [standard](../../../docs/product-agents.md), [interaction guide](../../../docs/product-agent-experience.md), profile, broccoli-ai and scope selector together. Preserve existing grants and disabled features. Verify `pnpm workflow skills implement ai,mcp` prints broccoli-ai once. Older runners can use the local skill directly until upgraded.
+
+Transfer each adapted skill with its [registry entry](../../skill-sources.yaml), license notice, and CLI support. Keep local changes separate from the parent version. Run `pnpm skills:check` and `pnpm workflow skills verify api,web`. See [upgrade steps](../../../docs/skills.md#upgrading).
+
+Map local setup, check, check:ci, and spec:validate to working commands. The full runner needs Node, pnpm, yaml, and smol-toml. For another stack, start with Markdown and document the differences. Exercise a bugfix through failure and recovery in a test directory. Record .agents/VERSION, deviations, evidence, and rollback.
+
+When transferring [roles](../../../docs/harness.md#role-assignments), compare TOML, the [registry](../../role-sources.yaml), licenses, runner, validation scripts, dependencies, and lockfile. Run `pnpm roles:check` and `pnpm workflow roles verify api,web`. Preserve existing `--roles` assignments.
+
+For 0.3.1, compare the YAML with [route stages](../../../docs/harness.md#routes). Transfer workflow modules including `.agents/scripts/roadmap.mjs`, the [roadmap skill](../broccoli-roadmap/SKILL.md), and the product's own ROADMAP.md. Preserve priorities. Run `pnpm roadmap check` and `pnpm workflow check`. If a linked task at deliver lacks roadmapDigest, run `pnpm workflow back ID verify "Workflow upgrade"` and gather fresh evidence. Validate the local OpenSpec version and lockfile with `pnpm spec:validate`.

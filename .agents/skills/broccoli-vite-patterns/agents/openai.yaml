@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · Vite build"
+  short_description: "Check the Vite build and proxy"
+  default_prompt: "Use $broccoli-vite-patterns. Check the Vite build and proxy."

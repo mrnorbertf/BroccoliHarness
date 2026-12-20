@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="262" viewBox="0 0 920 262" role="img" aria-labelledby="title desc">
+  <title id="title">Verification and recovery on the feature route</title>
+  <desc id="desc">After implementation the lead runs workflow verify. Passing CI on the same revision allows delivery. If verification fails, return to implementation for a fix, then verify again.</desc>
+  <defs>
+    <marker id="forward" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 8 4 0 8Z" fill="#13563c"/></marker>
+    <marker id="back" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 8 4 0 8Z" fill="#914015"/></marker>
+    <style>
+      text { text-anchor: middle; font: 600 24px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; fill: #172c24 }
+      .hint { font: 17px ui-monospace,Menlo,Consolas,monospace; fill: #40594c }
+      .alert { fill: #914015 }
+      .white { fill: white }
+    </style>
+  </defs>
+  <rect width="920" height="262" rx="20" fill="#f5f6ee"/>
+  <g stroke="#13563c" stroke-width="3" fill="none" marker-end="url(#forward)">
+    <path d="M230 74H330"/><path d="M570 74H685"/>
+  </g>
+  <path d="M450 122V165Q450 204 411 204H165Q126 204 126 165V127" fill="none" stroke="#914015" stroke-width="3" marker-end="url(#back)"/>
+  <rect x="26" y="27" width="204" height="94" rx="14" fill="white" stroke="#dce3db"/>
+  <rect x="336" y="27" width="234" height="94" rx="14" fill="#13563c"/>
+  <rect x="690" y="27" width="204" height="94" rx="14" fill="#c6f390"/>
+  <text x="128" y="69">Implement</text><text x="128" y="97" class="hint">code + tests</text>
+  <text x="453" y="69" class="white">Verify</text><text x="453" y="97" class="hint white">pnpm check:ci</text>
+  <text x="792" y="69">Deliver</text><text x="792" y="97" class="hint">final pass</text>
+  <text x="627" y="57" class="hint">pass</text>
+  <text x="286" y="179" class="hint alert">back → implement</text>
+  <rect x="488" y="153" width="406" height="83" rx="14" fill="#fff0dc"/>
+  <text x="691" y="187" class="alert">Check failed?</text><text x="691" y="215" class="hint alert">Fix the cause and verify again.</text>
+</svg>

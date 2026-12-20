@@ -1,0 +1,14 @@
+---
+name: broccoli-handoff
+description: Resume a Broccoli task after a session change, blocker, or changed input. Prepare a handoff.
+---
+
+# Hand off a task
+
+Check the [roadmap](../broccoli-roadmap/SKILL.md) and dependencies with `pnpm roadmap`.
+
+Run `pnpm workflow status ID` per the [router](../../CONTEXT.md). Compare branch, SHA, diff, profile, OpenSpec tasks, and artifacts. If inputs differ, mark dependent results stale and return with back. Resume a blocker with evidence it was resolved.
+
+Record ID, stage, status, requirement paths, owner decisions, checks and results, limitations, and one next action. Keep the task list in tasks.md. For another machine, attach an approved anonymized .work record to the change. Exclude tokens, dumps, and private documents.
+
+Include required roles from the checkpoint. After back or resume, repeat current stage assignments. Check revisions before relying on reports.

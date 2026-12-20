@@ -1,0 +1,135 @@
+# BroccoliHarness
+
+Generate a standalone **React + Rust** project and give your coding agent a way to carry a change from a request to a verified handoff. The app, instructions, tests and task history live in the project. You can close this repository after generation.
+
+[Run the starter](#run-the-starter) · [Give an agent a task](#give-an-agent-a-task) · [Watch the work](#watch-the-work) · [Verify a change](#verify-a-change)
+
+<picture>
+  <source media="(prefers-reduced-motion: no-preference)" srcset="docs/images/generate.svg">
+  <img width="920" src="docs/images/generate.png" alt="A garden profile becomes a React web app, an Axum API and project-local workflow tools and tests.">
+</picture>
+
+Follow one request from the [React button](templates/product/apps/web/src/main.tsx) to the [Rust handler](templates/product/apps/backend/src/main.rs) and the [retry test](templates/product/e2e/health.spec.ts). Use that path as a working example for your first feature.
+
+## Run the starter
+
+Use Node 24.18+, pnpm 11.25.0 and Rust 1.98.0 with Cargo, rustfmt and Clippy on your PATH. On macOS or Linux, start in the BroccoliHarness root with a fresh destination.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm broccoli create garden --out ../garden
+cd ../garden
+pnpm setup
+pnpm check
+```
+
+If you just installed rustup and your shell cannot find Cargo, run `. "$HOME/.cargo/env"`. Open two terminals in `garden`. Run `pnpm api` in one and `pnpm dev` in the other.
+
+1. Open the [web app](http://127.0.0.1:5173), then select **Check API**. Look for **API available**.
+2. Stop the API and try again. The page explains the failure and keeps the button focused.
+3. Restart the API. With focus back in the page, press **Enter** to retry. You can inspect the [OpenAPI schema](http://127.0.0.1:3100/api/openapi.json) while the server runs.
+
+Stop both dev processes before the automated run. Playwright starts its own servers on ports 3100 and 5173.
+
+```sh
+pnpm exec playwright install --only-shell chromium
+pnpm check:ci
+```
+
+The tests cover duplicate submissions, a dropped request, malformed JSON, keyboard recovery and browser isolation. The [generated README](templates/product/README.md) includes setup and headed browser instructions.
+
+<details>
+<summary><strong>Choose a design, use a YAML profile or bring an existing project</strong></summary>
+
+From the harness root, pick one of these paths before creating the project. Each creation command needs an unused destination.
+
+- **Choose a style.** Run `pnpm broccoli init garden --brief "Family task planner" --out ../garden`. Compare three references, select one to download its guide, or press Enter to skip the download. The wizard saves your brief in `DESIGN.md`. For a local guide or custom sources, see [design options](docs/design.md).
+- **Preview a profile.** Try the [minimal profile](examples/minimal.yaml), [design choices](examples/design.yaml) or [reading list profile](examples/reading-list.yaml). Inspect implied dependencies before generation.
+
+```sh
+pnpm broccoli plan examples/reading-list.yaml
+pnpm broccoli create --config examples/reading-list.yaml --out ../reading-list-pilot
+```
+
+- **Work in chat.** Ask [`$broccoli-create`](.agents/skills/broccoli-create/SKILL.md) to compare designs for a new product. For an existing repo, use [`$broccoli-adopt`](.agents/skills/broccoli-adopt/SKILL.md) to preserve local rules and review conflicts.
+
+**Generated today** · React, TypeScript, Vite, Base UI and Tailwind, plus Axum, Tokio, Utoipa, OpenAPI, OpenSpec, lockfiles and CI. Optional modules, native clients, Graphify and deployment profiles are [plans](docs/platform.md). Generation leaves Git initialization, external integrations and infrastructure provisioning to you.
+
+</details>
+
+## Give an agent a task
+
+In the generated project, fill in `docs/project-profile.md` and run `pnpm roadmap next`. The first goal is a draft. Give the agent a concrete action and a way to tell whether it worked.
+
+> Use the Broccoli feature workflow. Replace the draft first scenario with `add-task`. A user can type a title and press Enter to add a task. Reject blank titles. If the response is lost, retrying must leave exactly one row. Show me the test that proves it.
+
+The lead uses the same ID in [the roadmap](docs/harness.md#roadmap), the workflow and the OpenSpec change. After a break, ask the next agent to resume `add-task`. It can inspect the recorded stage and compare earlier results with the current files.
+
+**Prefer the terminal?** In the project’s `ROADMAP.md`, replace the draft under **Next** with the line below. Then start the task once. Give the resulting ID to your agent. The CLI records the task. Your agent client runs the work.
+
+```md
+- `add-task` Add a task from one line of text. Reject blank titles and prevent duplicates on retry.
+```
+
+```sh
+pnpm workflow start add-task feature "Add a task from one line of text" --scope api,web,ui
+pnpm workflow status add-task
+```
+
+| Choose a route | What the agent does first | Where it ends |
+| --- | --- | --- |
+| [Feature](.agents/workflows/feature.yaml) | Define observable behavior and failure cases | Verified handoff |
+| [Bugfix](.agents/workflows/bugfix.yaml) | Reproduce the defect | Verified fix |
+| [Improvement](.agents/workflows/improvement.yaml) | Measure a baseline | Comparison against the baseline |
+| [Research](.agents/workflows/research.yaml) | Gather sources and compare options | Findings and an experiment |
+
+## Build an agent into your application
+
+Use the [product agent standard](docs/product-agents.md) to specify what an application agent may read, change and remember. The [interaction guide](docs/product-agent-experience.md) covers conversation, approvals, voice and editable results. Both travel with every generated project. The starter runs without a model or provider credentials.
+
+Run `pnpm workflow skills design ai,ui` to inspect the guidance. Include `ai` in the feature scope and add `mcp` for MCP integration. See the [article-to-task example](docs/product-agents.md#worked-scenario).
+
+## Watch the work
+
+Run `pnpm dashboard` in the project and open the [task monitor](http://127.0.0.1:4317). Select a task to see the active stage, assignments and event log. In this example the API retry test passed and the web agent is still working on focus recovery.
+
+[![Local task monitor with sample data. Add-task is at implementation, three of six stages complete. A second research task is blocked.](docs/images/task-monitor.png)](docs/images/task-monitor.png)
+
+**Auto** lets the lead delegate independent work. Choose **Solo** for one agent or **Team** for a separate specialist at each non-lead stage. Set `--mode solo` or `--mode team` at start. The [nine roles](docs/harness.md#role-assignments) have [model and effort defaults](docs/agent-models.md).
+
+The stage and scope select relevant instructions. Preview them without starting a task.
+
+```sh
+pnpm workflow roles verify api,web
+pnpm workflow skills verify api,web,ui
+pnpm workflow skills design creative,landing
+pnpm workflow skills verify visualize
+```
+
+Use `--roles explorer,contract` at start to require a call map and compatibility review. For open-ended writing or layout, use `creative`. For a scroll demo or interactive explanation, use `landing` or `visualize`. Both include `ui`. See the [skill catalog](docs/skills.md) and [scope guide](.agents/CONTEXT.md#task-scopes).
+
+## Verify a change
+
+![Implementation leads to verification. A passing check allows delivery. A failed check sends the task back for a fix and another run.](docs/images/verify.svg)
+
+On the feature route the lead records discovery, requirements and design before implementation. At **verify**, `pnpm workflow verify` runs `pnpm check:ci` and checks that the candidate stayed unchanged. For UI work, `--ds` records design decisions at design and actual keyboard, viewport, motion and recovery checks at verify.
+
+- **A test failed.** Inspect `pnpm workflow status add-task`. Use `pnpm workflow back add-task implement "Fix the duplicate after retry"` for a code fix, or resolve an environment issue and use `resume`. Verify again.
+- **Checks passed.** Review the evidence and finish delivery with `pass`. The linked goal moves to **Done**. Publication is a separate decision.
+
+[Workflow commands and recovery](.agents/CONTEXT.md) · [Design system](.agents/dashboard/DESIGN.md) · [Isolated browser sessions](.agents/CONTEXT.md#agent-browser)
+
+## Work on BroccoliHarness itself
+
+Run these in the **harness root**. OpenSpec 2.4.1 is pinned in both repositories. Use `pnpm exec openspec` from the one you are working in.
+
+| Command | What it checks |
+| --- | --- |
+| `pnpm check` | Strict OpenSpec validation, generation, profile conflicts, links, roles, workflows and recovery |
+| `pnpm check:ci` | All of the above plus a clean temporary project, dependency installation, builds and headless Chromium tests for the app and monitor |
+| `pnpm skills:check` and `pnpm roles:check` | Local provenance and pinned upstream snapshots |
+| `pnpm skills:updates` and `pnpm roles:updates` | Upstream changes on GitHub, leaving local adaptations untouched |
+
+The first clean run needs network access, free ports and Chromium system dependencies. When extending the [template](templates/product/), update its [file manifest](templates/files.txt), tests and docs. The generator writes `broccoli.yaml`, `.agents/VERSION` and any selected design reference separately.
+
+[Roadmap](ROADMAP.md) · [Architecture](docs/architecture.md) · [Decisions](docs/decisions.md) · [Operations](docs/operations.md) · [Agent workflow](docs/harness.md) · [Adoption checklist](docs/audit.md)

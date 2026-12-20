@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · HTTP with Axum and Tower"
+  short_description: "Implement and test an Axum route"
+  default_prompt: "Use $broccoli-axum-development. Implement and verify an Axum route."

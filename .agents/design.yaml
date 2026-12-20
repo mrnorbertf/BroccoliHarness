@@ -1,0 +1,60 @@
+guide:
+  title: Design system and style
+  options:
+    shadcn:
+      name: shadcn.io
+      url: https://www.shadcn.io/design
+      hint: Choose a site from the gallery and download DESIGN.md
+    getdesign:
+      name: getdesign.md
+      url: https://getdesign.md/
+      hint: Compare analyses of familiar sites
+    designmd:
+      name: DESIGNmd
+      url: https://designmd.ai/
+      hint: Search by style and palette, then download or copy the guide
+    sitepeel:
+      name: Sitepeel
+      url: https://sitepeel.dev/design-md/
+      hint: Get DESIGN.md from a URL or catalog
+    makemymd:
+      name: MakeMyMD
+      url: https://www.makemymd.com/en/
+      hint: Build a guide from your site, logo, or brand book
+logo:
+  title: Logo and branding
+  options:
+    recraft:
+      name: Recraft
+      url: https://www.recraft.ai/studio
+      hint: Create a vector mark from a brief
+    looka:
+      name: Looka
+      url: https://looka.com/logo-maker/
+      hint: Choose a logo and brand kit from examples
+icons:
+  title: Icons
+  options:
+    lucide:
+      name: Lucide
+      url: https://lucide.dev/
+      hint: Use a set of outline SVG icons
+    recraft:
+      name: Recraft
+      url: https://www.recraft.ai/generate/icons
+      hint: Generate a series in one style
+landing:
+  title: Animated landing page with AI
+  options:
+    aura:
+      name: Aura
+      url: https://www.aura.build/browse/components/animation
+      hint: Choose a motion example and adapt the page
+    imagera:
+      name: Imagera CinePage
+      url: https://imagera.ai/cinematic-page-builder
+      hint: Drive video with scrolling
+    emergent:
+      name: Emergent
+      url: https://emergent.sh/ai-landing-page-builder/animated
+      hint: Describe step animations and a signup form

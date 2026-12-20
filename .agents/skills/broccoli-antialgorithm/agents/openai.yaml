@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · Ideas and copy"
+  short_description: "Choose an idea grounded in the product"
+  default_prompt: "Use $broccoli-antialgorithm. Propose a heading and layout based on a real user scenario."

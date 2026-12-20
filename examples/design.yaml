@@ -1,0 +1,9 @@
+product: garden
+platforms:
+  web: true
+design:
+  guide: shadcn
+  sites: [linear.app, stripe.com]
+  logo: recraft
+  icons: lucide
+  landing: aura

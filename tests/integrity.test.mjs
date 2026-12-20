@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import {
+	cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
+	rmSync, symlinkSync, writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join, relative, resolve } from "node:path";
+import test from "node:test";
+import { parse } from "yaml";
+import { route } from "../.agents/scripts/tasks.mjs";
+
+const read = (path) => readFileSync(path, "utf8");
+function scratch(t) {
+	const dir = mkdtempSync(join(tmpdir(), "broccoli-integrity-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	return dir;
+}
+
+test("generation copies only the manifest, even with local agent files", (t) => {
+	const dir = scratch(t);
+	for (const entry of ["scripts", "package.json", ".agents", ".codex", "docs", "templates"])
+		cpSync(entry, join(dir, entry), {
+			recursive: true,
+			filter: (path) => !["node_modules", "dist", "target", "test-results", ".work"].includes(basename(path)),
+		});
+	symlinkSync(resolve("node_modules"), join(dir, "node_modules"), "dir");
+	for (const path of [".agents/dashboard/dist", ".agents/.work"])
+		mkdirSync(join(dir, path), { recursive: true });
+	for (const file of [".agents/dashboard/dist/local.md", ".agents/.work/local.yaml", ".codex/agents/local.toml", ".agents/scripts/local.mjs"])
+		writeFileSync(join(dir, file), "local");
+	execFileSync(process.execPath, ["scripts/broccoli.mjs", "create", "pilot"], { cwd: dir });
+	const output = readdirSync(join(dir, "pilot"), { recursive: true, withFileTypes: true })
+		.filter((entry) => entry.isFile())
+		.map((entry) => relative(join(dir, "pilot"), join(entry.parentPath, entry.name)));
+	const expected = read("templates/files.txt").trim().split("\n");
+	assert.deepEqual(output.sort(), [...expected, "broccoli.yaml", ".agents/VERSION"].sort());
+	const cwd = join(dir, "pilot");
+	const check = () => execFileSync(process.execPath, [".agents/scripts/workflow.mjs", "check"], {
+		cwd, stdio: "pipe",
+	});
+	const feature = join(cwd, ".agents/workflows/feature.yaml");
+	writeFileSync(feature, read(feature).replace("  - implement\n", ""));
+	assert.throws(check, /feature.*implement/);
+});
+
+test("reference workflows keep the documented stage order", () => {
+	const expected = {
+		feature: "discovery requirements design implement verify deliver",
+		improvement: "discovery baseline design implement verify deliver",
+		bugfix: "diagnose design implement verify deliver",
+		research: "discovery collect compare findings",
+	};
+	const guide = read("docs/harness.md");
+	for (const [name, steps] of Object.entries(expected)) {
+		const stages = steps.split(" ");
+		assert.deepEqual(route(name), stages);
+		assert.ok(guide.includes(`| ${name} | ${stages.join(" → ")} |`), name);
+	}
+});
+
+test("handoff example can be opened with workflow status", (t) => {
+	const dir = scratch(t);
+	const sample = read("docs/harness.md").split("```yaml\n")[1].split("\n```")[0];
+	const task = parse(sample);
+	mkdirSync(join(dir, ".work"));
+	writeFileSync(join(dir, ".work", task.change + ".yaml"), sample);
+	cpSync("ROADMAP.md", join(dir, "ROADMAP.md"));
+	for (const path of [".agents", ".codex"])
+		symlinkSync(resolve(path), join(dir, path), "dir");
+	const result = execFileSync(process.execPath, [resolve(".agents/scripts/workflow.mjs"), "status", task.change], {cwd: dir, encoding: "utf8"});
+	assert.match(result, /status: blocked/);
+	assert.match(result, /stage: verify/);
+});
+
+test("harness and product run the same pinned strict OpenSpec check", () => {
+	const root = JSON.parse(read("package.json"));
+	const product = JSON.parse(read("templates/product/package.json"));
+	const version = root.devDependencies["@fission-ai/openspec"];
+	assert.match(version, /^\d+\.\d+\.\d+$/);
+	assert.equal(version, product.devDependencies["@fission-ai/openspec"]);
+	for (const pkg of [root, product]) {
+		assert.equal(pkg.scripts["spec:validate"], "openspec validate --all --strict --no-interactive");
+		assert.ok(pkg.scripts.check.split(" && ").includes("pnpm spec:validate"));
+	}
+});

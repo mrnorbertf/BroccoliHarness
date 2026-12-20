@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · Async Rust and Tokio"
+  short_description: "Check cancellation and load in Tokio"
+  default_prompt: "Use $broccoli-rust-async-patterns. Check Tokio cancellation and load."

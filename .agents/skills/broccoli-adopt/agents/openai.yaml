@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · Adopt the harness"
+  short_description: "Preserve local rules during adoption or upgrade"
+  default_prompt: "Use $broccoli-adopt. Map local rules and compare a temporary generated reference."

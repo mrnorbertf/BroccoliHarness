@@ -1,0 +1,6 @@
+@import "tailwindcss";
+
+@theme {
+	--color-leaf: #13563c;
+	--color-paper: #f5f6ee;
+}

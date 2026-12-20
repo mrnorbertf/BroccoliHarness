@@ -1,0 +1,167 @@
+version: 1
+skills:
+  broccoli-rust-patterns:
+    parent: rust-patterns
+    repo: affaan-m/ECC
+    commit: 555c441111f6f208982c5f46f8e2c6805e9f91fa
+    path: skills/rust-patterns
+    tree: 88e647924a1f29d7c75a7a15f3e40dce4b68146e
+    sha256: 51379df2bd92a482309e109e5a210210842594f660cceeb2d68d18e995108edf
+    license: MIT
+    notice: affaan-m.md
+    scopes: [backend, api]
+    stages: [design, implement]
+  broccoli-rust-async-patterns:
+    parent: rust-async-patterns
+    repo: wshobson/agents
+    commit: ec7a90c03fcb6a453bf79e14de611b23d04c1c53
+    path: plugins/systems-programming/skills/rust-async-patterns
+    tree: 3624037dbe3d96e2e55ecb6988afeaffbbb9ad1b
+    sha256: 8e9a951c21bb1ee671dd2e7391b193e8e3d362b95ef29c470915837d73bf87df
+    license: MIT
+    notice: wshobson.md
+    scopes: [async]
+    stages: [diagnose, design, implement, verify]
+  broccoli-axum-development:
+    parent: axum-development
+    repo: sickn33/agentic-awesome-skills
+    commit: 72acc7330fc34dfbb871d0cce2c20f55ba12e00c
+    path: skills/axum-development
+    tree: 3701c208197727f4fc16180e09b9ae625350e4f1
+    sha256: 3640c49747fb598ed7e1701fd0cb49dff3f98fc82ac4c9ab56773bfed9e131f2
+    license: CC-BY-4.0
+    notice: sickn33.md
+    scopes: [api]
+    stages: [diagnose, design, implement]
+  broccoli-rust-testing:
+    parent: rust-testing
+    repo: affaan-m/ECC
+    commit: 555c441111f6f208982c5f46f8e2c6805e9f91fa
+    path: skills/rust-testing
+    tree: 168d8a24ffec489070a6da1bf8af19716ba356bc
+    sha256: 02a9a40dcc42dd21d14730d29b13ee0a8b274694360585dc0fadb2602eb56ddf
+    license: MIT
+    notice: affaan-m.md
+    scopes: [api, backend, async]
+    stages: [diagnose, implement, verify]
+  broccoli-typescript-patterns:
+    parent: typescript-patterns
+    repo: affaan-m/ECC
+    commit: 555c441111f6f208982c5f46f8e2c6805e9f91fa
+    path: skills/typescript-patterns
+    tree: d6ece5e4f3541b072a26992fe9e15c6bacce8196
+    sha256: e7c607d2d24bafe10411b559e841a0f88462238bbbebee0c621fdcf6d305ef22
+    license: MIT
+    notice: affaan-m.md
+    scopes: [web]
+    stages: [design, implement]
+  broccoli-vite-patterns:
+    parent: vite-patterns
+    repo: affaan-m/ECC
+    commit: 555c441111f6f208982c5f46f8e2c6805e9f91fa
+    path: skills/vite-patterns
+    tree: 7163274f4f95b4247af61bf02e0ecd9348fd0091
+    sha256: 2238d353196b6732ba897e32f1872078fde7a9d11f5aca43b53da8bfc7e3917d
+    license: MIT
+    notice: affaan-m.md
+    scopes: [vite]
+    stages: [diagnose, implement, verify]
+  broccoli-vercel-react-best-practices:
+    parent: vercel-react-best-practices
+    repo: vercel-labs/agent-skills
+    commit: 18e8440f8e9eebe072fe1617bf19af957e942a97
+    path: skills/react-best-practices
+    tree: a77b7afc12ff3069c9742c7e821e03657c1ebd39
+    sha256: 0d00155e1626c715a89a7d006f46b388df2bbe955cf46f67ca05dce49babeec5
+    license: MIT
+    notice: vercel-labs.md
+    scopes: [web]
+    stages: [baseline, diagnose, implement]
+  broccoli-tailwind-design-system:
+    parent: tailwind-design-system
+    repo: wshobson/agents
+    commit: ec7a90c03fcb6a453bf79e14de611b23d04c1c53
+    path: plugins/frontend-mobile-development/skills/tailwind-design-system
+    tree: 9bafb7de1588c90d88f224950b098731973a8254
+    sha256: b6577edb7b7f71a6954f68b80c7eea1748ccdf31862759f864bce558fb2bcf83
+    license: MIT
+    notice: wshobson.md
+    scopes: [ui]
+    stages: [discovery, requirements, diagnose, baseline, design, implement, verify, deliver, collect, compare, findings]
+  broccoli-vercel-composition-patterns:
+    parent: vercel-composition-patterns
+    repo: vercel-labs/agent-skills
+    commit: 18e8440f8e9eebe072fe1617bf19af957e942a97
+    path: skills/composition-patterns
+    tree: e55d99229b270a9a9ae203937ae20fc0868db07f
+    sha256: bb3fd3c7778f65e40abcdb4eebac909ea563e72ad30dd7fa28e655c45d64113b
+    license: MIT
+    notice: vercel-labs.md
+    scopes: [ui]
+    stages: [design, implement]
+  broccoli-better-accessibility:
+    parent: better-accessibility
+    repo: jakubkrehel/skills
+    commit: 2c72762dbc0c87b787ee4ec3e8c9de2579e57c5a
+    path: skills/better-accessibility
+    tree: 66050351323b850b6f5b56d43b1abc48902c7149
+    sha256: 61e2d7a619c3f9dcc8377fff0b7a4052e96e9e1307b75af0343f6da6105a2602
+    license: MIT
+    notice: jakubkrehel.md
+    scopes: [ui]
+    stages: [discovery, requirements, diagnose, baseline, design, implement, verify, deliver, collect, compare, findings]
+  broccoli-react-testing:
+    parent: react-testing
+    repo: affaan-m/ECC
+    commit: 555c441111f6f208982c5f46f8e2c6805e9f91fa
+    path: skills/react-testing
+    tree: 36ad005d734fe78115e1969a4e8c2ff973b0a96c
+    sha256: 51c18b4e28285bb876ef469e47c6f53108b5a9f900950a60e897c3c24826a65e
+    license: MIT
+    notice: affaan-m.md
+    scopes: [web, ui]
+    stages: [diagnose, implement, verify]
+  broccoli-playwright-expert:
+    parent: playwright-expert
+    repo: Jeffallan/claude-skills
+    commit: 3ec73623cbee63121b9d5717ada358ca2d50889c
+    path: plugin/skills/playwright-expert
+    tree: 7a3933799b6a3151aa7e8cc5f92495faca36ed99
+    sha256: c309dae7396185c286cfa0dd8960110f5b6bd89b00e459ecf4b35db2d24a5cee
+    license: MIT
+    notice: Jeffallan.md
+    scopes: [ui, e2e]
+    stages: [diagnose, baseline, verify]
+  broccoli-antialgorithm:
+    parent: antialgorithm
+    repo: mankidev/antialgorithm
+    commit: c40b60225b07eae3b720c716f393820caae36bd6
+    path: .
+    tree: 8512782759f3a515d05295127cf4979fdafa04aa
+    sha256: 32551777372feaea199b6de484dbab9fc72755f8abb8aac33b372f148a2c35b1
+    license: MIT
+    notice: mankidev.md
+    scopes: [creative]
+    stages: [discovery, requirements, design, implement, verify, collect, compare]
+  broccoli-scrolltide:
+    parent: scrolltide-ai-studio
+    repo: scrolltide/ai-studio-skill
+    commit: c8f31ea93ee21ffc1531f7acdcc9a76d9775f062
+    path: skills/scrolltide-ai-studio
+    tree: 66198feccf4b11855d42371179ff4589165642b7
+    sha256: 21318d49bdde15d5f5ff601c7e6ca5c2d74e294865fcc62a4d4378edb6daad10
+    license: MIT
+    notice: scrolltide.md
+    scopes: [landing]
+    stages: [discovery, requirements, design, implement, verify, collect, compare]
+  broccoli-visualize:
+    parent: visualize
+    repo: Aaryan1524/Visualize
+    commit: b4811cfd3c1b7ebb3907979a22be6879c86052d2
+    path: .
+    tree: e63b9a84a6e892cdcccb3fdac06030b7f0310bc6
+    sha256: a37126a80349b52ccf2163d09dc9639b3882f4dc27bd0e78f4df571f88033a07
+    license: MIT
+    notice: Aaryan1524.md
+    scopes: [visualize]
+    stages: [discovery, requirements, design, implement, verify, collect, compare]

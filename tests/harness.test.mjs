@@ -1,0 +1,400 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import {
+	existsSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import test from "node:test";
+import { parse } from "yaml";
+import { loadProfile, plan } from "../.agents/scripts/profile.mjs";
+
+const read = (path) => readFileSync(path, "utf8");
+const cli = resolve("scripts/broccoli.mjs");
+const runner = resolve(".agents/scripts/workflow.mjs");
+const scratch = (t) => {
+	const dir = mkdtempSync(join(tmpdir(), "broccoli-test-"));
+	t.after(() => rmSync(dir, { force: true, recursive: true }));
+	return dir;
+};
+function execute(cwd, file, args, success = true) {
+	const result = spawnSync(process.execPath, [file, ...args], {
+		cwd,
+		encoding: "utf8",
+	});
+	assert.equal(result.status, success ? 0 : 1, result.stderr + result.stdout);
+	return result;
+}
+
+test("profile resolves the complete ordered graph without duplicates", () => {
+	assert.deepEqual(loadProfile("examples/minimal.yaml").result.modules, []);
+	const pilot = loadProfile("examples/reading-list.yaml").result;
+	assert.equal(pilot.compute, "local_first");
+	assert.ok(pilot.implied.includes("rbac"));
+	const catalog = parse(read(".agents/modules.yaml"));
+	const graph = { ...catalog.modules, ...catalog.ai };
+	const flags = (obj) =>
+		Object.fromEntries(Object.keys(obj).map((k) => [k, true]));
+	const ai = flags(catalog.ai);
+	for (const key of ["telegram", "mcp_client", "mcp_server"]) delete ai[key];
+	const { modules } = plan({
+		product: "all",
+		modules: flags(catalog.modules),
+		ai: {
+			enabled: true,
+			...ai,
+			bots: ["telegram"],
+			mcp: { client: true, server: true },
+		},
+	});
+	assert.equal(modules.length, Object.keys(graph).length);
+	for (const [name, needs] of Object.entries(graph)) {
+		assert.ok(modules.includes(name));
+		for (const dep of needs)
+			assert.ok(modules.indexOf(dep) < modules.indexOf(name));
+	}
+});
+
+test("profiles reject conflicting dependencies and malformed options", () => {
+	const config = {
+		product: "pilot",
+		modules: { storage: false },
+		ai: { enabled: true, rag: true },
+	};
+	assert.throws(() => plan(config), /rag → content_ingestion → storage/);
+	for (const input of [
+		{ ai: { enabled: false, agents: true } },
+		{ ai: { enabled: true, compute: "upload" } },
+		{ modules: { auth: "false" } },
+		{ modules: { billing: true, auth: false } },
+		{ platforms: { web: false } },
+		{ harness: { icm: false } },
+		{ ai: { enabled: true, bots: ["unknown"] } },
+		{ infrastructure: { profile: "other" } },
+		{ module: {} },
+		{ product: "../escape" },
+		{ product: "foo\nbar" },
+		{ product: 1 },
+		{ ai: null },
+	])
+		assert.throws(() => plan({ product: "demo", ...input }));
+});
+
+test("invalid inputs and existing destinations are never overwritten", (t) => {
+	const cwd = scratch(t);
+	writeFileSync(join(cwd, "bad.yaml"), "product: a\nproduct: b\n");
+	execute(cwd, cli, ["create", "--config", "bad.yaml", "--out", "new"], false);
+	assert.ok(!existsSync(join(cwd, "new")));
+	execute(cwd, cli, ["create", "../escape"], false);
+	execute(cwd, cli, ["create", "demo", "--out", "."], false);
+	assert.deepEqual(readdirSync(cwd), ["bad.yaml"]);
+});
+
+function checkLinks(path) {
+	const links = read(path).matchAll(/(?:\]\(|\bsrc(?:set)?=")([^")]+)/g);
+	for (const [, link] of links) {
+		if (/^https?:/.test(link)) continue;
+		const [file, anchor] = link.split("#");
+		const target = file ? resolve(dirname(path), file) : path;
+		assert.ok(existsSync(target), `${path} → ${link}`);
+		if (!anchor || !target.endsWith(".md")) continue;
+		// Local links use simple, unique Markdown headings.
+		const headings = [...read(target).matchAll(/^#{1,6} (.+)$/gm)];
+		assert.ok(
+			headings.some(([, title]) =>
+				title.toLowerCase().replace(/[^\w -]/g, "").replaceAll(" ", "-") === anchor),
+			`${path} → ${link}`,
+		);
+	}
+}
+
+test("product agent guidance travels with the starter independently of AI activation", (t) => {
+	const cwd = scratch(t);
+	writeFileSync(join(cwd, "agent.yaml"), "product: reading-list\nai: { enabled: true, agents: true }\n");
+	for (const [dir, input] of [
+		["plain", ["reading-list"]],
+		["agent", ["--config", "agent.yaml"]],
+		["full", ["--config", resolve("examples/reading-list.yaml")]],
+	]) {
+		execute(cwd, cli, ["create", ...input, "--out", dir]);
+		const root = join(cwd, dir);
+		for (const guide of ["docs/product-agents.md", "docs/product-agent-experience.md"]) {
+			assert.equal(read(join(root, guide)), read(guide));
+			checkLinks(join(root, guide));
+		}
+		const aiSkill = ".agents/skills/broccoli-ai/SKILL.md";
+		const instructions = read(join(root, aiSkill));
+		assert.equal(instructions, read(aiSkill));
+		assert.match(instructions, /product-agents\.md#evidence-for-a-task\)/);
+		for (const entry of ["docs/project-profile.md", aiSkill]) {
+			assert.match(read(join(root, entry)), /\]\((?:\.\.\/)*(?:docs\/)?product-agents\.md[#)]/);
+			checkLinks(join(root, entry));
+		}
+		if (dir === "plain") continue;
+		for (const file of ["openapi.json", "Cargo.lock", "pnpm-lock.yaml", "apps/backend/Cargo.toml", "apps/web/package.json"])
+			assert.equal(read(join(root, file)), read(join(cwd, "plain", file)), file);
+	}
+});
+
+test("skills, role references and local links survive generation", (t) => {
+	const cwd = scratch(t);
+	execute(cwd, cli, [
+		"create",
+		"--config",
+		resolve("examples/reading-list.yaml"),
+		"--out",
+		"copy",
+	]);
+	const product = join(cwd, "copy");
+	assert.ok(!existsSync(join(product, "vendor/skills")));
+	const adapted = Object.keys(parse(read(".agents/skill-sources.yaml")).skills);
+	for (const dir of [".", product]) {
+		const skills = join(dir, ".agents/skills");
+		const names = readdirSync(skills);
+		const core = ["ai", "change", "handoff", "module", "release", "roadmap", "verify"];
+		if (dir === ".") core.push("create", "adopt");
+		for (const id of [...core.map((name) => `broccoli-${name}`), ...adapted])
+			assert.ok(names.includes(id), `Missing skill: ${id}`);
+		for (const name of names) {
+			const source = read(join(skills, name, "SKILL.md"));
+			const prompt = read(join(skills, name, "agents/openai.yaml"));
+			assert.doesNotMatch(source + prompt, /\p{Script=Cyrillic}/u, name);
+			const meta = parse(source.split("---")[1]);
+			assert.equal(meta.name, name);
+			assert.ok(meta.description);
+			const ui = parse(prompt);
+			assert.ok(ui.interface.default_prompt.includes(`$${name}`));
+		}
+		for (const section of ["docs", ".agents"]) {
+			const base = join(dir, section);
+			for (const file of readdirSync(base, { recursive: true }))
+				if (file.endsWith(".md")) checkLinks(join(base, file));
+		}
+		checkLinks(join(dir, "README.md"));
+		checkLinks(join(dir, "AGENTS.md"));
+		checkLinks(join(dir, "ROADMAP.md"));
+		execute(dir, runner, ["check"]);
+	}
+	assert.equal(
+		read(join(product, ".agents/VERSION")).trim(),
+		JSON.parse(read("package.json")).version,
+	);
+	assert.equal(
+		loadProfile(join(product, "broccoli.yaml")).result.product,
+		"reading-list",
+	);
+	assert.ok(!existsSync(join(product, ".agents/skills/broccoli-create")));
+	assert.ok(!existsSync(join(product, ".agents/skills/broccoli-adopt")));
+	assert.ok(!existsSync(join(product, "target")));
+	assert.ok(!existsSync(join(product, ".agents/dashboard/dist")));
+	assert.ok(!existsSync(join(product, "node_modules")));
+	for (const file of read("templates/files.txt").trim().split("\n")) {
+		const content = read(join(product, file));
+		assert.ok(!content.includes("__PRODUCT__"));
+		assert.doesNotMatch(content, /\p{Script=Cyrillic}/u, file);
+	}
+});
+
+function fixture(t) {
+	const dir = scratch(t);
+	execute(dir, cli, ["create", "pilot"]);
+	const cwd = join(dir, "pilot");
+	const run = (...args) => execute(cwd, runner, args);
+	const reject = (...args) => execute(cwd, runner, args, false);
+	const state = () => parse(read(join(cwd, ".work/demo.yaml")));
+	return { cwd, run, reject, state };
+}
+
+test("generated agents inherit isolated Chromium defaults and explicit Chrome opt-in", (t) => {
+	const { cwd } = fixture(t);
+	const rules = (dir) =>
+		read(join(dir, "AGENTS.md"))
+			.split("## Agent browser\n")[1]
+			?.split("\n## ")[0];
+	const defaults = rules(".");
+	assert.match(defaults, /headless Chromium/);
+	assert.match(defaults, /user's Chrome only on explicit request for the current task/);
+	assert.equal(rules(cwd), defaults);
+	assert.equal(read(join(cwd, "CLAUDE.md")).trim(), "@AGENTS.md");
+	const context = read(join(cwd, ".agents/CONTEXT.md"));
+	assert.match(context, /## Agent browser/);
+	assert.match(context, /--headed/);
+	assert.ok(existsSync(join(cwd, "e2e/browser-isolation.spec.ts")));
+});
+
+test("research completes without implementation and resumes at the relevant stage", (t) => {
+	const { run, reject, state } = fixture(t);
+	reject("start", "../bad", "feature", "goal");
+	run("start", "demo", "research", "question");
+	reject("start", "demo", "feature", "duplicate");
+	reject("back", "demo", "findings", "skip");
+	for (const step of ["discovery", "collect", "compare", "findings"]) {
+		assert.equal(state().stage, step);
+		run("pass", "demo", `observed ${step}`);
+	}
+	assert.equal(state().status, "done");
+	run("back", "demo", "collect", "source changed");
+	assert.equal(state().stage, "collect");
+	assert.equal(state().status, "active");
+});
+
+test("failure blocks delivery, retry succeeds, changed working files invalidate evidence", (t) => {
+	const { cwd, run, reject, state } = fixture(t);
+	assert.equal(spawnSync("git", ["init", "-q"], { cwd }).status, 0);
+	const writeCheck = (code) =>
+		writeFileSync(
+			join(cwd, "package.json"),
+			JSON.stringify({
+				private: true,
+				scripts: { "check:ci": `node -e "process.exit(${code})"` },
+			}),
+		);
+	writeCheck(1);
+	run("start", "demo", "bugfix", "fix");
+	run("block", "demo", "missing data");
+	reject("pass", "demo", "skip");
+	run("resume", "demo", "fixture available");
+	for (const step of ["diagnose", "design", "implement"]) {
+		assert.equal(state().stage, step);
+		run("pass", "demo", `evidence for ${step}`);
+	}
+	reject("pass", "demo", "skip checks");
+	reject("verify", "demo", "first run");
+	assert.equal(state().status, "blocked");
+	assert.equal(state().stage, "verify");
+	reject("verify", "demo", "still blocked");
+	writeCheck(0);
+	run("resume", "demo", "repaired");
+	run("verify", "demo", "retry");
+	assert.equal(state().stage, "deliver");
+	writeFileSync(join(cwd, "README.md"), "new change");
+	reject("pass", "demo", "stale candidate");
+	run("back", "demo", "verify", "recheck");
+	run("verify", "demo", "updated");
+	run("pass", "demo", "report");
+	assert.equal(state().status, "done");
+	assert.equal(state().history.filter((x) => x.action === "verify").length, 3);
+});
+
+test("feature captures requirements, improvement captures baseline", (t) => {
+	for (const [name, expected] of [
+		["feature", "requirements"],
+		["improvement", "baseline"],
+	]) {
+		const { run, reject, state } = fixture(t);
+		run("start", "demo", name, "user journey");
+		reject("pass", "demo", "");
+		run("pass", "demo", "discovery findings");
+		assert.equal(state().stage, expected);
+		assert.ok(run("status", "demo").stdout.includes(state().next));
+		run("pass", "demo", "recorded");
+		assert.equal(state().stage, "design");
+	}
+});
+
+test("Auto supports concurrent assignments and legacy tasks, Solo stays on lead", (t) => {
+	const { cwd, run, reject, state } = fixture(t);
+	reject("start", "demo", "feature", "goal", "--mode", "other");
+	run("start", "demo", "feature", "goal");
+	assert.equal(state().mode, "auto");
+	const legacy = state();
+	delete legacy.mode;
+	writeFileSync(join(cwd, ".work/demo.yaml"), JSON.stringify(legacy));
+	run("work", "demo", "lead", "lead", "scope");
+	run("work", "demo", "one", "analyst", "check A");
+	run("work", "demo", "two", "reviewer", "check B");
+	reject("work", "demo", "two", "qa", "wrong role");
+	run("finish", "demo", "two", "ok");
+	reject("pass", "demo", "one still running");
+	run("cancel", "demo", "one", "no longer needed");
+	reject("pass", "demo", "lead still working");
+	run("finish", "demo", "lead", "done");
+	run("pass", "demo", "reviewed");
+	assert.equal(state().mode, "auto");
+	reject("finish", "demo", "one", "late result");
+	run("start", "single", "research", "question", "--mode", "solo");
+	reject("work", "single", "one", "analyst", "forbidden");
+	run("work", "single", "lead", "analyst", "research");
+	reject("pass", "single", "lead still working");
+	run("finish", "single", "lead", "done");
+	run("pass", "single", "scope");
+});
+
+test("Team requires fresh specialist evidence on every visit", (t) => {
+	const { run, reject } = fixture(t);
+	run("start", "demo", "feature", "goal", "--mode", "team");
+	run("pass", "demo", "scope");
+	reject("pass", "demo", "missing worker");
+	run("work", "demo", "lead", "analyst", "prepare");
+	run("finish", "demo", "lead", "only lead");
+	reject("pass", "demo", "missing worker");
+	run("work", "demo", "worker", "analyst", "requirements");
+	run("finish", "demo", "worker", "scenarios");
+	run("pass", "demo", "ready");
+	run("back", "demo", "requirements", "scope changed");
+	reject("pass", "demo", "stale evidence");
+	run("block", "demo", "no workers");
+	reject("work", "demo", "b", "analyst", "while blocked");
+	run("resume", "demo", "available");
+	run("work", "demo", "b", "analyst", "scope");
+	run("cancel", "demo", "b", "interrupted");
+	reject("pass", "demo", "cancelled");
+});
+
+test("UI requires design choices and verification evidence on retry", (t) => {
+	const { cwd, run, reject, state } = fixture(t);
+	// This mock check must not trigger dependency resolution and change the candidate.
+	writeFileSync(join(cwd, "pnpm-workspace.yaml"), "verifyDepsBeforeRun: false\n");
+	writeFileSync(
+		join(cwd, "package.json"),
+		JSON.stringify({ scripts: { "check:ci": "node -v" } }),
+	);
+	run("start", "demo", "bugfix", "layout", "--scope", "ui");
+	run("pass", "demo", "diagnosed");
+	assert.match(reject("pass", "demo", "plan").stderr, /--ds/);
+	reject("pass", "demo", "plan", "--ds", " ");
+	run("pass", "demo", "plan", "--ds", "leaf, Base UI Radio");
+	assert.equal(state().history.at(-1).ds, "leaf, Base UI Radio");
+	run("pass", "demo", "implemented");
+	assert.match(reject("verify", "demo", "CI only").stderr, /--ds/);
+	run("verify", "demo", "CI", "--ds", "keyboard, 390/1280, reduced motion");
+	run("back", "demo", "design", "scope changed");
+	reject("pass", "demo", "old plan");
+});
+
+test("UI changes in tools or product require DS even with omitted scope", (t) => {
+	for (const file of [
+		".agents/dashboard/src/dashboard.jsx",
+		"apps/web/src/style.css",
+	]) {
+		const { cwd, run, reject, state } = fixture(t);
+		run("start", "demo", "bugfix", "fix");
+		run("pass", "demo", "diagnosed");
+		run("pass", "demo", "initial plan");
+		writeFileSync(join(cwd, file), "changed");
+		assert.match(reject("pass", "demo", "skip").stderr, /back demo design/);
+		run("back", "demo", "design", "UI changed");
+		run("pass", "demo", "updated", "--ds", "project theme and radio states");
+		assert.ok(state().scope.includes("ui"));
+		run("pass", "demo", "implemented");
+	}
+});
+
+test("UI research records a design reference at findings", (t) => {
+	const { run, reject, state } = fixture(t);
+	run("start", "demo", "research", "controls", "--scope", "ui");
+	for (const stage of ["discovery", "collect", "compare"]) {
+		assert.match(
+			run("pass", "demo", stage).stdout,
+			/broccoli-tailwind-design-system/,
+		);
+	}
+	assert.match(reject("pass", "demo", "findings").stderr, /--ds/);
+	run("pass", "demo", "findings", "--ds", "DESIGN.md, palette and states");
+	assert.equal(state().status, "done");
+});

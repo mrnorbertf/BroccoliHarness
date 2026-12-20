@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · Add a module"
+  short_description: "Design and add a product module"
+  default_prompt: "Use $broccoli-module. Design and add a module for the first scenario."

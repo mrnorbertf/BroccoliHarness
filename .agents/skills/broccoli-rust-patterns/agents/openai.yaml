@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · Rust domain logic"
+  short_description: "Check data models and Rust module boundaries"
+  default_prompt: "Use $broccoli-rust-patterns. Check the data model and Rust module boundaries."

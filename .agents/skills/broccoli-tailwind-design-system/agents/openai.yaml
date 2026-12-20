@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · Tailwind tokens"
+  short_description: "Design tokens and UI states"
+  default_prompt: "Use $broccoli-tailwind-design-system. Design the UI tokens and states."

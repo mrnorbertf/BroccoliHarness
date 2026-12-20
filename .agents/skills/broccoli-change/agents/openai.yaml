@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · Project change"
+  short_description: "Run a task through ICM and OpenSpec"
+  default_prompt: "Use $broccoli-change. Choose a route and run its stages."

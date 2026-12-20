@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · Acceptance"
+  short_description: "Check scenarios and evidence"
+  default_prompt: "Use $broccoli-verify. Verify the candidate against its scenarios and evidence."

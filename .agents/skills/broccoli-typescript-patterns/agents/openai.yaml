@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · Strict TypeScript"
+  short_description: "Check client input and types"
+  default_prompt: "Use $broccoli-typescript-patterns. Verify incoming data and client types."

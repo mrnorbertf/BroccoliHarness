@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · Task handoff"
+  short_description: "Record a checkpoint or resume work"
+  default_prompt: "Use $broccoli-handoff. Prepare a handoff or resume from the current checkpoint."

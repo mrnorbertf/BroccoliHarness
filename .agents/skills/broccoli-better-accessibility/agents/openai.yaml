@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · UI accessibility"
+  short_description: "Check keyboard, focus, and announcements"
+  default_prompt: "Use $broccoli-better-accessibility. Check keyboard use, focus, and announcements."

@@ -1,0 +1,6 @@
+stages:
+  - diagnose
+  - design
+  - implement
+  - verify
+  - deliver

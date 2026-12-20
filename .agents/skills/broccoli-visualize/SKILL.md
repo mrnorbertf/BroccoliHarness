@@ -1,0 +1,34 @@
+---
+name: broccoli-visualize
+description: Explain a process or show how one input affects an outcome in Broccoli docs, landing pages, or dashboard help.
+license: MIT
+metadata:
+  parent: visualize
+---
+
+# Show cause and effect
+
+Start with a reader question and an observable answer. Use the simplest format that works, including a static diagram with caption. `--scope visualize` includes `ui`. Apply the [design system](../broccoli-tailwind-design-system/SKILL.md) and [accessibility guidance](../broccoli-better-accessibility/SKILL.md).
+
+## First screen
+
+- **What changes if…?** Put an editable input beside its labeled output. Make the effect visible on first use. Support comparison and reset.
+- **How does it work?** Show the first step immediately. On each step highlight one change and its cause. Support forward and back navigation. Preserve experiment settings when switching to steps.
+
+In docs, link each step to its operation. On landing pages, keep the main action accessible at the start. In dashboards, separate examples from live data and keep status and errors visible without running a demo.
+
+## Model
+
+1. Verify transitions and values. Document sources, units, assumptions, and limits near the diagram. Label fixtures.
+2. Define normal, boundary, and failure outcomes. Put calculations in one pure function. Derive the diagram, values, and explanation from its result across both modes. Use local data and project components. Leave production state untouched.
+3. Add adjacent text or a table that describes the sequence. With reduced motion, show each final state immediately. Label controls and announce results without moving focus.
+
+**Example.** In a [monitor demo](../../dashboard/DESIGN.md), simulate going offline. While the server task becomes blocked, show the last snapshot and “Offline.” On recovery show the blocker. Use Base UI RadioGroup for connection and Button for reset. Use `leaf`, `paper`, and `focus`.
+
+## Verification
+
+Test scenarios per [React testing](../broccoli-react-testing/SKILL.md). With [isolated Chromium](../../CONTEXT.md#agent-browser), use keyboard at 390 and 1440 px to change an input, trigger failure, recover, and reset. Compare diagram and text with normal and reduced motion. Report `--ds` evidence, model limits, and untested states.
+
+## Provenance
+
+Adapted for Broccoli from [visualize](https://github.com/Aaryan1524/Visualize/blob/b4811cfd3c1b7ebb3907979a22be6879c86052d2/SKILL.md) · Aaryan · [MIT](../../licenses/Aaryan1524.md).

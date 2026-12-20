@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · New project"
+  short_description: "Choose references and adapt a new design"
+  default_prompt: "Use $broccoli-create. Suggest three sites for my product. Wait for my choice, then download DESIGN.md and adapt it while generating the project."

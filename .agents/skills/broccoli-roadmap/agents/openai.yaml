@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · Roadmap"
+  short_description: "Check goals and choose the next step"
+  default_prompt: "Use $broccoli-roadmap. Compare the roadmap with results and identify the next goal."

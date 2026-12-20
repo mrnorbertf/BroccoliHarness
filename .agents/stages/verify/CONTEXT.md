@@ -1,0 +1,13 @@
+# Verify the candidate
+
+[qa](../../../.codex/agents/qa.toml) owns `verify`.
+
+**Inputs** — Candidate, requirements, profile, and rollback plan.
+
+Run applicable docs/operations.md checks. For UI test visually and by keyboard. For improvements repeat the baseline. Use reviewer for material risks within permissions. The lead collects results and runs `pnpm workflow verify` with evidence.
+
+Match the available skills to the diff. On scope changes run `pnpm workflow skills verify SCOPE`. Save focused evidence with the stage result. For UI compare the [design system](../../CONTEXT.md#design-system) and record screen sizes, keyboard, states, network failure, and reduced motion with `--ds`.
+
+Give [contract](../../../.codex/agents/contract.toml) both API versions and the client list. The [reviewer](../../../.codex/agents/reviewer.toml) independently checks criteria and implementation. QA verifies service-side effects, including retry after commit. Record unproven criteria. The lead reviews results before CI.
+
+**Exit** — Confirm mandatory scenarios and a successful check:ci. Record command, revision, environment, results, and gaps. Fix failures and verify again.

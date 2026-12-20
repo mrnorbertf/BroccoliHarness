@@ -1,0 +1,107 @@
+# Choose a route
+
+| Goal | Route | Entry |
+| --- | --- | --- |
+| New scenario, contract, or behavior | [feature](workflows/feature.yaml) | [discovery](stages/discovery/CONTEXT.md) |
+| Performance, simplification, or refactoring with preserved behavior | [improvement](workflows/improvement.yaml) | [discovery](stages/discovery/CONTEXT.md) |
+| Restore promised behavior | [bugfix](workflows/bugfix.yaml) | [diagnose](stages/diagnose/CONTEXT.md) |
+| Investigate without changing the product | [research](workflows/research.yaml) | [discovery](stages/discovery/CONTEXT.md) |
+
+The [lead](../.codex/agents/lead.toml) controls transitions. Load only the current stage CONTEXT and role. Roles cannot expand access. When exploring code, use an approved, current local graph if available or search files directly. Confirm relationships in source.
+
+## Roadmap
+
+Read [broccoli-roadmap](skills/broccoli-roadmap/SKILL.md) and [ROADMAP.md](../ROADMAP.md) before starting. Compare `pnpm roadmap` with the request. Put significant new work in Now with an acceptance criterion. Reuse an existing goal ID for planned work. Before verify, check the criterion and prerequisites. At deliver and findings, report what changed and what is now available. See the [roadmap format](../docs/harness.md#roadmap).
+
+## Task scopes
+
+For product or harness changes, pass relevant scopes after the goal, such as `--scope api,web,ui`. Combine with `--mode` as needed. Stage transitions and status print local skill paths. Open applicable skills and give the implementer their paths and acceptance criteria. The CLI prints guidance without launching agents or executing tests and external instructions.
+
+| Scope | Use when |
+| --- | --- |
+| `backend` | Rust domain logic and tests |
+| `api` | Axum, Tower, OpenAPI, and Rust route tests |
+| `async` | Tokio tasks, cancellation, and concurrency |
+| `web` | TypeScript, React, performance, and client tests |
+| `vite` | Vite build, proxy, or environment |
+| `ui` | Design system, composition, accessibility, and browser checks |
+| `creative` | Open choices about [ideas, names, copy, and layout](skills/broccoli-antialgorithm/SKILL.md) |
+| `landing` | [Scroll-driven demonstrations](skills/broccoli-scrolltide/SKILL.md) in docs or landing pages |
+| `visualize` | [Interactive explanations](skills/broccoli-visualize/SKILL.md) in docs, landing pages, or dashboard help |
+| `ai` | [Product agents](../docs/product-agents.md), models, context, RAG, memory, media and evaluation via broccoli-ai |
+| `mcp` | MCP tool schemas, outcomes and permissions. Also selects broccoli-ai, once when combined with ai |
+| `e2e` | Isolated reproduction and Playwright tests |
+
+Use `creative` for naming alone and `creative,ui` for open layout choices. Add `landing` or `visualize` when the task includes the matching demo. Both include `ui` and require `--ds`. Combine if needed, for example `--scope web,creative,landing,visualize`. For routine UI work use only the relevant scopes.
+
+For legacy tasks or updated scope, use `pnpm workflow skills implement api,async` with the appropriate stage and scopes. It leaves the checkpoint intact. Routine research and documentation can use the route alone. See the [skill registry](skill-sources.yaml) for selection and provenance in both harness and generated products.
+
+## Agent browser
+
+Share the chosen mode with each agent, including for checks outside a workflow.
+
+| Request | Action |
+| --- | --- |
+| Check a page, reproduce a bug, or take a screenshot | Start Playwright Chromium in headless mode. Create a clean temporary context for each task and agent. Tabs in one context share session data. |
+| Show the work in a window | Use a separate clean Chromium. In a product, run `pnpm exec playwright test --headed`. If only headless shell is installed, run `pnpm exec playwright install chromium` first. |
+| User explicitly asks to use their Chrome | Use only authorized tabs and actions for the current task. The authorization covers this task and agent only. |
+
+Avoid automatic connections to open browsers via CDP, extensions, or client tools. Keep personal profiles, cookies, and tokens private. If isolated launch fails, check Playwright and Chromium installation, report unverified steps, and continue independent checks. Close only your own sessions.
+
+For approved persistent test sign-in, use one separate agent profile per project and agent outside the repository. Use one process at a time. Keep profiles out of CI, logs, and artifacts. Start routine tests with clean contexts.
+
+## Design system
+
+Use the `ui` scope and apply the [design system](skills/broccoli-tailwind-design-system/SKILL.md) and [accessibility](skills/broccoli-better-accessibility/SKILL.md) on each stage of UI work, including investigations, fixes, tools, and templates. Start with each surface's DESIGN.md and tokens. For harness tools use the [monitor guide](dashboard/DESIGN.md). If there is no guide, record decisions from existing components and theme before implementing.
+
+At design, or findings for research, record the guide, tokens, components, and states in `--ds`. At verify, include actual keyboard, narrow and wide layouts, motion, failure, and recovery checks.
+
+```sh
+pnpm workflow start filter-status feature "Choose a status" --scope web,ui
+pnpm workflow pass filter-status "Filter design ready" --ds "DESIGN.md, leaf and paper, Base UI RadioGroup, selection and focus"
+pnpm workflow verify filter-status "Filters verified" --ds "Chromium 390/1440, Tab and arrows, network failure and recovery, reduced motion"
+```
+
+The CLI requires a nonempty design system record for each attempt. The lead checks its substance. For new tasks without ui, it compares UI sources from task start, including JSX, TSX, styles, HTML, and monitor JS. Concurrent edits in the same directory count. If a UI scope was missed, return with `back ID design "UI changed"` and pass with `--ds`. The lead checks custom paths and legacy checkpoints.
+
+## Additional roles
+
+Review [the nine roles and assignment rules](../docs/harness.md#role-assignments). `pnpm workflow roles verify api,web` displays owners and possible assignments without writing. Add `--roles explorer,contract` at start when those results are required. Reviewer and release are also available for routes with those responsibilities. Request roles according to risk.
+
+Before delegating, check [model settings](../docs/agent-models.md) against task risk and client availability. Give each agent its TOML, stage contract, skills, and access limits. Verify the relevance and content of each result before advancing. Record accepted results with `finish`, blockers with `block`, or return to an earlier stage with `back`. Additional roles supplement the stage owner.
+
+## Mode and agents
+
+Set `--mode solo|auto|team` after the goal at start. On resume read `pnpm workflow status ID`. Legacy records default to Auto. Follow [AGENTS.md](../AGENTS.md), client limits, and user instructions.
+
+- **Solo.** The lead performs all roles with agent ID `lead`.
+- **Auto.** The lead handles small sequential edits and delegates independent work or review of material risks. If delegation is unavailable, continue and record the limitation.
+- **Team.** Assign each specialist stage to a `broccoli_<role>` subagent. The lead handles lead stages, integration, and transitions. If delegation is unavailable, record a `block` with the cause. A role switch alone does not count as delegation.
+
+At each stage record the lead's work with `pnpm workflow work ID lead ROLE "Activity"`. Launch subagents using the client's native tool and include task ID, stage, assignment, access limits, and expected result. Record each launch with `pnpm workflow work ID AGENT_ID ROLE "Assignment"`. Use the actual agent ID, preserving full IDs like `/root/team/map`, and short role names like `analyst`. Repeat `work` when the activity changes. Exclude secrets, personal data, and raw outputs.
+
+Accept verified reports with `pnpm workflow finish ID AGENT_ID "Result"`. To cancel, stop the agent in the client and record `pnpm workflow cancel ID AGENT_ID "Reason"`. Before pass, verify, or reclassify, finish or cancel every assignment including lead. In Team, QA at verify needs one revision from work through transition, even without `--roles`. Require results from the current attempt. After block/resume or back, start assignments again. Subagents report to the lead, who moves stages and runs CI. See the [task monitor](../docs/harness.md#task-monitor).
+
+## Commands
+
+Use one workflow ID per task, matching OpenSpec when present. Maintain one checkpoint writer from the project root. A bugfix can start like this.
+
+```sh
+pnpm workflow check
+pnpm workflow start fix-retry bugfix "Retry after disconnection" --scope web,e2e
+pnpm workflow status fix-retry
+pnpm workflow work fix-retry lead implementer "Reproduce retry failure"
+# After reproducing the failure
+pnpm workflow finish fix-retry lead "e2e/health.spec.ts reproduces the failure"
+pnpm workflow pass fix-retry "Next, check the button state"
+```
+
+- `pass ID "Result, evidence, and next action"` advances after the exit criteria are met. For a small design, give a brief rationale. Keep requirements and tasks in OpenSpec.
+- `reclassify ID "Reason"` moves a bugfix before deliver to feature discovery. It keeps ID, history, mode, roles, and scope. Restart assignments.
+- `block ID "Reason and resolution"` stops advancement. `resume ID "Resolved cause"` unblocks the current stage. `back ID STAGE "Changed input"` revisits a stage while preserving history.
+- At verify, run `pnpm workflow verify ID "Environment, additional checks, and evidence"`. It runs `pnpm check:ci`. On failure, return to implement or fix the environment and retry before claiming acceptance.
+- History lives in `.work/ID.yaml`. When moving machines, attach an anonymized copy to the change or PR. On resume compare Git, inputs, tasks, and evidence. In Git the dirty fingerprint includes staged, changed, and non-ignored untracked contents. Outside Git it hashes working files while skipping dependencies, .env data, .work, build output, and reports. Check custom inputs manually. Repeat affected checks after changes. The final pass records handoff. Publication is separate.
+
+## Task skills
+
+[Run a change](skills/broccoli-change/SKILL.md) · [Add a module](skills/broccoli-module/SKILL.md) · [AI and media](skills/broccoli-ai/SKILL.md) · [Verify](skills/broccoli-verify/SKILL.md) · [Hand off or resume](skills/broccoli-handoff/SKILL.md) · [Prepare a release](skills/broccoli-release/SKILL.md)

@@ -1,0 +1,6 @@
+product: my-project
+platforms:
+  web: true
+infrastructure:
+  profile: minimal
+  deployment: docker-compose

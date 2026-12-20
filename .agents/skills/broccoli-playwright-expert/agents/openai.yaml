@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · Playwright acceptance"
+  short_description: "Verify a user journey in Chromium"
+  default_prompt: "Use $broccoli-playwright-expert. Check the user path in the browser."

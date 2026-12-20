@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 318" width="920" height="318" role="img" aria-labelledby="title desc">
+  <title id="title">From a profile to a standalone project</title>
+  <desc id="desc">Broccoli reads a product profile and generates a React web app, a Rust API and a local workflow with tests in the same directory.</desc>
+  <defs>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#c6f390" opacity=".13"/>
+    </pattern>
+    <radialGradient id="halo">
+      <stop stop-color="#337c52"/><stop offset="1" stop-color="#13563c" stop-opacity="0"/>
+    </radialGradient>
+    <path id="in" d="M258 159H384"/>
+    <path id="branches" d="M472 159H590M472 159H500Q534 159 534 125V96Q534 62 568 62H590M472 159H500Q534 159 534 193V222Q534 256 568 256H590"/>
+    <g id="check" stroke="#13563c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <circle r="12" fill="#c6f390" stroke="none"/><path d="m-5 0 4 4 7-8" fill="none"/>
+    </g>
+    <style>
+      text { font: 600 23px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; fill: #172c24 }
+      .code { font: 17px ui-monospace, Menlo, Consolas, monospace; fill: #40594c }
+      .route { stroke: #c6f390; stroke-linecap: round; stroke-width: 3; fill: none }
+      @media (prefers-reduced-motion: no-preference) {
+        .trace { --length: 700; stroke-dasharray: var(--length); animation: draw 1.7s ease-in-out .76s backwards }
+        .start { animation-delay: 0s; animation-duration: .8s; --length: 126 }
+        .mark { transform-box: fill-box; transform-origin: center; animation: bloom .58s .64s backwards }
+        .ok { animation: appear .35s 1.62s backwards }
+        .second { animation-delay: 2s }
+        .third { animation-delay: 2.34s }
+      }
+      @keyframes draw { from { stroke-dashoffset: var(--length) } to { stroke-dashoffset: 0 } }
+      @keyframes bloom { from { transform: scale(.8) } 65% { transform: scale(1.08) } }
+      @keyframes appear { from { opacity: 0 } }
+    </style>
+  </defs>
+  <rect width="920" height="318" rx="22" fill="#172c24"/>
+  <rect width="920" height="318" rx="22" fill="url(#grid)"/>
+  <circle cx="428" cy="159" r="157" fill="url(#halo)"/>
+  <g class="route">
+    <g opacity=".26"><use href="#in"/><use href="#branches"/></g>
+    <use href="#in" class="trace start"/><use href="#branches" class="trace"/>
+  </g>
+  <g fill="#f5f6ee">
+    <rect x="30" y="79" width="230" height="160" rx="14"/>
+    <rect x="590" y="24" width="300" height="76" rx="14"/>
+    <rect x="590" y="121" width="300" height="76" rx="14"/>
+    <rect x="590" y="218" width="300" height="76" rx="14"/>
+  </g>
+  <path d="M30 129H260" stroke="#ccd7cb"/>
+  <path d="M51 99h8l4 4h11v13H51z" fill="#13563c"/>
+  <text x="84" y="113" style="font-size:20px">Profile</text>
+  <g class="code">
+    <text class="code" x="50" y="161">product: garden</text>
+    <text class="code" x="50" y="188">platforms:</text>
+    <text class="code" x="72" y="215">web: true</text>
+  </g>
+  <g class="mark">
+    <rect x="380" y="111" width="96" height="96" rx="30" fill="#13563c" stroke="#c6f390" stroke-width="2"/>
+    <path d="m407 155 21 23 21-23m-21-6v39" fill="none" stroke="#c6f390" stroke-width="9" stroke-linecap="round"/>
+    <g fill="#c6f390"><circle cx="409" cy="151" r="15"/><circle cx="428" cy="140" r="17"/><circle cx="447" cy="151" r="15"/></g>
+  </g>
+  <text x="428" y="239" text-anchor="middle" class="code" style="fill:#c6f390">broccoli create</text>
+  <g fill="none" stroke="#13563c" stroke-width="2.8" stroke-linejoin="round" stroke-linecap="round">
+    <rect x="611" y="48" width="34" height="28" rx="5"/><path d="M611 57h34m-28-4.5h1m5 0h1"/>
+    <path d="m621 148-11 11 11 11m14-22 11 11-11 11m-4-25-6 28"/>
+    <path d="M615 246v20h24m-24-10h24"/><circle cx="615" cy="246" r="4" fill="#f5f6ee"/><circle cx="639" cy="256" r="4" fill="#f5f6ee"/><circle cx="639" cy="266" r="4" fill="#f5f6ee"/>
+  </g>
+  <text x="664" y="59">Web app</text><text class="code" x="664" y="83">React + Vite</text>
+  <text x="664" y="156">Rust API</text><text class="code" x="664" y="180">Axum + OpenAPI</text>
+  <text x="664" y="253">Project tools</text><text class="code" x="664" y="277">Workflow + tests</text>
+  <use href="#check" x="859" y="62" class="ok"/>
+  <use href="#check" x="859" y="159" class="ok second"/>
+  <use href="#check" x="859" y="256" class="ok third"/>
+</svg>

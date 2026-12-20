@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · React performance"
+  short_description: "Check React SPA delays and renders"
+  default_prompt: "Use $broccoli-vercel-react-best-practices. Measure SPA delays and renders."

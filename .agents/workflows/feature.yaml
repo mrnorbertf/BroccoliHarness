@@ -1,0 +1,7 @@
+stages:
+  - discovery
+  - requirements
+  - design
+  - implement
+  - verify
+  - deliver

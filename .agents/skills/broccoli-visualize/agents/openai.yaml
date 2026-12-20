@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · Interactive explanations"
+  short_description: "Explain steps or let readers test an input"
+  default_prompt: "Use $broccoli-visualize. Show how one input changes the outcome. Include an accessible text explanation."

@@ -1,0 +1,3 @@
+vendor/skills/*.md.orig -text
+vendor/roles/*.orig -text
+.agents/licenses/*.md text eol=lf

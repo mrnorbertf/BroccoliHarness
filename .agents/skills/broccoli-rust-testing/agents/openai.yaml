@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · Rust checks"
+  short_description: "Verify success and rejection in Rust"
+  default_prompt: "Use $broccoli-rust-testing. Test the Rust success and failure paths."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · AI and local processing"
+  short_description: "Add an AI feature with access and budget checks"
+  default_prompt: "Use $broccoli-ai. Apply the product agent standard to one scenario with context, authority, recovery, budget and evaluation."

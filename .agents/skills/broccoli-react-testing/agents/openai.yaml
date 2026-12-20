@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · React tests"
+  short_description: "Check client states and errors"
+  default_prompt: "Use $broccoli-react-testing. Verify React states, errors, and recovery."

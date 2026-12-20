@@ -1,0 +1,82 @@
+# Broccoli Platform
+
+BroccoliHarness defines the development process. Broccoli Platform defines shared technical choices for products. BroccoliHarness 0.3.1 provides a working Web → HTTP → Rust slice and checks its contract. The rest of the catalog describes the target architecture. See the [ADRs](decisions.md) for decisions and when to revisit them.
+
+## Repository boundaries
+
+| Owner | Contents | Updates |
+| --- | --- | --- |
+| BroccoliHarness | Routes, skills, stages and catalog in `.agents/`, agent roles in `.codex/agents/`, CLI, template, docs and evals in tests | Pin the version and verify generation in a clean directory |
+| Broccoli Platform, planned separate repository | Frontend tokens, UI, admin and bridge. Backend core, auth and domain modules. AI runtime, tools, ingestion, retrieval and local inference. Infrastructure and testing | Publish versioned libraries with compatibility checks and migrations. Keep implementations in the product until extraction |
+| Product | `apps/web`, `apps/backend`, optional `apps/native`, domain modules, runtime agents, infrastructure, OpenSpec and local harness | Maintain independent releases and lockfiles. Update shared dependencies in separately verified changes |
+
+## Stack for new products
+
+| Boundary | Starter slice | Add when the use case requires it |
+| --- | --- | --- |
+| Web | pnpm workspace, React, strict TypeScript, Vite, Base UI, Tailwind, tokens | TanStack Router, Query for server state, Zustand for client state, Table and Virtual, React Hook Form + Zod, Lingui, Motion, Lucide, Storybook. Service Worker for PWA, Astro for public pages with SEO |
+| Native | Shared web UI and schemas | Tauri 2 for Windows, macOS, Linux, Android and iOS. Swift/Kotlin for system features. SQLite on device, IndexedDB in browser, sync API with conflict resolution |
+| Backend | Cargo workspace, Rust, Tokio, Axum, Serde | Tower, Garde, Reqwest, Tracing, Moka, Governor, WebSocket/SSE. Apalis with PostgreSQL for jobs, Lettre and MiniJinja for email, rusty-s3 for object storage, image for processing |
+| Contract | Utoipa → OpenAPI, openapi.json snapshot, drift test and runtime health validation | Orval for application API clients, Scalar for docs and backward compatibility checks |
+| Data and delivery | Local stateless smoke test | PostgreSQL + SQLx, migrations, pgvector for semantic search. Self-hosted Linux, Compose, Caddy, Gatus and Restic. See [delivery profiles](operations.md) |
+
+Prefer existing platform modules, PostgreSQL features, open-source libraries, standalone open-source services and custom implementations, in that order. Before adding a dependency, record versions, compatibility, license and transitive restrictions, maintenance, documentation, maturity, resource costs, overlap and whether an agent can verify it independently. For a new process, measure load and document how to disable it. The catalog lists candidates pending this evaluation.
+
+## Modules and dependencies
+
+The machine-readable [direct dependency matrix](../.agents/modules.yaml) also determines integration order. The plan includes transitive dependencies and rejects explicit disabling of required modules. An empty list means no dependencies within the catalog. Check databases, providers and infrastructure separately.
+
+| Group | Design and boundary | Check during integration |
+| --- | --- | --- |
+| auth, users, organizations, rbac | Rauthy via OIDC, one product session, PostgreSQL users and memberships, server-side permission checks | Other organization, revoked session, insufficient role |
+| admin, audit, flags | React section shares the product session. The backend manages users, access, plans, jobs, AI, models, limits and integrations | Users cannot access operational consoles. Changes are audited and use the shared session |
+| billing, subscriptions | Payment adapters, event log and limits | Webhook replay and reordering |
+| storage, jobs, search | Local FS or S3, bounded background jobs, PostgreSQL FTS | Deletion, retry after failure and recovery |
+| notifications, email, push, localization | PostgreSQL + SSE, SMTP, APNs/FCM, Lingui | Deduplication and recipient preferences |
+| analytics, session_replay | Optional Umami. Evaluate replay and heatmaps separately before implementation | Consent, masking, opt-out and runtime overhead |
+| offline, collaboration, video | Local copy and sync, Yjs/Yrs, optional LiveKit | Conflict, reconnect and room isolation |
+
+## Product AI
+
+Apply the [product agent standard](product-agents.md) and [interaction guide](product-agent-experience.md) to enabled scenarios. The [article example](product-agents.md#worked-scenario) defines observable behavior for the first pilot. The table below lists implementation targets.
+
+A Bot carries messages, an Agent solves a task, a Tool calls one operation, a Workflow orders steps and a Skill supplies instructions. Product agents run with their own permissions, data and budget. Development roles in `.codex/agents` belong to the development environment.
+
+| Modules | Target implementation | Acceptance |
+| --- | --- | --- |
+| providers, budget | Model Router uses rules and search before calling an LLM. Model choice follows accuracy, format and cost | Track tokens, cost, retries and cache hits per call, run and scenario. Check user, organization and product limits before the next call |
+| agents, tools | Rig in Rust, agent registry and tool allowlist, versioned prompts, bounded context, structured output, streaming, cancellation, resume and confirmation | Timeout, step limit, permission denial and no duplicates. Jobs trigger runs on events. Tracing and PostgreSQL retain history and cost |
+| telegram, mcp_client, mcp_server | Teloxide and rmcp for external connections and allowed operations. Treat external data as untrusted | One operation through UI, bot and MCP. Separate allowlists, limits and audit |
+| content_ingestion, rag | Import → extraction (candidate Kreuzberg) → normalization → chunks → embeddings (FastEmbed or API) → FTS + pgvector → RRF → cited answer | Filter access before ranking. Check languages, context budget, changed-document reindexing, embedding and document versions and cascaded deletion |
+| memory | Working context in RAM. Conversations, episodes and preferences in PostgreSQL. Semantic memory via RAG. Instructions and workflows in Git or a versioned database | Separate lifetimes, deletion and isolation from other users' data |
+| local_ai, transcription | Shared Rust module, device adapters, scheduler, model manager, Compute Router and sync. Evaluate WASM/WebGPU for web | Verify [compute modes and permissions](decisions.md#adr-004-local-media-processing). Original media stays on device by default |
+
+Evaluate tiktoken-rs, llama.cpp and ZeroClaw's channel and permission design in a prototype. Measure the need before adding separate vector databases, gateways or Python workers.
+
+## First application pilot
+
+Use a reading list app and a synthetic article for the first pilot. A user signs in, imports the article and repeats the import without creating a second copy. RAG cites the indexed source. An agent suggests a task, creates it once after confirmation and sends a notification. MCP returns the same task to its owner. Verify that another session sees neither the document nor the task. Deleting the article clears its index entries. Record cost and memory across the whole path.
+
+For a team reading list, verify that only invited members can edit shared entries. For offline reading, edit the same entry on two devices and check how the app resolves conflicts after reconnection.
+
+## Design rules
+
+1. Name the user capability and the single module that owns its invariants and writes. Document each significant module's public interface, data and allowed dependencies.
+2. Point dependencies from delivery and adapters toward application and domain. Domain owns rules and validated values. Application orchestrates use cases and transactions through ports. HTTP, CLI, IPC, providers and DB sit at the edges. Modules interact through public contracts. Enforce critical import rules in CI.
+3. Stabilize the backend-to-client boundary. Name the canonical API artifact, generation command and drift check. Verify consumers, client versions, error statuses and retries. Pair client JSON types with runtime validation at trust boundaries.
+4. Document the data lifecycle, including the source of truth, offline sync, deletion rights, retention and recovery. Set idempotency, limits and retry policy for jobs. For AI and media, record provenance, model and schema version, validate output and account for cost and permission for side effects.
+5. Include a system diagram and one end-to-end path when a design changes processes, storage or trust boundaries. Show failure and recovery. Record decisions affecting multiple changes in ADRs and link them from OpenSpec design.
+
+## Project profile
+
+Keep the profile near `AGENTS.md` and architecture docs. In a new project, `broccoli.yaml` defines the target configuration and `docs/project-profile.md` records actual capabilities and exceptions.
+
+| Field | Record |
+| --- | --- |
+| Ownership | Project and release owners, supported clients, main user scenarios |
+| Architecture | Pinned stack, components, data owners and reasons for project-specific differences |
+| Harness | Standard version, OpenSpec profile, supported agent clients, routes, skills, graph scope and runbook |
+| Environments | Local/desktop/LAN, VPS or AWS, test environment, data sensitivity and permissions |
+| Commands | Equivalents for `setup`, `dev`, `check`, `check:ci` and `spec:validate`. Release, smoke, retention, backup and restore for applicable profiles |
+
+The common commands may wrap existing npm, Cargo, Gradle or Make tasks. `setup` prepares a local environment with pinned dependencies. `dev` starts the minimal slice. `check` runs fast deterministic checks. `check:ci` covers integrations, builds and release artifacts required by the profile. `spec:validate` checks the current OpenSpec change. For a public release, apply the [operations checks](operations.md).

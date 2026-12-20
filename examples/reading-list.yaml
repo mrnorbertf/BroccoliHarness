@@ -1,0 +1,37 @@
+product: reading-list
+platforms:
+  web: true
+  desktop: true
+  android: true
+  ios: true
+modules:
+  auth: true
+  admin: true
+  organizations: false
+  billing: false
+  storage: true
+  notifications: true
+  offline: true
+  analytics: true
+  session_replay: false
+ai:
+  enabled: true
+  agents: true
+  bots: [telegram]
+  mcp:
+    client: true
+    server: true
+  rag: true
+  memory: true
+  content_ingestion: true
+  transcription: true
+  compute: local_first
+  inference: remote
+infrastructure:
+  profile: standard
+  deployment: docker-compose
+harness:
+  openspec: true
+  icm: true
+  graphify: true
+  architecture_tests: true
