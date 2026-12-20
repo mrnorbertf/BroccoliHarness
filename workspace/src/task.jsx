@@ -7,7 +7,7 @@ const actions = {
 	starting: ["stop"],
 	queued: ["withdraw"],
 	unknown: ["resolve"],
-	stopped: ["retry", "verify", "withdraw"],
+	stopped: ["verify", "retry", "withdraw"],
 	failed: ["retry", "verify", "withdraw"],
 	blocked: ["withdraw"],
 	review: ["accept"],
@@ -154,6 +154,9 @@ export function Task({ task, session, draft, update, preview, pick }) {
 	const brief = task.brief || task.title;
 	const messages = task.messages;
 	const lastQuestion = messages.findLast((m) => m.kind === "question");
+	const owner = task.state === "integrate" && state.tasks.find(
+		(t) => t.id !== task.id && t.checkout === state.project && t.stage && !t.readOnly && t.state !== "done",
+	);
 	const controls = (actions[task.state] || []).filter(
 		(a) =>
 			a !== "verify" || (!task.readOnly && task.stage === "verify" && task.checkout === state.project),
@@ -161,7 +164,7 @@ export function Task({ task, session, draft, update, preview, pick }) {
 	return (
 		<article className="task-detail">
 			<div className="flexline metadata">
-				<Status task={task} />
+				<Status task={task} project={state.project} />
 				<span>{task.section}</span>
 				{task.route && <span>{label(task.route)}</span>}
 				{task.mode && <span>{label(task.mode)}</span>}
@@ -194,6 +197,15 @@ export function Task({ task, session, draft, update, preview, pick }) {
 				</div>
 			)}
 			{task.state === "blocked" && lastQuestion && <p className="warn preserve">{lastQuestion.text}</p>}
+			{owner && (
+				<div className="brief">
+					<p>Integration is waiting for another task in this checkout.</p>
+					<div className="flexline">
+						<Button onClick={() => pick(owner.id)}>Open {owner.id}</Button>
+						<Status task={owner} project={state.project} />
+					</div>
+				</div>
+			)}
 			{review && (
 				<div className="brief">
 					<h3>
@@ -230,7 +242,7 @@ export function Task({ task, session, draft, update, preview, pick }) {
 				{controls.map((action, i) => (
 					<Button
 						key={action}
-						disabled={disabled}
+						disabled={disabled || (action === "integrate" && Boolean(owner))}
 						className={i === 0 && action !== "withdraw" && action !== "stop" ? "primary" : ""}
 						onClick={() => preview({ action, id: task.id }, [task])}
 					>

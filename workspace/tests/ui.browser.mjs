@@ -67,11 +67,18 @@ export async function verifyWorkspace(cwd) {
 			const requests = [],
 				errors = [];
 			let offline = false;
+			let rejectIntegration = true;
 			const http = server(
 				{
 					snapshot: () => state,
 					dispatch(action) {
 						requests.push(action);
+						if (action.action === "integrate") {
+							if (rejectIntegration) return { ok: false, error: "Checkout changed" };
+							const task = state.tasks.find((t) => t.id === action.id);
+							Object.assign(task, { state: "stopped", checkout: state.project });
+							state.revision = "snapshot-2";
+						}
 						if (action.action === "message") {
 							const task = state.tasks.find((t) => t.id === action.id);
 							task.messages.push({ id: 2, kind: "message", status: "sent", text: action.text });
@@ -196,7 +203,37 @@ export async function verifyWorkspace(cwd) {
 				await fits();
 				await press("Runs");
 				await expect(page.getByText("No runs recorded.")).toBeVisible();
+				for (const task of state.tasks.slice(0, 2)) {
+					Object.assign(task, { state: "integrate", stage: "verify", checkout: "/workers/" + task.id });
+				}
 				await page.reload();
+				await press(/Сохранение книг/);
+				if (width === 1440) await press("Switch to light theme");
+				await press(/^Integrate$/);
+				await press("Confirm integration");
+				await expect(page.getByRole("dialog")).toContainText("Checkout changed");
+				const toast = page.getByRole("status").filter({ hasText: "Integrated save-books" });
+				await expect(toast).toHaveCount(0);
+				rejectIntegration = false;
+				await press("Confirm integration");
+				await expect(page.getByRole("dialog")).toHaveCount(0);
+				await expect(toast).toBeVisible();
+				await expect(toast).toContainText("Verify");
+				await expect(page.locator("article .status")).toHaveText("Ready to verify");
+				await expect(button(/^Verify$/)).toBeEnabled();
+				await capture("integrated");
+				await showList();
+				await press(/Find books by author/);
+				await expect(button(/^Integrate$/)).toBeDisabled();
+				await expect(button("Open save-books")).toBeVisible();
+				await capture("integration-wait");
+				await press("Open save-books");
+				await expect(page.locator("article .status")).toHaveText("Ready to verify");
+				assert.equal(requests.filter((r) => r.action === "integrate").length, 2);
+				await expect(toast).toHaveCount(0, { timeout: 8000 });
+				await page.reload();
+				await expect(button(/Ready to verify.*save-books/)).toBeVisible();
+				await expect(toast).toHaveCount(0);
 				await expect(page.getByRole("searchbox")).toBeVisible();
 				assert.deepEqual(errors, []);
 				await context.close();
@@ -211,5 +248,5 @@ export async function verifyWorkspace(cwd) {
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
 	await verifyWorkspace(process.argv[2] || process.cwd());
-	console.log("Workspace UI OK · launch, messages, reconnect, revision, review, keyboard and mobile");
+	console.log("Workspace UI OK · launch, messages, reconnect, revision, integration, review, keyboard and mobile");
 }

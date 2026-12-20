@@ -184,7 +184,7 @@ function Rail({ session, pick, task, search, query, changeQuery, preview, theme,
 						>
 							<span className="truncate">{t.title}</span>
 							<span className="meta">
-								<Status task={t} />
+								<Status task={t} project={state.project} />
 								<code>{t.id}</code>
 							</span>
 						</Button>
@@ -232,7 +232,6 @@ function App() {
 	const [drafts, setDrafts] = useState({});
 	const [dialog, setDialog] = useState(null);
 	const [detail, setDetail] = useState(false);
-	const [signal, notify] = useState("");
 	const search = useRef(null),
 		picker = useRef(null);
 	const task = state?.tasks.find((t) => t.id === id) || state?.tasks[0];
@@ -294,13 +293,6 @@ function App() {
 		window.addEventListener("keydown", key);
 		return () => window.removeEventListener("keydown", key);
 	}, [dialog, detail, task?.id]);
-	useEffect(() => {
-		if (notice) {
-			notify(notice);
-			const timer = setTimeout(() => notify(""), 2800);
-			return () => clearTimeout(timer);
-		}
-	}, [notice, busy]);
 	const warning =
 		disconnected || error || state?.warning || (!state?.canWrite && state ? "View only" : "");
 	return (
@@ -311,8 +303,8 @@ function App() {
 					{disconnected && <Button onClick={session.refresh}>Reconnect</Button>}
 				</div>
 			)}
-			<div role="status" className="sr-only">
-				{busy ? "Working…" : signal}
+			<div role="status" className={!busy && notice?.visible ? "integration-toast" : "sr-only"}>
+				{busy ? "Working…" : notice?.text}
 			</div>
 			{state ? (
 				<div className="split">

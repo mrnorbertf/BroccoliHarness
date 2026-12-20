@@ -244,7 +244,7 @@ test("parallel worktrees isolate a file conflict and serialize integration", asy
 		assert.notEqual(task.state, "failed", task.reason);
 		return task.state === "review";
 	});
-	assert((await svc.dispatch(payload("integrate", { id: ids[1] }))).error);
+	assert.match((await svc.dispatch(payload("integrate", { id: ids[1] }))).error, /Finish task-1 before/);
 	await send("accept", { id: ids[0] });
 	await until(() => get(32).state === "running");
 	assert.equal(readFileSync(join(workers[2].cwd, "feature.txt"), "utf8"), "candidate for task-1\n");

@@ -238,7 +238,9 @@ export function openWorkspace({ directory, launch = codex, budgetMinutes = 30, r
 			if (cp.status === "done") continue;
 			check(
 				id === card.id && card.owned && card.checkout === root,
-				"A manual workflow owns the checkout: " + id,
+				find(id)?.owned
+					? "Finish " + id + " before using this checkout."
+					: "A manual workflow owns the checkout: " + id,
 			);
 		}
 		check(

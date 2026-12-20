@@ -42,7 +42,12 @@ export function useSession() {
 	const [disconnected, setDisconnected] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
-	const [notice, setNotice] = useState("");
+	const [notice, setNotice] = useState(null);
+	useEffect(() => {
+		if (!notice || busy) return;
+		const timer = setTimeout(() => setNotice(null), notice.visible ? 6000 : 2800);
+		return () => clearTimeout(timer);
+	}, [notice, busy]);
 	const pending = useRef(false);
 	const generation = useRef(0);
 	const retry = useRef(null);
@@ -92,7 +97,7 @@ export function useSession() {
 		generation.current++;
 		setBusy(true);
 		setError("");
-		setNotice("");
+		setNotice(null);
 		// After a lost response replay the same envelope, including the original revision.
 		const key = JSON.stringify(intent);
 		const payload =
@@ -117,7 +122,11 @@ export function useSession() {
 				return false;
 			}
 			retry.current = null;
-			setNotice("Updated" + (intent.id ? " · " + intent.id : ""));
+			setNotice(
+				intent.action === "integrate"
+					? { visible: true, text: `Integrated ${intent.id}. Review the changes, then select Verify.` }
+					: { text: "Updated" + (intent.id ? " · " + intent.id : "") },
+			);
 			return true;
 		} catch {
 			retry.current = { key, payload };

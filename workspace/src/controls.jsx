@@ -23,11 +23,15 @@ export const states = {
 	canceling: "Stopping",
 	integrate: "Ready to integrate",
 };
-export function Status({ task }) {
+function readyToVerify(task, project) {
+	return task.state === "stopped" && task.stage === "verify" && task.checkout === project && !task.readOnly;
+}
+export function Status({ task, project }) {
+	const ready = readyToVerify(task, project);
 	return (
-		<span className={"status " + task.state}>
+		<span className={"status " + (ready ? "ready" : task.state)}>
 			<i aria-hidden="true" />
-			{states[task.state] || label(task.state)}
+			{ready ? "Ready to verify" : states[task.state] || label(task.state)}
 		</span>
 	);
 }
