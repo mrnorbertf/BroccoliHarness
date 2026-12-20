@@ -8,21 +8,16 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Now
 
+- `real-world-baseline` (after solo-overhead) P0. Report anonymized execution-metrics and quality-baseline from two real projects. Measure time, cost, context, retries, rework and independently accepted outcomes. Identify missing data.
+- `adaptive-workflows` (after solo-overhead, real-world-baseline, acceptance-integrity) P1. Ship one read-only planner for chat and Workspace that honors explicit choices. Use context-budget, skill-selection, project-guides, reference-selection and project-learning to limit context. Test agent-selection, model-routing, workflow-replanning and parallel-awareness as risk changes. Preserve identity and valid evidence through agent-lifecycle events, stage-transitions, context-handoff and execution-recovery. Enforce quality-gates and review-independence across modes, rejecting stale checks during verification-reuse, verification-scheduling and integration-awareness checks. Run adaptive-evals on small, medium and complex tasks comparing plain, knowledge-only, current and adaptive workflows across Solo, Auto and Team. Include recovery, interventions, quality, time and model costs per accepted result with retries and escalation. Test cheaper models under identical gates.
+
 ## Next
 
-- `solo-overhead` (after pilot-workflow) P1. Let the lead select a route and execution mode after inspection. Fold routine planning into small Solo changes, drop self-assignments and measure three levels of work without losing acceptance or recovery.
-- `adaptive-workflows` (after solo-overhead) P1. Use one plan for chat and Workspace. Select stages, skills and Solo, Auto or Team from the task and project constraints. Honor explicit choices and keep planning read-only.
-- `quality-gates` (after adaptive-workflows) P1. Require evidence for the affected behavior, contracts, UI, permissions and review independently of the chosen stages. Reject stale evidence and weaker plans.
-- `workflow-replanning` (after quality-gates) P1. Revisit the plan when the diff or risk grows. Preserve the task ID, accepted inputs and valid evidence, invalidate affected checks and recover after interruption.
-- `adaptive-evals` (after workflow-replanning) P1. Rerun small, medium and complex tasks with automatic selection, compare Markdown, Solo, Auto and Team, and check quality, recovery and human interventions. Separately test cheaper models on small tasks with identical gates. Count time and cost per accepted result including retries and escalation.
 - `pilot-reading-list` (after pilot-workflow) P1. Run the [first application scenario](docs/architecture.md#first-application-pilot) with PostgreSQL, two users, concurrent updates, lost responses, retries, deletion, migration and recovery.
 - `architecture-boundaries` (after pilot-reading-list) P1. Fail CI on forbidden imports, dependency cycles, bypassed access checks and incompatible contracts using positive and negative fixtures from the pilot.
 
 ## Later
 
-- `agent-lifecycle` (after adaptive-workflows) P2. Derive assignments, outcomes, cancellation and monitor updates from client events, with recovery for missing or duplicate events.
-- `context-budget` (after solo-overhead) P2. Load only relevant stage instructions and skills. Measure their effect and monitor overhead against accepted results and resumed work.
-- `review-independence` (after acceptance-integrity) P1. Distinguish solo self-checks from independently reviewed changes. Require distinct reviewers when requested and show omitted assignments with reasons.
 - `workspace-recovery` P1. Interrupt a parallel integration after patch application and before checkpoint import. Prove recovery without a duplicate patch or lost edits.
 - `feedback-regressions` (after agent-negative-evals) P1. Turn a recurring failure into a reproducible case, compare before and after and run a separate control set before adoption.
 - `project-upgrades` P2. Inventory installed components, detect drift and rehearse a preview, conflict-preserving upgrade and rollback on two customized project versions.
@@ -33,6 +28,7 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Done
 
+- `solo-overhead` (after pilot-workflow) P1. Let the lead select a route and execution mode after inspection. Fold routine planning into small Solo changes, drop self-assignments and measure three levels of work without losing acceptance or recovery. · pnpm check:ci ✓ 2026-12-20
 - `pilot-workflow` (after verification-performance, agent-negative-evals) P1. Compare the same solo tasks with plain Codex and Broccoli from cold start and after interruption. Record independent acceptance, rework, time, cost, context and recovery failures. Mark unavailable measurements. · pnpm check:ci ✓ 2026-12-20
 - `agent-negative-evals` (after scenario-evidence) P0. Replay incomplete work, weakened tests, invented review, lost context and stale evidence against a generated project. Score false acceptance and valid delivery with independent assertions in CI. · pnpm check:ci ✓ 2026-12-20
 - `scenario-evidence` (after acceptance-integrity) P0. Link each required behavior to a runnable check and its result on the candidate. Reject missing, stale or unrelated evidence and report any explicit manual exceptions. Keep notes and documentation lightweight. · pnpm check:ci ✓ 2026-12-20
