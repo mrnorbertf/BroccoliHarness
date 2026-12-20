@@ -1,5 +1,7 @@
 # Choose a route
 
+Inspect the task and affected code. Preview `node .agents/scripts/plan.mjs "Goal" --files path`, then use `pnpm workflow start ID adaptive "Goal" --files path` with the same explicit options. See [planning](../docs/adaptive-planning.md) for limits and [runtime](../docs/adaptive-runtime.md) for replanning and handoff. Preserve local requirements and approvals. Load relevant excerpts once and reopen only when the evidence or scope changes.
+
 | Goal | Route | Entry |
 | --- | --- | --- |
 | New scenario, contract, or behavior | [feature](workflows/feature.yaml) | [discovery](stages/discovery/CONTEXT.md) |
@@ -76,7 +78,7 @@ Before delegating, check [model settings](../docs/agent-models.md) against task 
 
 ## Mode and agents
 
-Inspect the request and affected code once. Choose the route above, the smallest suitable mode and the relevant scopes. Honor the user's choice. Select Team for distinct stage owners, Auto for selective help, Solo when one agent can safely cover the work. A high-risk change needs its required checks regardless of who works on it. The CLI keeps Auto as the fallback for an omitted mode.
+Inspect the request and affected code once. Choose the route above, the smallest suitable mode and the relevant scopes. Honor the user's choice. Select Team for distinct stage owners, Auto for selective help, Solo when one agent can safely cover the work. A high-risk change needs its required checks regardless of who works on it. Manual route starts default to Auto. Adaptive starts select a mode from risk and scope.
 
 On resume use `pnpm workflow status ID` once to recover the checkpoint. Continue from the recorded stage, run `resume` only if blocked. Start a new task directly without probing for a nonexistent checkpoint.
 

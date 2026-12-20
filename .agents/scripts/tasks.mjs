@@ -15,15 +15,19 @@ export function ensure(condition, message) {
 	if (!condition) throw new Error(message);
 }
 export function route(name) {
+	return projectRoute(name, read, roleFor);
+}
+
+export function projectRoute(name, load, owner) {
 	ensure(routes.includes(name), `Routes: ${routes.join(", ")}`);
-	const { stages } = parse(read(`.agents/workflows/${name}.yaml`));
+	const { stages } = parse(load(`.agents/workflows/${name}.yaml`), { maxAliasCount: 0 });
 	ensure(
 		stages.length && new Set(stages).size === stages.length,
 		"Empty route or duplicate stage",
 	);
 	for (const stage of stages) {
 		ensure(/^[a-z]+$/.test(stage), "Invalid stage ID");
-		roleFor(stage);
+		owner(stage);
 	}
 	const required = milestones[name];
 	ensure(
@@ -48,10 +52,14 @@ export function compactSolo(state, stages = route(state.route)) {
 }
 
 export function roleFor(stage) {
-	const body = read(`.agents/stages/${stage}/CONTEXT.md`);
+	return projectOwner(stage, read, existsSync);
+}
+
+export function projectOwner(stage, load, exists) {
+	const body = load(`.agents/stages/${stage}/CONTEXT.md`);
 	const role = body.match(/\.codex\/agents\/(\w+)\.toml/)?.[1];
 	ensure(
-		role && existsSync(`.codex/agents/${role}.toml`),
+		role && exists(`.codex/agents/${role}.toml`),
 		`No role for ${stage}`,
 	);
 	return role;

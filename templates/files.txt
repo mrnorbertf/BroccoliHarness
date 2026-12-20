@@ -24,12 +24,14 @@
 .agents/licenses/wshobson.md
 .agents/modules.yaml
 .agents/role-sources.yaml
+.agents/scripts/adaptive-runtime.mjs
 .agents/scripts/check-runner.mjs
 .agents/scripts/codex-hook.mjs
 .agents/scripts/dashboard.mjs
 .agents/scripts/execution.mjs
 .agents/scripts/feedback-snapshot.mjs
 .agents/scripts/feedback.mjs
+.agents/scripts/plan.mjs
 .agents/scripts/preflight.mjs
 .agents/scripts/profile.mjs
 .agents/scripts/report.mjs
@@ -143,6 +145,8 @@ apps/web/src/main.tsx
 apps/web/src/style.css
 apps/web/tsconfig.json
 apps/web/vite.config.ts
+docs/adaptive-planning.md
+docs/adaptive-runtime.md
 docs/agent-models.md
 docs/architecture.md
 docs/decisions.md
