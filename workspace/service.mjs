@@ -543,8 +543,13 @@ export function openWorkspace({ directory, launch = codex, budgetMinutes = 30, r
 				const msg = log(card, "message", text, "sending");
 				persist();
 				try {
+					const policy = card.readOnly
+						? "Stay read-only. Answer within the current inspection without editing files or starting workflows."
+						: "Reply briefly in a progress update, then continue the implementation in this turn until the verify stage. If blocked, ask using QUESTION: as instructed.";
 					await handle.send(
-						"Discussion only. Reply to this question without changing agreed criteria: " + text,
+						policy +
+							" Keep the approved brief and permissions unchanged. The following message is for discussion only.\n" +
+							text,
 					);
 					msg.status = "sent";
 				} catch (e) {

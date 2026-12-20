@@ -294,3 +294,29 @@ test("the workspace owns one checkout and declares interface checks explicitly",
 	assert.deepEqual(task.scope, ["ui", "web", "e2e"]);
 	assert.equal(task.worktree, undefined);
 });
+
+for (const readOnly of [false, true]) {
+	test("in-flight discussion preserves " + (readOnly ? "inspection" : "implementation"), async (t) => {
+		const { send, get, workers, root } = fixture(t);
+		const id = ids[0];
+		await send("start", { ids: [id], readOnly });
+		const before = get();
+		await send("message", { id, text: "What is the next step?" });
+		const task = get();
+		const reply = task.messages.find((m) => m.kind === "reply").text;
+		assert.match(reply, /What is the next step/);
+		assert.match(reply, /approved brief/i);
+		if (readOnly) {
+			assert.match(reply, /read-only/i);
+			assert.doesNotMatch(reply, /continue the implementation/i);
+			assert.equal(taskFile(root, id), null);
+		} else {
+			assert.match(reply, /continue the implementation/i);
+			assert.match(reply, /verify/);
+		}
+		assert.equal(task.state, "running");
+		assert.equal(task.brief, before.brief);
+		assert.equal(task.runs[0].id, before.runs[0].id);
+		assert.equal(workers.length, 1);
+	});
+}

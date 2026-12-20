@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.2 - 2026-12-20
+
+### What changed
+
+- **Workspace discussion.** A question could make a coding agent stop after its reply. Workspace now asks the active agent to answer in a progress update and continue the approved task to verification. Read-only inspection stays read-only.
+- **Verification.** The harness and new projects select checks from the files changed by a task. An unchanged low-risk candidate can reuse a successful isolated check. Sensitive or uncertain changes and releases require full CI. The monitor shows the verification level, elapsed time and reused results.
+
+### Upgrading
+
+Finish or stop active runs before restarting Workspace from 0.4.2. Keep the existing journal and worktrees. No data migration is required.
+
+For existing projects, follow the [adoption guide](.agents/skills/broccoli-adopt/SKILL.md) to update the runner, scripts and monitor together. See [verification levels](docs/harness.md#verification-levels) for quick feedback and focused checks. Use `pnpm workflow verify ID "Evidence" --full` for integration and release.
+
+To roll back, pause dispatch, stop active workers, preserve edits and checkpoints, and restart the previous 0.4.1 checkout. Recheck any pending candidate before acceptance.
+
 ## 0.4.1 - 2026-12-20
 
 ### What changed
