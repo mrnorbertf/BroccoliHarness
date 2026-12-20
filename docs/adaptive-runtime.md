@@ -52,3 +52,5 @@ The client must enrich each row with `change`, a stable `event_id`, and the `sta
 Generic stop notifications lack an outcome. Filter them upstream. Raw observation files lack the required event and candidate information. The bridge stops on the first rejected row. Check handoff, correct the unaccepted input and replay with unchanged IDs for previously accepted entries. Never rewrite a stale event to claim a new revision. Collect new evidence on the new attempt instead.
 
 If a local process crashed, inspect the checkpoint and roadmap, then run `node .agents/scripts/adaptive-runtime.mjs recover ID PID` with the exact PID from the writer file on the same host. Recovery refuses a changed PID or live process. It only removes the abandoned writer file. Inspect interrupted roadmap changes separately before retrying.
+
+For a finish or cancellation, include the launch event ID as `launchId` in the event command or `launch_id` in the stream. It is mandatory when the same agent has worked more than once during a stage attempt. Any supplied role must match the launch. Close manual assignments with manual commands.

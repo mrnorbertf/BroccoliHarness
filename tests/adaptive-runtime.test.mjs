@@ -119,7 +119,7 @@ test("Client stream resumes a partial batch, rejects a bare stop and guards writ
 	const base = { change: "demo", stage, attempt, revision, agent_id: "/root/inspector" };
 	const launch = { ...base, hook_event_name: "SubagentStart", event_id: "a", agent_type: "broccoli_explorer", prompt: "sensitive" };
 	const cancelled = { ...base, type: "SubagentCancelled", event_id: "b", result: "Interrupted" };
-	const complete = { ...base, type: "SubagentCompleted", event_id: "d", result: "Checked typo" };
+	const complete = { ...base, type: "SubagentCompleted", event_id: "d", launch_id: "c", result: "Checked typo" };
 	const accepted = { ...base, agent_id: "lead", type: "StageSatisfied", event_id: "e", result: "Lead checked correction" };
 	const batch = [launch, cancelled, { ...launch, event_id: "c" }, complete, accepted];
 	function bridge(expected, rows, ...args) {
@@ -146,4 +146,23 @@ test("Client stream resumes a partial batch, rejects a bare stop and guards writ
 	assert.notEqual(state().stage, stage);
 	assert.match(bridge(1, [{ ...accepted, event_id: "f" }]), /Stale/);
 	assert.match(bridge(1, [{ ...accepted, change: "other" }]), /Wrong task/);
+});
+
+test("Late outcomes cannot close a restarted client or manual review", t => {
+	const { run, reject } = fixture(t, true, "auto");
+	while (JSON.parse(run("handoff")).stage !== "verify") run("pass", "Checked stage");
+	const { stage, attempt, revision } = JSON.parse(run("handoff"));
+	const send = (id, action, extra = {}, cli = run) => cli("event", JSON.stringify({
+		id, stage, attempt, revision, action, agent: "alice", role: "reviewer", result: "Reviewed", ...extra,
+	}));
+	send("first", "work");
+	send("cancel", "cancel");
+	send("second", "work");
+	assert.match(send("late", "finish", {}, reject), /launchId/);
+	assert.match(send("stale", "cancel", { launchId: "first" }, reject), /launchId/);
+	assert.match(send("qa", "finish", { launchId: "second", role: "qa" }, reject), /role differs/);
+	send("valid", "finish", { launchId: "second" });
+	run("work", "alice", "reviewer", "Manual retry");
+	assert.match(send("late-again", "finish", { launchId: "second" }, reject), /client launch/);
+	run("cancel", "alice", "Withdrawn");
 });

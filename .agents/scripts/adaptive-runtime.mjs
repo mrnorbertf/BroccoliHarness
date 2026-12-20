@@ -50,7 +50,7 @@ export function clientEvent(state, revision, args) {
 	ensure(args.length === 1, "Expected one client event");
 	const event = JSON.parse(args[0]);
 	ensure(event && typeof event === "object" && !Array.isArray(event) &&
-		Object.keys(event).every(key => ["id", "stage", "attempt", "action", "agent", "role", "result", "revision"].includes(key)),
+		Object.keys(event).every(key => ["id", "stage", "attempt", "action", "agent", "role", "result", "revision", "launchId"].includes(key)),
 		"Invalid client event fields");
 	const { id, stage, attempt: index, action, agent, role, result } = event;
 	ensure(typeof id === "string" && /^[\w.:/-]{1,160}$/.test(id), "Expected a stable event ID");
@@ -68,9 +68,18 @@ export function clientEvent(state, revision, args) {
 	ensure(["work", "finish", "cancel", "block", "pass"].includes(action), "Unsupported client action");
 	ensure(event.revision === revision || (!event.revision && ["cancel", "block"].includes(action)),
 		"Stale or missing revision. Read handoff");
+	if (action === "finish" || action === "cancel") {
+		const launch = currentCrew(state).get(agent);
+		ensure(launch?.action === "work" && launch.eventId, "Expected an active client launch");
+		ensure(role === undefined || role === launch.role, "Client role differs from launch");
+		const reused = state.history.slice(index + 1).some(item =>
+			item !== launch && item.agent === agent && item.action === "work");
+		ensure((!reused && event.launchId === undefined) || event.launchId === launch.eventId,
+			"Expected launchId matching the active client launch");
+	}
 	const command = action === "work" ? [agent, role, result] :
 		["finish", "cancel"].includes(action) ? [agent, result] : [result];
-	return { action, command, eventId: id, eventDigest: digest };
+	return { action, command, eventId: id, eventDigest: digest, launchId: event.launchId };
 }
 
 // Serialize checkpoint read/modify/write across manual commands and client callbacks.
@@ -105,8 +114,9 @@ function translate(id, row) {
 	if (type.startsWith("Subagent")) ensure(agent_id && agent_id !== "lead", "Expected a specialist ID");
 	if (action === "pass") ensure(agent_id === "lead", "Stage satisfaction requires lead approval");
 	const event = { id: event_id, stage, attempt, revision, action, agent: agent_id, result };
+	if (agent_type !== undefined) event.role = agent_type.replace(/^broccoli_/, "");
+	if (action === "finish" || action === "cancel") event.launchId = row.launch_id;
 	if (action === "work") {
-		event.role = agent_type?.replace(/^broccoli_/, "");
 		event.result ??= "Subagent launched";
 	}
 	return event;

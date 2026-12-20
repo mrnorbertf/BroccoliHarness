@@ -240,6 +240,7 @@ function run([action, id, ...args]) {
 		if (!event) return console.log("Already recorded");
 		action = event.action;
 		args = event.command;
+		if (event.launchId) actor.launchId = event.launchId;
 		Object.assign(actor, { eventId: event.eventId, eventDigest: event.eventDigest });
 	}
 	if (action === "status") {
