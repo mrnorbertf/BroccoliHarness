@@ -23,6 +23,15 @@ Agent runs need a signed-in local Codex client with app-server support. The laun
 4. **Revise brief** previews the new criterion, affected stage and direct dependents. Applying it interrupts the attempt, revisits the workflow, updates the roadmap text and invalidates earlier evidence. The agent must update any applicable OpenSpec change. The new brief is visible in Git. A chat message alone leaves the criterion intact.
 5. Inspect the diff and actual checkout. Large previews are truncated. For an isolated worker, confirm integration first. **Verify** runs the selected project's checks with local permissions outside the agent sandbox. Review the report. Request another revision or accept the verified version. The project workflow performs delivery and unlocks dependents. Publishing is a separate action.
 
+## Follow a task in Pipeline
+
+Open **Pipeline** to follow agent work through integration, verification and review. Tasks stay in the list when the agent stops writing. Work accepted here moves to **Completed**. The active step and next action appear above the discussion. Expand **Changes** for the diff and checkout path.
+
+- **Waiting to integrate** means another task holds the destination. Open that task to see its status. Your candidate stays in its separate folder until you confirm integration.
+- **Ready to verify** means the local changes still need checks. With one writer the agent works in the destination directly and skips the integration step.
+- **Verification failed** keeps the candidate in place. Expand **Check output** for the log. **Resume agent** starts another attempt with the existing edits. Send the agent details of the fix in Discussion. **Retry checks** reruns verification on the same candidate. After edits, obtain a fresh candidate before verification.
+- **Ready for review** means checks passed. Review the report and diff before accepting. Acceptance leaves Git publication to the owner.
+
 ## Queue and parallelism
 
 The default limit is one. A writer keeps its place through verification and review. **Pause queue** prevents further starts. It leaves current work running. Stopping an attempt preserves edits. Answering a question resumes the same task ahead of new work.

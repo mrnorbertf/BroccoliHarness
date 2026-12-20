@@ -158,7 +158,8 @@ input:disabled {
 	font-size: 14px;
 	font-weight: 450;
 }
-.truncate {
+.workspace .truncate {
+	white-space: normal;
 	display: -webkit-box;
 	overflow: hidden;
 	-webkit-box-orient: vertical;
@@ -576,5 +577,193 @@ dialog::backdrop {
 		position: sticky;
 		bottom: 0;
 		background: var(--color-rail);
+	}
+}
+
+/* Keep the work in view while its next action changes. */
+.task-list section + section {
+	margin-top: 16px;
+}
+.task-list h2 {
+	margin: 6px 10px;
+	color: var(--color-sub);
+	font-size: 12px;
+	font-weight: 600;
+}
+.task-list h2 span {
+	margin-left: 5px;
+	font-weight: 400;
+}
+.task-row .open-task {
+	min-width: 0;
+}
+.task-row[data-current="true"] .open-task {
+	color: var(--color-ink);
+}
+.workspace .segments {
+	gap: 2px;
+}
+.workspace .segment {
+	padding-inline: 7px;
+}
+.reading {
+	margin-top: 12px;
+}
+.metadata {
+	font-size: 12px;
+	gap: 6px 12px;
+}
+.task-brief {
+	color: var(--color-text);
+}
+.stage-track {
+	display: flex;
+	margin: 24px 0 18px;
+	font-size: 12px;
+	list-style: none;
+}
+.stage-track li {
+	display: grid;
+	flex: 1;
+	justify-items: center;
+	position: relative;
+	gap: 6px;
+	color: var(--color-sub);
+}
+.stage-track li:not(:last-child)::after {
+	content: "";
+	position: absolute;
+	top: 10px;
+	left: calc(50% + 16px);
+	width: calc(100% - 32px);
+	border-top: 1px solid var(--color-line);
+}
+.stage-track .complete:not(:last-child)::after {
+	border-color: var(--color-accent);
+}
+.step-mark {
+	display: grid;
+	place-items: center;
+	border-radius: 50%;
+	width: 21px;
+	height: 21px;
+	border: 1px solid var(--color-line);
+	font-size: 11px;
+	font-weight: 600;
+}
+.stage-track .complete,
+.stage-track [aria-current] {
+	color: var(--color-accent);
+}
+.stage-track [aria-current] {
+	font-weight: 600;
+}
+.stage-track .issue {
+	color: var(--color-warn);
+}
+.stage-track .complete .step-mark,
+.stage-track [aria-current] .step-mark {
+	border-color: currentColor;
+}
+.stage-track .complete .step-mark {
+	background: var(--color-accent);
+	color: var(--color-page);
+	border-color: transparent;
+}
+.stage-track [aria-current] .step-mark {
+	box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 11%, transparent);
+}
+.decision {
+	border-radius: 12px;
+	padding: 16px 18px;
+	background: var(--color-rail);
+}
+.decision-title,
+.owner-line {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	flex-wrap: wrap;
+}
+.decision-title .status {
+	font-weight: 600;
+	font-size: 15px;
+}
+.decision-title small {
+	text-transform: capitalize;
+}
+.next-hint,
+.diagnostic {
+	margin-top: 5px;
+	font-size: 13px;
+}
+.diagnostic {
+	font-weight: 500;
+}
+.next-hint {
+	color: var(--color-sub);
+}
+.decision .task-actions,
+.owner-line {
+	margin: 13px 0 0;
+	gap: 8px;
+}
+.decision .task-actions button:not(.primary) {
+	background: var(--color-page);
+	border: 1px solid var(--color-line);
+}
+.decision .task-actions button:hover:not(:disabled, .primary) {
+	background: var(--color-select);
+}
+.owner-line .status {
+	font-size: 13px;
+}
+.decision details {
+	margin-top: 10px;
+}
+.decision summary,
+.evidence summary {
+	font-size: 13px;
+}
+.decision details:not([open]) summary {
+	padding-bottom: 0;
+}
+.decision pre {
+	background: var(--color-page);
+}
+.evidence:not(:empty) {
+	margin: 10px 0;
+}
+.evidence details {
+	padding: 0 2px;
+}
+.evidence code,
+.evidence small {
+	display: block;
+	font-size: 12px;
+	color: var(--color-sub);
+}
+.task-detail .compose + .messages {
+	margin-top: 22px;
+}
+@media (max-width: 860px) {
+	.reading {
+		margin-top: 5px;
+	}
+	.stage-track {
+		margin: 18px 0 15px;
+	}
+	.decision {
+		padding: 14px;
+	}
+	.decision .task-actions button {
+		padding-inline: 10px;
+		min-height: 39px;
+	}
+	.owner-line button {
+		overflow-wrap: anywhere;
+	}
+	.views {
+		gap: 18px;
 	}
 }

@@ -1,27 +1,9 @@
 import React, { useState } from "react";
 import { Button } from "@base-ui/react/button";
-import { Status, label, selectable } from "./controls.jsx";
+import { Status, label } from "./controls.jsx";
+import { taskTitle } from "./pipeline.mjs";
+import { Decision, Evidence, Steps } from "./progress.jsx";
 
-const actions = {
-	running: ["stop"],
-	starting: ["stop"],
-	queued: ["withdraw"],
-	unknown: ["resolve"],
-	stopped: ["verify", "retry", "withdraw"],
-	failed: ["retry", "verify", "withdraw"],
-	blocked: ["withdraw"],
-	review: ["accept"],
-	integrate: ["integrate", "withdraw"],
-};
-const names = {
-	stop: "Stop",
-	withdraw: "Withdraw",
-	retry: "Retry",
-	verify: "Verify",
-	accept: "Accept result",
-	integrate: "Integrate",
-	resolve: "Check process",
-};
 const kinds = {
 	note: "Private note",
 	message: "You",
@@ -147,40 +129,30 @@ function Composer({ task, draft, update, session, preview }) {
 export function Task({ task, session, draft, update, preview, pick }) {
 	const { state, disabled } = session;
 	const [view, setView] = useState(task.state === "manualBlocked" ? "workflow" : "thread");
-	const review =
-		["review", "integrate"].includes(task.state) ||
-		(task.state === "stopped" && task.stage === "verify");
-	const longTitle = task.title.length > 105;
-	const brief = task.brief || task.title;
+	const { heading, rest, priority } = taskTitle(task);
 	const messages = task.messages;
-	const lastQuestion = messages.findLast((m) => m.kind === "question");
-	const owner = task.state === "integrate" && state.tasks.find(
-		(t) => t.id !== task.id && t.checkout === state.project && t.stage && !t.readOnly && t.state !== "done",
-	);
-	const controls = (actions[task.state] || []).filter(
-		(a) =>
-			a !== "verify" || (!task.readOnly && task.stage === "verify" && task.checkout === state.project),
-	);
 	return (
 		<article className="task-detail">
 			<div className="flexline metadata">
-				<Status task={task} project={state.project} />
-				<span>{task.section}</span>
-				{task.route && <span>{label(task.route)}</span>}
-				{task.mode && <span>{label(task.mode)}</span>}
-				{task.stage && <span>{label(task.stage)}</span>}
+				{heading !== task.id && <code>{task.id}</code>}
+				{priority && <span>{priority}</span>}
+				{!task.flow.tracked && <Status task={task} />}
+				{!task.flow.tracked && <span>{task.section}</span>}
 				<span>v{task.version}</span>
 				{task.readOnly && <span>Read only</span>}
 			</div>
-			<h1>{longTitle ? task.id : task.title}</h1>
-			{longTitle && <p>{task.title}</p>}
-			{brief !== task.title && (
-				<div className="brief">
-					<h3>Current brief</h3>
-					<p className="preserve">{brief}</p>
-				</div>
-			)}
-			{task.reason && <p className="reason">{task.reason}</p>}
+			<h1>{heading}</h1>
+			{rest &&
+				(rest.length > 230 && task.flow.tracked ? (
+					<details>
+						<summary>Task brief</summary>
+						<p className="preserve">{rest}</p>
+					</details>
+				) : (
+					<p className="preserve task-brief">{rest}</p>
+				))}
+			<Steps task={task} state={state} />
+			<Decision {...{ task, session, preview, pick }} />
 			{task.after?.length > 0 && (
 				<div className="flexline dependencies">
 					Depends on
@@ -196,60 +168,7 @@ export function Task({ task, session, draft, update, preview, pick }) {
 					))}
 				</div>
 			)}
-			{task.state === "blocked" && lastQuestion && <p className="warn preserve">{lastQuestion.text}</p>}
-			{owner && (
-				<div className="brief">
-					<p>Integration is waiting for another task in this checkout.</p>
-					<div className="flexline">
-						<Button onClick={() => pick(owner.id)}>Open {owner.id}</Button>
-						<Status task={owner} project={state.project} />
-					</div>
-				</div>
-			)}
-			{review && (
-				<div className="brief">
-					<h3>
-						{task.state === "review"
-							? "Review candidate"
-							: task.state === "stopped"
-								? "Review before verification"
-								: "Review before integration"}
-					</h3>
-					{task.checkout && <code>{task.checkout}</code>}
-					<small>Snapshot · {state.revision.slice(0, 12)}</small>
-					{task.diff ? <pre>{task.diff}</pre> : <p>No diff available.</p>}
-					{task.diff?.length >= 48000 && (
-						<p className="warn">Partial diff. Inspect the full checkout before proceeding.</p>
-					)}
-					{task.report && (
-						<details>
-							<summary>Verification report</summary>
-							<pre>{task.report}</pre>
-						</details>
-					)}
-				</div>
-			)}
-			<div className="flexline task-actions">
-				{selectable(task) && (
-					<Button
-						className="primary"
-						disabled={disabled}
-						onClick={() => preview({ action: "start", ids: [task.id] }, [task])}
-					>
-						Preview start
-					</Button>
-				)}
-				{controls.map((action, i) => (
-					<Button
-						key={action}
-						disabled={disabled || (action === "integrate" && Boolean(owner))}
-						className={i === 0 && action !== "withdraw" && action !== "stop" ? "primary" : ""}
-						onClick={() => preview({ action, id: task.id }, [task])}
-					>
-						{names[action]}
-					</Button>
-				))}
-			</div>
+			<Evidence task={task} revision={state.revision} />
 			<div className="views">
 				<Button aria-pressed={view === "thread"} onClick={() => setView("thread")}>
 					Discussion <span>{messages.length}</span>
@@ -287,6 +206,9 @@ export function Task({ task, session, draft, update, preview, pick }) {
 				</ol>
 			) : view === "thread" ? (
 				<>
+					{state.canWrite && ["running", "blocked"].includes(task.state) && (
+						<Composer {...{ task, draft, update, session, preview }} />
+					)}
 					{messages.length ? (
 						<ol
 							className="messages"
@@ -294,16 +216,26 @@ export function Task({ task, session, draft, update, preview, pick }) {
 							aria-live="polite"
 							aria-relevant="additions"
 						>
-							{messages.map((m) => (
-								<li key={m.id} className={m.kind === "error" ? "warn" : ""}>
-									<div className="flexline">
-										<b>{kinds[m.kind] || label(m.kind)}</b>
-										{m.status && <small>{label(m.status)}</small>}
-										{time(m.at)}
-									</div>
-									<p className="preserve">{m.text}</p>
-								</li>
-							))}
+							{messages
+								.slice()
+								.reverse()
+								.map((m) => (
+									<li key={m.id} className={m.kind === "error" ? "warn" : ""}>
+										<div className="flexline">
+											<b>{kinds[m.kind] || label(m.kind)}</b>
+											{m.status && <small>{label(m.status)}</small>}
+											{time(m.at)}
+										</div>
+										{m.kind === "error" && m.text.length > 180 ? (
+											<details>
+												<summary>Error details</summary>
+												<pre>{m.text}</pre>
+											</details>
+										) : (
+											<p className="preserve">{m.text}</p>
+										)}
+									</li>
+								))}
 						</ol>
 					) : (
 						<p className="empty-state">
@@ -311,10 +243,18 @@ export function Task({ task, session, draft, update, preview, pick }) {
 							{task.state !== "running" && " Live messaging is available during a run."}
 						</p>
 					)}
-					{state.canWrite && <Composer {...{ task, draft, update, session, preview }} />}
+					{state.canWrite && !["running", "blocked"].includes(task.state) && (
+						<Composer {...{ task, draft, update, session, preview }} />
+					)}
 				</>
 			) : (
 				<>
+					<p className="flexline metadata">
+						{task.route && <span>{label(task.route)}</span>}
+						{task.mode && <span>{label(task.mode)}</span>}
+						{task.stage && <span>{label(task.stage)}</span>}
+						<span>{task.section}</span>
+					</p>
 					{task.checkout && (
 						<p>
 							<code>{task.checkout}</code>
@@ -338,18 +278,6 @@ export function Task({ task, session, draft, update, preview, pick }) {
 						</ol>
 					) : (
 						<p className="empty-state">No runs recorded.</p>
-					)}
-					{task.report && !review && (
-						<details>
-							<summary>Workflow report</summary>
-							<pre>{task.report}</pre>
-						</details>
-					)}
-					{task.diff && !review && (
-						<details>
-							<summary>Changes</summary>
-							<pre>{task.diff}</pre>
-						</details>
 					)}
 				</>
 			)}

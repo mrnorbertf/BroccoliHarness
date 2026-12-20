@@ -79,6 +79,12 @@ export async function verifyWorkspace(cwd) {
 							Object.assign(task, { state: "stopped", checkout: state.project });
 							state.revision = "snapshot-2";
 						}
+						if (action.action === "verify") {
+							Object.assign(state.tasks[0], { state: "verifying", reason: "" });
+						}
+						if (action.action === "accept" && action.id === "save-books") {
+							Object.assign(state.tasks[0], { state: "done", section: "Done" });
+						}
 						if (action.action === "message") {
 							const task = state.tasks.find((t) => t.id === action.id);
 							task.messages.push({ id: 2, kind: "message", status: "sent", text: action.text });
@@ -143,6 +149,7 @@ export async function verifyWorkspace(cwd) {
 				assert.equal(requests[0].revision, "snapshot-1");
 				assert.ok(requests[0].requestId);
 				await expect(page.getByRole("dialog")).toHaveCount(0);
+				await showList();
 				await page.getByRole("radio", { name: /All/ }).focus();
 				await page.keyboard.press("/");
 				await expect(page.getByRole("searchbox")).toBeFocused();
@@ -177,6 +184,8 @@ export async function verifyWorkspace(cwd) {
 				await expect(page.getByRole("radio", { name: /Inbox/ })).toBeChecked();
 				await expect(button(/Сохранение книг/)).toHaveCount(0);
 				await press(/Export reading history/);
+				await expect(page.getByText("+export const count = 1")).toBeHidden();
+				await page.getByText("Changes", { exact: true }).press("Enter");
 				await expect(page.getByText("+export const count = 1")).toBeVisible();
 				await capture("review");
 				await press("Accept result");
@@ -203,10 +212,18 @@ export async function verifyWorkspace(cwd) {
 				await fits();
 				await press("Runs");
 				await expect(page.getByText("No runs recorded.")).toBeVisible();
+				state.limit = 2;
 				for (const task of state.tasks.slice(0, 2)) {
-					Object.assign(task, { state: "integrate", stage: "verify", checkout: "/workers/" + task.id });
+					Object.assign(task, {
+						state: "integrate",
+						stage: "verify",
+						checkout: "/workers/" + task.id,
+						runs: [{ id: task.id + "-run", state: "integrate" }],
+						diff: "diff --git a/test b/test\n" + "+new line\n".repeat(200),
+					});
 				}
 				await page.reload();
+				await page.getByRole("radio", { name: /Pipeline/ }).click();
 				await press(/Сохранение книг/);
 				if (width === 1440) await press("Switch to light theme");
 				await press(/^Integrate$/);
@@ -234,7 +251,57 @@ export async function verifyWorkspace(cwd) {
 				await page.reload();
 				await expect(button(/Ready to verify.*save-books/)).toBeVisible();
 				await expect(toast).toHaveCount(0);
-				await expect(page.getByRole("searchbox")).toBeVisible();
+				await page.getByRole("radio", { name: /Pipeline/ }).click();
+				Object.assign(state.tasks[0], {
+					state: "failed",
+					reason:
+						"npm warn deprecated\n".repeat(60) +
+						"Code style issues found in 7 files. Run Prettier with --write to fix.",
+					events: [{ stage: "verify", action: "verify", result: "Check failed" }],
+				});
+				await expect(button(/Verification failed.*save-books/)).toBeVisible();
+				await expect(button(/Waiting to integrate.*search-library/)).toBeVisible();
+				await press(/Find books by author/);
+				await expect(button(/^Integrate$/)).toBeDisabled();
+				await press("Open save-books");
+				await expect(page.getByText("Formatting issues in 7 files.")).toBeVisible();
+				await expect(page.locator('[aria-current="step"]')).toContainText("Verify");
+				await expect(button(/^Retry checks$/)).toBeInViewport();
+				await expect(page.getByText(/npm warn deprecated/)).toBeHidden();
+				await capture("failed-check");
+				await page.getByText("Check output", { exact: true }).press("Enter");
+				await expect(page.getByText(/npm warn deprecated/)).toBeVisible();
+				await page.getByText("Check output", { exact: true }).press("Enter");
+				await press(/^Resume agent$/);
+				await expect(page.getByRole("dialog")).toContainText("another agent run");
+				await page.keyboard.press("Escape");
+				await press(/^Retry checks$/);
+				await press("Verify candidate");
+				await expect.poll(() => requests.at(-1).action).toBe("verify");
+				assert.equal(
+					requests.some((r) => r.action === "retry"),
+					false,
+				);
+				await expect(page.locator(".decision-title")).toContainText("Verifying");
+				Object.assign(state.tasks[0], { state: "review", stage: "deliver", report: "Checks passed" });
+				await press("Accept result");
+				await press("Confirm acceptance");
+				await expect(page.locator(".decision-title")).toContainText("Done");
+				await showList();
+				await expect(button(/Done.*save-books/)).toBeVisible();
+				await press(/Find books by author/);
+				await expect(button(/^Integrate$/)).toBeEnabled();
+				await expect(button("Open save-books")).toHaveCount(0);
+				await press(/^Integrate$/);
+				await expect(button("Confirm integration")).toBeEnabled();
+				state.revision = "new-owner";
+				Object.assign(state.tasks[0], { state: "verifying", stage: "verify", section: "Now" });
+				await expect(page.getByRole("dialog")).toContainText("Finish save-books");
+				await expect(button("Confirm integration")).toHaveCount(0);
+				await page.getByRole("dialog").getByRole("button", { name: "Open save-books" }).click();
+				await expect(page.locator(".decision-title")).toContainText("Verifying");
+				assert.equal(requests.filter((r) => r.action === "integrate").length, 2);
+				await fits();
 				assert.deepEqual(errors, []);
 				await context.close();
 			} finally {
@@ -248,5 +315,7 @@ export async function verifyWorkspace(cwd) {
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
 	await verifyWorkspace(process.argv[2] || process.cwd());
-	console.log("Workspace UI OK · launch, messages, reconnect, revision, integration, review, keyboard and mobile");
+	console.log(
+		"Workspace UI OK · launch, messages, reconnect, revision, integration, review, keyboard and mobile",
+	);
 }

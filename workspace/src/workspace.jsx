@@ -5,7 +5,8 @@ import { Input } from "@base-ui/react/input";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import { Radio } from "@base-ui/react/radio";
 import { useSession } from "./session";
-import { Status, Theme, Confirmation, attention, selectable } from "./controls";
+import { Status, Theme, Confirmation, selectable } from "./controls";
+import { attention } from "./pipeline.mjs";
 import { Task } from "./task";
 import "./workspace.css";
 
@@ -42,9 +43,7 @@ function Queue({ session }) {
 					value={state.limit}
 					aria-label="Parallel tasks"
 					title={
-						reserved
-							? "Finish or withdraw work before changing slots."
-							: "Maximum simultaneous tasks"
+						reserved ? "Finish or withdraw work before changing slots." : "Maximum simultaneous tasks"
 					}
 					disabled={disabled || reserved}
 					onChange={(e) => act({ action: "limit", limit: Number(e.target.value) })}
@@ -54,10 +53,7 @@ function Queue({ session }) {
 					))}
 				</select>
 			</label>
-			<Button
-				onClick={() => act({ action: state.paused ? "resume" : "pause" })}
-				disabled={disabled}
-			>
+			<Button onClick={() => act({ action: state.paused ? "resume" : "pause" })} disabled={disabled}>
 				{state.paused ? "Resume queue" : "Pause queue"}
 			</Button>
 		</div>
@@ -77,13 +73,14 @@ function Rail({ session, pick, task, search, query, changeQuery, preview, theme,
 	const tasks = state.tasks;
 	const groups = {
 		All: tasks,
-		Queue: tasks.filter((t) =>
-			["queued", "starting", "running", "verifying", "canceling"].includes(t.state),
-		),
+		Pipeline: tasks.filter((t) => t.flow.tracked),
 		Inbox: tasks.filter(attention),
 	};
 	const q = query.trim().toLowerCase();
 	const rows = groups[filter].filter((t) => (t.id + " " + t.title).toLowerCase().includes(q));
+	const grouped = ["Needs attention", "In progress", "Waiting", "Backlog", "Completed"]
+		.map((name) => ({ name, list: rows.filter((t) => t.flow.group === name) }))
+		.filter(({ list }) => list.length);
 	const selected = tasks.filter((t) => selection.includes(t.id) && selectable(t));
 	const available = rows.filter(selectable);
 	const all = available.length > 0 && available.every((t) => selection.includes(t.id));
@@ -146,7 +143,7 @@ function Rail({ session, pick, task, search, query, changeQuery, preview, theme,
 						</Radio.Root>
 					))}
 				</RadioGroup>
-				{state.canWrite && (
+				{state.canWrite && available.length > 0 && (
 					<label className="pick-all">
 						<input
 							type="checkbox"
@@ -164,35 +161,48 @@ function Rail({ session, pick, task, search, query, changeQuery, preview, theme,
 				)}
 			</div>
 			<div className="task-list">
-				{rows.map((t) => (
-					<div className="task-row" key={t.id} data-current={task?.id === t.id}>
-						{state.canWrite && (
-							<label>
-								<input
-									type="checkbox"
-									aria-label={"Select " + t.id}
-									disabled={disabled || !selectable(t)}
-									checked={selectable(t) && selection.includes(t.id)}
-									onChange={(e) => select([t.id], e.target.checked)}
-								/>
-							</label>
-						)}
-						<Button
-							className="open-task"
-							aria-current={task?.id === t.id ? "true" : undefined}
-							onClick={() => pick(t.id)}
-						>
-							<span className="truncate">{t.title}</span>
-							<span className="meta">
-								<Status task={t} project={state.project} />
-								<code>{t.id}</code>
-							</span>
-						</Button>
-					</div>
+				{grouped.map(({ name, list }) => (
+					<section key={name} aria-label={name}>
+						<h2>
+							{name} <span>{list.length}</span>
+						</h2>
+						{list.map((t) => (
+							<div className="task-row" key={t.id} data-current={task?.id === t.id}>
+								{state.canWrite && selectable(t) && (
+									<label>
+										<input
+											type="checkbox"
+											aria-label={"Select " + t.id}
+											disabled={disabled || !selectable(t)}
+											checked={selectable(t) && selection.includes(t.id)}
+											onChange={(e) => select([t.id], e.target.checked)}
+										/>
+									</label>
+								)}
+								<Button
+									className="open-task"
+									aria-current={task?.id === t.id ? "true" : undefined}
+									onClick={() => pick(t.id)}
+								>
+									<span className="truncate">{t.title}</span>
+									<span className="meta">
+										<Status task={t} />
+										<code>{t.id}</code>
+									</span>
+								</Button>
+							</div>
+						))}
+					</section>
 				))}
 				{!rows.length && (
 					<div className="no-match">
-						{tasks.length ? "No matching tasks." : "No tasks in this project."}{" "}
+						{!tasks.length
+							? "No tasks in this project."
+							: q
+								? "No matching tasks."
+								: filter === "Pipeline"
+									? "Start a task from All to track it here."
+									: "Nothing needs your attention."}{" "}
 						{tasks.length > 0 && <Button onClick={reset}>Show all</Button>}
 					</div>
 				)}
@@ -234,7 +244,14 @@ function App() {
 	const [detail, setDetail] = useState(false);
 	const search = useRef(null),
 		picker = useRef(null);
-	const task = state?.tasks.find((t) => t.id === id) || state?.tasks[0];
+	const task =
+		state?.tasks.find((t) => t.id === id) ||
+		state?.tasks.find((t) => t.flow.group === "Needs attention") ||
+		state?.tasks.find((t) => t.flow.tracked && t.state !== "done") ||
+		state?.tasks[0];
+	useEffect(() => {
+		if (task && task.id !== id) setId(task.id);
+	}, [task?.id, id]);
 	function update(change) {
 		setDrafts((old) => ({ ...old, [task.id]: { ...old[task.id], ...change } }));
 	}
@@ -271,6 +288,7 @@ function App() {
 			onSuccess: () => {
 				done?.();
 				close();
+				if (intent.action === "start") pick(intent.ids[0]);
 			},
 		});
 	}
@@ -308,9 +326,7 @@ function App() {
 			</div>
 			{state ? (
 				<div className="split">
-					<Rail
-						{...{ session, pick, task, search, query, changeQuery, preview, theme, setTheme }}
-					/>
+					<Rail {...{ session, pick, task, search, query, changeQuery, preview, theme, setTheme }} />
 					<main>
 						<div className="toolbar">
 							<Button className="mobile" aria-label="Show tasks" onClick={showList} ref={picker}>
@@ -330,7 +346,6 @@ function App() {
 						</div>
 						{task ? (
 							<div className="reading">
-								<code>{task.id}</code>
 								<Task
 									key={task.id}
 									{...{ task, session, preview, pick, update }}
@@ -344,6 +359,7 @@ function App() {
 					{dialog && (
 						<Confirmation
 							preview={dialog}
+							pick={pick}
 							onClose={dialog.onClose}
 							onSuccess={dialog.onSuccess}
 							session={session}

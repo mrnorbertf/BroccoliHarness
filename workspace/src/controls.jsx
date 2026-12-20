@@ -3,35 +3,12 @@ import { Button } from "@base-ui/react/button";
 
 export const label = (s) => (s ? s[0].toUpperCase() + s.slice(1) : "");
 export const selectable = (t) => t.eligible;
-export const attention = (t) =>
-	["manualBlocked", "failed", "blocked", "review", "unknown", "integrate", "stopped"].includes(t.state);
-export const states = {
-	backlog: "Backlog",
-	waiting: "Waiting",
-	manual: "Manual",
-	manualBlocked: "Blocked · CLI",
-	queued: "Queued",
-	running: "Running",
-	review: "In review",
-	failed: "Failed",
-	stopped: "Stopped",
-	blocked: "Blocked",
-	done: "Done",
-	unknown: "Needs check",
-	verifying: "Verifying",
-	starting: "Starting",
-	canceling: "Stopping",
-	integrate: "Ready to integrate",
-};
-function readyToVerify(task, project) {
-	return task.state === "stopped" && task.stage === "verify" && task.checkout === project && !task.readOnly;
-}
-export function Status({ task, project }) {
-	const ready = readyToVerify(task, project);
+export function Status({ task }) {
+	const style = task.flow.blockedBy ? "waiting" : task.flow.ready ? "ready" : task.state;
 	return (
-		<span className={"status " + (ready ? "ready" : task.state)}>
+		<span className={"status " + style}>
 			<i aria-hidden="true" />
-			{ready ? "Ready to verify" : states[task.state] || label(task.state)}
+			{task.flow.title}
 		</span>
 	);
 }
@@ -87,12 +64,12 @@ const confirms = {
 	accept: [
 		"Accept this result?",
 		"Confirm acceptance",
-		"Deliver the verified version and release eligible dependents.",
+		"Mark this version done and release eligible dependents. This does not commit or publish the changes.",
 	],
 	integrate: [
 		"Integrate changes?",
 		"Confirm integration",
-		"Apply the candidate to this checkout. Review it before running verification.",
+		"Apply these changes locally. Next, review the changes and run Verify. Other tasks can integrate after this one is accepted.",
 	],
 	resolve: [
 		"Confirm the previous process stopped?",
@@ -100,9 +77,9 @@ const confirms = {
 		"Only confirm after checking that the previous process has stopped. A second writer could overwrite your work.",
 	],
 	retry: [
-		"Start another attempt?",
-		"Confirm retry",
-		"Keep earlier attempts and start the agent again.",
+		"Resume the agent?",
+		"Resume agent",
+		"Start another agent run with the existing task and edits. Send the agent any instructions it needs while it works.",
 	],
 	stop: [
 		"Stop this task?",
@@ -132,7 +109,7 @@ function Access({ state, readOnly }) {
 	);
 }
 
-export function Confirmation({ preview, session, onClose, onSuccess }) {
+export function Confirmation({ preview, session, onClose, onSuccess, pick }) {
 	const { state, disabled, busy, act, error, disconnected } = session;
 	const { intent, items, revision, source } = preview;
 	const { action } = intent;
@@ -149,6 +126,7 @@ export function Confirmation({ preview, session, onClose, onSuccess }) {
 		return () => el.close();
 	}, []);
 	const stale = revision !== state.revision;
+	const blocker = action === "integrate" && state.tasks.find((t) => t.id === task.id)?.flow.blockedBy;
 	const waiting = items.filter((t) => t.waiting.length).length;
 	const active = source.tasks.filter((t) =>
 		["running", "starting", "verifying", "canceling", "unknown"].includes(t.state),
@@ -186,7 +164,7 @@ export function Confirmation({ preview, session, onClose, onSuccess }) {
 		>
 			<div className="dialog-body">
 				<h2 id="confirm-title">{title}</h2>
-				<code>{task.checkout || source.project}</code>
+				{action !== "integrate" && <code>{task.checkout || source.project}</code>}
 				{action === "start" ? (
 					<>
 						<p>
@@ -249,7 +227,15 @@ export function Confirmation({ preview, session, onClose, onSuccess }) {
 								{task.id} · v{task.version}
 							</b>
 						</p>
-						<p className="preserve">{task.brief || task.title}</p>
+						{action === "integrate" ? (
+							<details>
+								<summary>Task brief and source folder</summary>
+								<p className="preserve">{task.brief || task.title}</p>
+								<code>{task.checkout}</code>
+							</details>
+						) : (
+							<p className="preserve">{task.brief || task.title}</p>
+						)}
 						{action === "accept" && <small>Workspace snapshot · {revision.slice(0, 12)}</small>}
 						{action === "integrate" && (
 							<p>
@@ -276,10 +262,16 @@ export function Confirmation({ preview, session, onClose, onSuccess }) {
 						)}
 					</>
 				)}
-				{stale && (
+				{blocker ? (
 					<p className="warn" role="alert">
-						The project changed. Close and preview again.
+						Finish {blocker} before integrating this task.
 					</p>
+				) : (
+					stale && (
+						<p className="warn" role="alert">
+							The project changed. Close and preview again.
+						</p>
+					)
 				)}
 				{disconnected && <p role="alert">{disconnected}</p>}
 				{attempted && error && (
@@ -292,9 +284,22 @@ export function Confirmation({ preview, session, onClose, onSuccess }) {
 				<Button disabled={busy} onClick={onClose}>
 					Cancel
 				</Button>
-				<Button className="primary" disabled={disabled || stale} onClick={submit}>
-					{busy ? "Working…" : confirm}
-				</Button>
+				{blocker ? (
+					<Button
+						className="primary"
+						disabled={busy}
+						onClick={() => {
+							onClose();
+							pick(blocker);
+						}}
+					>
+						Open {blocker}
+					</Button>
+				) : (
+					<Button className="primary" disabled={disabled || stale} onClick={submit}>
+						{busy ? "Working…" : confirm}
+					</Button>
+				)}
 			</div>
 		</dialog>
 	);

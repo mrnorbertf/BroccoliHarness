@@ -1,3 +1,4 @@
+import { pipeline } from "./pipeline.mjs";
 import { useEffect, useRef, useState } from "react";
 
 function sessionToken() {
@@ -26,6 +27,9 @@ function snapshot(data) {
 				t &&
 				typeof t.id === "string" &&
 				typeof t.title === "string" &&
+				(t.brief == null || typeof t.brief === "string") &&
+				(t.reason == null || typeof t.reason === "string") &&
+				(t.events == null || Array.isArray(t.events)) &&
 				Array.isArray(t.messages) &&
 				Array.isArray(t.runs) &&
 				Array.isArray(t.waiting) &&
@@ -33,7 +37,7 @@ function snapshot(data) {
 				t.runs.every((r) => r && typeof r.state === "string"),
 		)
 	)
-		return data;
+		return { ...data, tasks: pipeline(data) };
 	throw new Error("Invalid workspace response");
 }
 
