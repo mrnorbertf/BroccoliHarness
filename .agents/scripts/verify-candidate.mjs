@@ -103,9 +103,14 @@ function runCheck(cwd, env, revision, sha, isolated, plan, steps) {
 		const info = lstatSync(timingFile, { throwIfNoEntry: false });
 		if (info?.isFile() && info.size && info.size < 65536) {
 			for (const line of readFileSync(timingFile, "utf8").trim().split("\n")) {
-				const { name, durationMs, status } = JSON.parse(line);
+				const { name, durationMs, status, passedTests } = JSON.parse(line);
 				if (typeof name === "string" && Number.isSafeInteger(durationMs) && durationMs >= 0 &&
-					["passed", "failed"].includes(status)) steps.push({ name, durationMs, status });
+					["passed", "failed"].includes(status)) {
+					const step = { name, durationMs, status };
+					if (status === "passed" && Array.isArray(passedTests) &&
+						passedTests.every(test => typeof test === "string")) step.passedTests = passedTests;
+					steps.push(step);
+				}
 			}
 		} else {
 			steps.push({ name: focused ? "Focused checks" : "Full CI", durationMs: Math.round(performance.now() - start),

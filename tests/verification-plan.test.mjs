@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { changedPaths, planFor, selectChecks } from "../.agents/scripts/verification-plan.mjs";
+import { changedPaths, implementationBaseline, planFor, selectChecks } from "../.agents/scripts/verification-plan.mjs";
 
 test("only known low-risk groups are eligible for focused acceptance", () => {
 	const plan = (...files) => selectChecks("product", files);
@@ -57,6 +57,16 @@ test("diff includes task commits, both sides of moves, staged, working and new f
 	assert.equal(planFor({ ...state, roles: ["release"] }, cwd).level, "full");
 	assert.equal(planFor({ ...state, scope: ["api"] }, cwd).level, "full");
 	assert.equal(planFor({ change: "legacy" }, cwd).level, "full");
+	// Workspace can start an unscoped docs task on top of earlier accepted edits.
+	mkdirSync(join(cwd, "apps"));
+	put("apps/example.ts");
+	const docs = { ...state, scenarios: [], implementationBaseline: implementationBaseline(cwd, base) };
+	writeFileSync(join(cwd, "README.md"), "New notes");
+	assert.equal(planFor(docs, cwd).scenarios, undefined);
+	writeFileSync(join(cwd, "apps/example.ts"), "New behavior");
+	assert.deepEqual(planFor(docs, cwd).scenarios, []);
+	assert.equal(planFor(state, cwd).scenarios, undefined, "legacy task");
+	rmSync(join(cwd, "apps/example.ts"));
 	writeFileSync(join(cwd, "Cargo.lock"), "temporary edit");
 	git("add", "Cargo.lock");
 	put("Cargo.lock");

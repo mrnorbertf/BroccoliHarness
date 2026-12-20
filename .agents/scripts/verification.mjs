@@ -7,6 +7,7 @@ import { startEvidence } from "./report.mjs";
 import { verificationDigest } from "./roadmap.mjs";
 import { ensure } from "./tasks.mjs";
 import { planFor } from "./verification-plan.mjs";
+import { manualExceptions, matchScenarios, readScenarios } from "./scenario-evidence.mjs";
 import { verifyCandidate } from "./verify-candidate.mjs";
 
 const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -46,9 +47,18 @@ function evidenceDigest(id, name) {
 	} catch { return undefined; }
 }
 
-export function verifyTask({ state, cwd, sha, revision, inDirectory, actor, force, preview }) {
+export function verifyTask({ state, cwd, sha, revision, inDirectory, actor, force, preview, manual = [], exceptions }) {
 	const start = performance.now();
 	const plan = planFor(state, cwd, force);
+	// Preview may precede the implementation pass. Read the same delta on both paths.
+	if (state.scenarios) {
+		const titles = readScenarios(cwd, state.change);
+		ensure(!state.scenarios.length || JSON.stringify(titles) === JSON.stringify(state.scenarios),
+			"Scenario titles changed. Return to requirements or design with workflow back");
+		if (titles.length) plan.scenarios = titles;
+	}
+	ensure(!manual.length || plan.scenarios, "No scenario needs a manual observation");
+	const observations = exceptions ?? manualExceptions(manual, plan.scenarios ?? []);
 	const { level, reason, project, files } = plan;
 	console.log("Verification:", level, "·", reason);
 	if (plan.missingImplementation) {
@@ -66,6 +76,8 @@ export function verifyTask({ state, cwd, sha, revision, inDirectory, actor, forc
 	steps.push({ name: "Preflight", durationMs: elapsed(start), status: problems.length ? "failed" : "passed" });
 	// pnpm includes the workflow verb and evidence text in this variable.
 	delete env.npm_lifecycle_script;
+	delete env.BROCCOLI_SCENARIO_ID;
+	if (plan.scenarios) env.BROCCOLI_SCENARIO_ID = state.change;
 	const previous = state.focused;
 	delete state.focused;
 	let check, sourceDurationMs;
@@ -95,6 +107,15 @@ export function verifyTask({ state, cwd, sha, revision, inDirectory, actor, forc
 	}
 	if (check.kind === "passed" && (revision(cwd) !== sha ||
 		actor.roadmapDigest !== verificationDigest(state))) check.kind = "changed";
+	if (plan.scenarios && check.kind === "passed") {
+		const rows = matchScenarios(state.change, plan.scenarios, steps, observations);
+		actor.scenarios = rows;
+		const missing = rows.filter(row => row.status === "missing");
+		if (missing.length) {
+			const labels = missing.map(row => "[" + state.change + "] " + (row.name ?? "<test title>"));
+			check = { kind: "failed", isolated: check.isolated, detail: "Missing passing tests — " + labels.join(", ") };
+		}
+	}
 	actor.isolated = check.isolated;
 	actor.verification = { level, reason, durationMs: elapsed(start), sourceDurationMs, steps };
 	if (preview && check.kind === "passed" && check.isolated) {

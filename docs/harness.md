@@ -177,6 +177,18 @@ Pin Graphify and its dependencies when adopting it. The adapter must support `bu
 
 Start a separate research task with `pnpm workflow start compare-retry research "Compare recovery after a lost connection" --scope search,analogs`. Use `pnpm workflow skills collect search,analogs` to preview both skills. [Agent Reach](../.agents/skills/broccoli-agent-reach/SKILL.md) guides source discovery. [REA](../.agents/skills/broccoli-rea/SKILL.md) guides comparison of product behavior and authorized artifacts. The workflow selects instructions and leaves external tools, accounts and browser sessions unchanged. Record source links, versions, direct observations and gaps in the findings.
 
+## Scenario evidence
+
+For a small change, put the task ID in the ordinary test title, for example `[add-task] Reject blank titles`. The agent can do this while writing the test. Run the usual `pnpm workflow verify add-task "Checked blank titles"`. No additional command, manifest or backlog fields are needed.
+
+- With an OpenSpec change, use the exact text of each `#### Scenario: ...` heading after the prefix. Use distinct headings across the change. The runner reads the matching active or dated archived delta, ignores fenced examples and rejects ambiguous sources. If requirements change, return to requirements for a feature or design for a fix or improvement. Keep the implementation, tests and delta together.
+- Without a delta, one passing test with the task prefix and a descriptive title covers the task. New workflows require this for declared application scopes or detected implementation edits under `apps/`, `e2e/` or `workspace/`. Unscoped documentation, ordinary notes, research and older checkpoints keep their existing behavior.
+- Node, Vitest and Playwright use the individual test title. In Rust, use the task ID as the test module and the scenario as the function name, both in snake case. For example, `mod add_task` containing `#[test] fn reject_blank_titles()` produces `add_task::reject_blank_titles` in the standard Cargo test harness. A Rust name that would match two scenario titles cannot satisfy either one.
+- The existing report lists the matching test, suite, revision and whether the result was run or reused. A successful build, skipped test, different task or free-form verification note cannot supply missing proof. For a test outside the selected suites, use `--full`. After a failed attempt, correct the work and use the existing retry flow. A changed candidate needs a new verification.
+- For a genuinely manual check, state the observation explicitly on that verification, for example `pnpm workflow verify add-task "Checked input" --manual "Voice input=On-device dictation submitted one title"`. Without a delta use `--manual "Observed one title on the device"`. Repeat for different exceptions after any `--ds` and before `--full`. The report marks each exception as manual. A failed suite still blocks delivery. Workspace uses automatic results. Use the CLI for manual exceptions.
+
+Test titles link results to requirements. Review assertions for relevance. The runner trusts the project's tests and reporters. A custom runner can supply matching titles in the successful step's `passedTests` array in the existing timing file. When updating existing projects, transfer the shared runner modules together, including `scenario-evidence.mjs` and `test-results.mjs`.
+
 ## Verification levels
 
 Run workflow commands from the initiating checkout. Install dependencies once in a new development tree before local tests. The lead owns verification. Implementers run targeted tests and QA checks gaps in the same candidate. Avoid running `pnpm check`, then `pnpm check:ci`, then verification. Full CI already includes all project checks.

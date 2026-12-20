@@ -84,6 +84,8 @@ pnpm workflow status add-task
 | [Improvement](.agents/workflows/improvement.yaml) | Measure a baseline | Comparison against the baseline |
 | [Research](.agents/workflows/research.yaml) | Gather sources and compare options | Findings and an experiment |
 
+For small application changes, give the test a title such as `[add-task] Reject blank titles`. The ordinary verification run attaches the result to the task. If you already use OpenSpec, match each scenario title. See [scenario evidence](docs/harness.md#scenario-evidence).
+
 ## Research and verification reports
 
 Use `--scope search,analogs` on a research task to [find sources and compare products](docs/harness.md#research-tools) with Agent Reach and REA. Run `pnpm workflow skills collect search,analogs` to preview the skills.

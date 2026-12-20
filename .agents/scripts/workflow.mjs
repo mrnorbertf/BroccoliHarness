@@ -1,5 +1,6 @@
 import { cleanupTree, createTree, sweepTrees, taskDirectory } from "./task-worktree.mjs";
 import { implementationBaseline } from "./verification-plan.mjs";
+import { readScenarios } from "./scenario-evidence.mjs";
 import { quickCheck, verifyTask } from "./verification.mjs";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -166,7 +167,10 @@ function run([action, id, ...args]) {
 			"Use --size small, medium or large with Auto");
 	const stages = route(state.route);
 	validateRoles(state, stages);
-	if (start) state.stage = stages[0];
+	if (start) {
+		state.stage = stages[0];
+		if (state.route !== "research") state.scenarios = [];
+	}
 	const stage = state.stage;
 	const index = stages.indexOf(stage);
 	ensure(
@@ -181,7 +185,9 @@ function run([action, id, ...args]) {
 		ensure(!args.length, "workflow " + action + " ID");
 		return cleanupTree(state, action === "merge", (cwd, sha) => {
 			const actor = {};
-			const check = verifyTask({ state, cwd, sha, revision, inDirectory, actor, force: true });
+			const accepted = state.history.findLast(event => event.action === "verify");
+			const exceptions = accepted?.revision === sha ? accepted.scenarios?.filter(row => row.status === "manual") : [];
+			const check = verifyTask({ state, cwd, sha, revision, inDirectory, actor, force: true, exceptions });
 			const passed = check.kind === "passed";
 			state.history.push({ at: new Date().toISOString(), stage, action: "integration", ...actor,
 				revision: sha, status: passed ? "active" : "blocked", result: "Integration CI " + check.kind });
@@ -239,6 +245,9 @@ function run([action, id, ...args]) {
 	}
 	const force = action === "verify" && args.length > 1 && args.at(-1) === "--full";
 	if (force) args.pop();
+	const manual = [];
+	while (action === "verify" && args.length >= 3 && args.at(-2) === "--manual")
+		manual.unshift(args.splice(-2)[1]);
 	if (action === "pass" || action === "verify") {
 		const ds = inDirectory(cwd, () => checkDesign(state, args));
 		if (ds) actor.ds = ds;
@@ -303,8 +312,16 @@ function run([action, id, ...args]) {
 				"For verify use workflow verify, for other stages use pass",
 			);
 			checkAssignments(state, sha);
+			if (state.scenarios && ["requirements", "design", "implement"].includes(stage)) {
+				const names = readScenarios(cwd, id);
+				const approval = state.route === "feature" ? "requirements" : "design";
+				ensure(stage === approval || !state.scenarios.length ||
+					JSON.stringify(names) === JSON.stringify(state.scenarios),
+					"Scenario titles changed. Return to " + approval + " with workflow back");
+				state.scenarios = names;
+			}
 			if (action === "verify") {
-				const check = verifyTask({ state, cwd, sha, revision, inDirectory, actor, force });
+				const check = verifyTask({ state, cwd, sha, revision, inDirectory, actor, force, manual });
 				verification = "verify." + check.kind;
 				const label = actor.verification.level === "full" ? "pnpm check:ci" : "Focused checks";
 				result = check.kind === "preflight" ? "Preflight failed — " + note :
