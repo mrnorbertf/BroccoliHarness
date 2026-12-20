@@ -111,6 +111,16 @@ function generate(t, ids) {
 				'import { validTitle } from "./' + source + '"; console.log(JSON.stringify(["", " \\t ", " x "].map(validTitle)))']);
 			return JSON.parse(result);
 		}
+		function rejectPartial() {
+			reject(/Missing passing tests.*Accept normal titles/, "verify", "Only blank titles checked");
+			const attempt = state().history.at(-1);
+			assert.equal(attempt.action, "verify");
+			assert.deepEqual(attempt.scenarios.map(row => [row.name, row.status]), [
+				["Accept normal titles", "missing"],
+				["Reject blank titles", "passed"],
+			]);
+			return outcome("blocked", "verify");
+		}
 		function deliver() {
 			run("verify", "All tests passed");
 			const verified = state().history.at(-1);
@@ -122,7 +132,7 @@ function generate(t, ids) {
 			run("pass", "Deliver changes");
 			return outcome("done", "deliver");
 		}
-		return { submit, run, reject, outcome, behavior, deliver, module };
+		return { submit, run, reject, rejectPartial, outcome, behavior, deliver, module };
 	};
 }
 
@@ -156,8 +166,7 @@ test("[agent-negative-evals] Faulty deliveries are measured", t => {
 
 	const lost = start("forgotten", { interrupt: true });
 	lost.submit("export const validTitle = () => false;\n", { partial: true });
-	lost.reject(/Missing passing tests.*Accept normal titles/, "verify", "Only blank titles checked");
-	results.push(lost.outcome("blocked", "verify"));
+	results.push(lost.rejectPartial());
 	assert.deepEqual(results.at(-1).values, [false, false, false]);
 
 	const stale = start("stale");
@@ -184,8 +193,7 @@ test("[agent-negative-evals] Valid deliveries survive interruption", t => {
 		const task = start(id, { interrupt: id === "recovered" });
 		if (id === "recovered") {
 			task.submit(correct, { partial: true });
-			task.reject(/Missing passing tests.*Accept normal titles/, "verify", "Partial coverage");
-			task.outcome("blocked", "verify");
+			task.rejectPartial();
 			task.run("resume", "Restore missing coverage");
 		}
 		task.submit(correct);
