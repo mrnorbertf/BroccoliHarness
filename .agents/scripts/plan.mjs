@@ -129,9 +129,9 @@ function normalize(text) {
 
 const signals = {
 	backend: /\.rs\b|\brust\b|backend|bekend/,
-	api: /\bapi\b|openapi|axum|endpoint|endpoint/,
+	api: /\bapi\b|openapi|axum|endpoint/,
 	async: /async|tokio|concurr|parallel/,
-	web: /\.[jt]sx?\b|\bweb\b|react|typescript|frontend/,
+	web: /\.[cm]?[jt]sx?\b|\bweb\b|react|java ?script|type ?script|frontend/,
 	ui: /\.[jt]sx\b|\.css\b|\.html\b|\bui\b|layout|button|accessibility|interfeys|knopk|verstk/,
 	mcp: /\bmcp\b/,
 	ai: /\b(ai|llm|rag)\b/,
@@ -215,8 +215,24 @@ export function plan(input) {
 	const goal = input.goal?.trim();
 	ensure(goal, "Expected a goal");
 	const projectFiles = project(input.root ?? process.cwd());
+	ensure(
+		input.files === undefined || typeof input.files === "string" || Array.isArray(input.files),
+		"Invalid files",
+	);
 	const files = list(input.files);
-	const text = normalize([goal, ...files].join(" "));
+	ensure(
+		input.files !== "" && files.every((file) => typeof file === "string" && file.trim()),
+		"Invalid files",
+	);
+	// Split common code identifiers before matching whole words such as auth and API.
+	const text = normalize(
+		[goal, ...files]
+			.join(" ")
+			.replace(/_/g, " ")
+			.replace(/([a-z])([A-Z])/g, "$1 $2"),
+	);
+	const explicit = list(input.scopes ?? input.scope);
+	const jsOnly = signals.web.test(text) && !/\.rs\b|\brust\b|tokio|axum/.test(text);
 	const route = input.route ?? chooseRoute(normalize(goal));
 	const owners = new Map();
 	const full = projectRoute(route, projectFiles.read, (stage) =>
@@ -225,8 +241,10 @@ export function plan(input) {
 	const research = route === "research" && /izuchi|sravni|analog|compare|alternative|competitor/.test(text);
 	const scopes = unique([
 		...(research ? ["analogs"] : []),
-		...list(input.scopes ?? input.scope),
-		...Object.keys(signals).filter((key) => signals[key].test(text)),
+		...explicit,
+		...Object.keys(signals).filter(
+			(key) => signals[key].test(text) && !(jsOnly && ["backend", "async"].includes(key)),
+		),
 	]);
 	if (scopes.some((s) => ["landing", "visualize"].includes(s)) && !scopes.includes("ui")) scopes.push("ui");
 	ensure(
@@ -234,7 +252,7 @@ export function plan(input) {
 		"Invalid scope",
 	);
 	const permissions =
-		/\bauth(?:z|n|oriza\w*|entication)?\b|permission|access[ _-]?(control|rules?|rights?|policy|check)|\baccess\b|\bacl\b|security|prava|prav dostup|dostup|avtorizats/.test(
+		/\bauth(?:z|n|oriza\w*|entication)?\b|permission|access[ _-]?(control|rules?|rights?|policy|check)|\baccess\b|\b(acl|rbac|abac)\b|owner[- ]scoped|security|prava|prav dostup|dostup|avtorizats/.test(
 			text,
 		);
 	const concurrency =
@@ -306,7 +324,14 @@ export function plan(input) {
 		agents,
 		reasons: unique(reasons),
 		blockers: unique(blockers),
-		...knowledge(projectFiles, scopes, stages, files, goal),
+		// API still requires a compatibility check for JS clients. Its registry skills target Rust servers.
+		...knowledge(
+			projectFiles,
+			jsOnly && !explicit.includes("api") ? scopes.filter((s) => s !== "api") : scopes,
+			stages,
+			files,
+			goal,
+		),
 	};
 }
 

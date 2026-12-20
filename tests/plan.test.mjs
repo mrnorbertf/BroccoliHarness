@@ -148,3 +148,28 @@ test("active task ownership excludes self and preserves source language", (t) =>
 	assert.deepEqual(own.blockers, []);
 	assert.equal(own.sources[0].excerpt, "// Локальный счёт");
 });
+
+test("risk and contracts survive filename separators and misleading goals", () => {
+	for (const file of ["auth_middleware.rs", "rbac.rs", "src/accessPolicy.ts", "authMiddleware.js"]) {
+		const result = plan({ goal: "Fix typo", files: [file] });
+		assert.equal(result.risk, "high", file);
+		assert.ok(result.roles.includes("reviewer"));
+		assert.ok(result.stages.includes("design"));
+	}
+	assert.ok(plan({ goal: "Fix typo", files: ["api_client.rs"] }).roles.includes("contract"));
+	for (const files of [[""], ["  "], ["foo", null], "foo,", ""])
+		assert.throws(() => plan({ goal: "Change behavior", files }), /files/);
+});
+
+test("JavaScript concurrency retains independent checks without inferred Rust guidance", () => {
+	for (const file of ["src/js/index.js", "reading-store.mjs", "api_client.ts"]) {
+		const result = plan({ goal: "Prevent concurrent writes in JavaScript", files: [file] });
+		assert.ok(result.roles.includes("reviewer"));
+		assert.ok(result.gates.includes("concurrency"));
+		assert.ok(result.scopes.includes("web"));
+		assert.ok(!result.scopes.includes("async"));
+		assert.ok(!result.skills.some((path) => /rust|axum/.test(path)));
+	}
+	const explicit = plan({ goal: "Concurrent writes", files: ["src/index.js"], scopes: ["async"] });
+	assert.ok(explicit.skills.some((path) => path.includes("rust-async")));
+});
