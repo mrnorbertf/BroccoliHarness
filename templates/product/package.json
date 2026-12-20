@@ -25,9 +25,9 @@
     "spec:validate": "openspec validate --all --strict --no-interactive",
     "preflight": "node .agents/scripts/preflight.mjs",
     "check": "node .agents/scripts/preflight.mjs --run check:project",
-    "check:project": "pnpm plan && pnpm workflow check && pnpm spec:validate && cargo fmt --all -- --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked && pnpm --filter web check",
+    "check:project": "node .agents/scripts/check-runner.mjs product check",
     "check:ci": "node .agents/scripts/preflight.mjs --run check:ci:project",
-    "check:ci:project": "pnpm check:project && pnpm dashboard:build && pnpm --filter web build && playwright test"
+    "check:ci:project": "pnpm check:project && node .agents/scripts/check-runner.mjs product ci"
   },
   "dependencies": {
     "smol-toml": "1.9.1",

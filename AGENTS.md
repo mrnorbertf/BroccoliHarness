@@ -5,7 +5,7 @@ Work on the standard and generator. Edit product repositories only when explicit
 - For new products use [broccoli-create](.agents/skills/broccoli-create/SKILL.md). For existing projects use [broccoli-adopt](.agents/skills/broccoli-adopt/SKILL.md).
 - For harness changes, read [.agents/CONTEXT.md](.agents/CONTEXT.md) and the current stage. Preserve generated-project compatibility. When extending the template, update `templates/files.txt`, checks, and docs.
 - See the working features and platform plans in [Architecture](docs/architecture.md). External skills and graph hooks require explicit installation.
-- Run `pnpm install --frozen-lockfile`, `pnpm check`, then `pnpm check:ci` to verify clean generation and the browser path. See [README](README.md) for prerequisites.
+- Install once with `pnpm install --frozen-lockfile`. Use [targeted checks](docs/harness.md#verification-levels) during development. The lead runs `pnpm workflow verify ID "Evidence"` once. Require full CI before integration or release. Avoid separate check and CI runs before verification. See [README](README.md) for prerequisites.
 
 ## Roadmap
 

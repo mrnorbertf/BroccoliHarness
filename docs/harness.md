@@ -173,6 +173,30 @@ Pin Graphify and its dependencies when adopting it. The adapter must support `bu
 
 Start a separate research task with `pnpm workflow start compare-retry research "Compare recovery after a lost connection" --scope search,analogs`. Use `pnpm workflow skills collect search,analogs` to preview both skills. [Agent Reach](../.agents/skills/broccoli-agent-reach/SKILL.md) guides source discovery. [REA](../.agents/skills/broccoli-rea/SKILL.md) guides comparison of product behavior and authorized artifacts. The workflow selects instructions and leaves external tools, accounts and browser sessions unchanged. Record source links, versions, direct observations and gaps in the findings.
 
+## Verification levels
+
+Run workflow commands from the initiating checkout. Install dependencies once in a new development tree before local tests. The lead owns verification. Implementers run targeted tests and QA checks gaps in the same candidate. Avoid running `pnpm check`, then `pnpm check:ci`, then verification. Full CI already includes all project checks.
+
+| Command | Use |
+| --- | --- |
+| `pnpm workflow quick ID` | Optional feedback during implementation or verification. Check the roadmap, OpenSpec and changed documentation, plus product profile, workflow, changed web files and Rust formatting where applicable. Runs in the task tree and cannot approve a change. |
+| `pnpm workflow focused ID` | Optional isolated preview for a low-risk diff at implementation or verification. A full-only plan directs the lead to verify. |
+| `pnpm workflow verify ID "Evidence"` | Required at verify. Select the minimum checks automatically and preserve the existing assignment and UI evidence requirements. |
+| `pnpm workflow verify ID "Evidence" --full` | Force a complete run. Put `--full` last, after any `--ds` evidence. Use for release and any risk outside the file rules. |
+| `pnpm check:ci` | Standalone full suite for CI, clean setup and integration. |
+
+Selection uses the starting Git commit, later commits, the index, local edits and new non-ignored files. A rename counts both paths. The runner combines these groups.
+
+- README, CHANGELOG, ROADMAP and Markdown under docs get roadmap, strict OpenSpec and Markdown checks. The Markdown check covers UTF-8 text, conflict markers and simple local Markdown links.
+- Product CSS, TypeScript and TSX in `apps/web/src` get web checks, a build and the browser suite. The starter uses one Playwright invocation for all four tests with isolated contexts. The API and Vite run on 3100 and 5173.
+- Rust domain code in `apps/backend/src/domain` gets formatting, locked Clippy and workspace tests. The starter's combined API entry point gets full CI. Product code checks include profile and workflow validation.
+- Harness Workspace code gets its own tests and build. Template, generator and shared runner changes get full CI.
+- Unknown, empty or unreliable diffs, missing Git history, custom check commands, dependency files, API and security-sensitive paths, API/MCP/AI scopes and release tasks require full CI. The selector is path-based. Declare the true scope and escalate with `--full` for indirect effects, including access changes in ordinary files.
+
+Only successful, isolated focused checks are reusable. The next verify checks the candidate revision, plan, environment, tool versions, roadmap inputs and local evidence. Changed inputs, a return to an earlier stage, a block or a forced full check invalidate reuse. Local focused product checks keep Cargo output under the task tree’s ignored `target/broccoli-verify` across disposable worktrees unless `CARGO_TARGET_DIR` is set. Remove that directory when the task is idle to reclaim space. Full CI has no workflow result cache.
+
+The monitor and report show elapsed time, the selection reason and step results. Parallel steps overlap. Reused steps show their original cost. The API builds alongside the web client before Playwright starts, so the browser measurement excludes cold compilation. The roadmap distinguishes focused completion from full CI. A local `workflow merge` runs full CI on the final commit if acceptance was focused. For external merges require the full Check workflow on the proposed revision in repository settings. Release tasks use `--roles release` or `--full`.
+
 ## Task worktrees
 
 Start from the project root on a local Git branch with at least one commit. For feature, improvement and bugfix routes, `pnpm workflow start ID ROUTE "Goal"` creates `.work/trees/ID` on `codex/ID` from HEAD. Existing local edits stay in the initiating checkout. Use `--worktree off` at start when they belong to this task. Research, existing checkpoints without a managed tree, detached HEAD and projects before the first commit keep their current checkout.
@@ -181,7 +205,7 @@ Run workflow, feedback and roadmap commands in the initiating checkout. Run edit
 
 Use `pnpm preflight` or `node .agents/scripts/preflight.mjs` before installing dependencies to diagnose Node, pnpm, Cargo and rustc. The check can find Cargo in the user installation directory and adjusts PATH for its children only. Resolve the reported prerequisite and resume a blocked task before retrying.
 
-At verify, a committed Git root gets a second, disposable worktree. CI mirrors staged, unstaged, deleted and non-ignored untracked files, installs dependencies from the frozen lockfile and runs `pnpm check:ci`. Keep secrets out of tracked and untracked inputs. Ignored local files stay behind. Unsupported submodules, index conflicts and links outside the tree block isolation. A changed candidate requires another verification. Disposable trees are removed on success and failure. Without a committed Git root, verification runs in place.
+At verify, a committed Git root gets a second, disposable worktree. Verification mirrors staged, unstaged, deleted and non-ignored untracked files, installs dependencies from the frozen lockfile and runs the selected checks. Keep secrets out of tracked and untracked inputs. Ignored local files stay behind. Unsupported submodules, index conflicts and links outside the tree block isolation. A changed candidate requires another verification. Disposable trees are removed on success and failure. Without a committed Git root, verification runs in place.
 
 Delivery never commits, merges or pushes automatically. When authorized, commit the final candidate before verification and use `pnpm workflow merge ID` after delivery for a local fast-forward on the original base branch. This checks the verified commit and removes the clean task worktree. For an external merge, update the local base and run `pnpm workflow cleanup ID`. Delivery, status for a completed ID and the next workflow start also check for merged tasks. `pnpm workflow cleanup` checks all managed tasks. No Git hook is installed.
 
@@ -191,7 +215,7 @@ Cleanup requires a completed task, matching worktree and branch, a clean checkou
 
 Open `.work/reports/ID/report.md` in a Markdown preview. The workflow writes it after each verification attempt, including failures, and after the final pass. Refresh the report at any stage with `pnpm workflow report ID`. This reads the local checkpoint without changing the task or running checks. The report shows the goal, stage and agent results, revisions, check outcomes and screenshot evidence. Research and older tasks can have text only.
 
-During `pnpm workflow verify ID "Evidence"`, the CLI gives `pnpm check:ci` a fresh absolute `BROCCOLI_EVIDENCE_DIR`. In the harness, the temporary product writes to the same directory before cleanup. Each attempt keeps its own images. The starter checks focus, pending state, an intercepted failure and recovery against the local backend at 390 and 1440 pixels.
+During `pnpm workflow verify ID "Evidence"`, the CLI gives new runs a fresh absolute `BROCCOLI_EVIDENCE_DIR`. Reused results reference their original evidence. In the harness, the temporary product writes to the same directory before cleanup. Each attempt keeps its own images. The starter checks focus, pending state, an intercepted failure and recovery against the local backend at 390 and 1440 pixels.
 
 In a generated project, import `captureStep` from `./evidence` in an E2E test. After asserting a state on a synthetic page, describe what the action achieved. For example, after asserting that the retry button has focus and is enabled, record the step.
 

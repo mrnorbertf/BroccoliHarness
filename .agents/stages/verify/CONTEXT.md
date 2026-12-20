@@ -12,4 +12,4 @@ Give [contract](../../../.codex/agents/contract.toml) both API versions and the 
 
 Inspect the [report](../../../docs/harness.md#workflow-reports) from each verification attempt. Match the screenshots and annotations to the acceptance criteria. Explain missing evidence and repeat affected checks when needed.
 
-**Exit** — Confirm mandatory scenarios and a successful check:ci. Record command, revision, environment, results, and gaps. Fix failures and verify again.
+**Exit** — Confirm mandatory scenarios and successful [risk-based verification](../../../docs/harness.md#verification-levels). Require full CI for integration and release. Record command, revision, environment, results, and gaps. Fix failures and verify again.

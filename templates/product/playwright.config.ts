@@ -9,6 +9,6 @@ export default defineConfig({
   },
   webServer: [
     { command: "cargo run --locked", url: "http://127.0.0.1:3100/api/health", timeout: 180000 },
-    { command: "pnpm dev", url: "http://127.0.0.1:5173" },
+    { command: "vite apps/web", url: "http://127.0.0.1:5173" },
   ],
 });

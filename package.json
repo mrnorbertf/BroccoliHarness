@@ -24,9 +24,9 @@
     "spec:validate": "openspec validate --all --strict --no-interactive",
     "preflight": "node .agents/scripts/preflight.mjs",
     "check": "node .agents/scripts/preflight.mjs --run check:project",
-    "check:project": "pnpm spec:validate && node --test tests/*.test.mjs",
+    "check:project": "node .agents/scripts/check-runner.mjs harness check",
     "check:ci": "node .agents/scripts/preflight.mjs --run check:ci:project",
-    "check:ci:project": "pnpm check:project && node tests/bootstrap.mjs"
+    "check:ci:project": "pnpm check:project && node .agents/scripts/check-runner.mjs harness ci"
   },
   "dependencies": {
     "smol-toml": "1.9.1",

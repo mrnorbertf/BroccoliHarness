@@ -76,7 +76,7 @@ function clean(path) {
 		/(^|\/)(node_modules|target|dist|test-results|playwright-report)\/$/.test(name));
 }
 
-export function cleanupTree(state, merge = false) {
+export function cleanupTree(state, merge = false, verifyFull) {
 	if (merge) ensure(state.worktree && state.status === "done", "Complete the managed task before merging");
 	if (!state.worktree || state.status !== "done" || !existsSync(location(state))) {
 		ensure(!merge, "No managed worktree to merge");
@@ -92,8 +92,15 @@ export function cleanupTree(state, merge = false) {
 	}
 	if (merge) {
 		ensure(git(".", "symbolic-ref", "HEAD") === base, "Switch to the original base branch");
-		ensure(state.history.findLast(item => item.action === "verify")?.revision === tip,
+		const last = state.history.findLast(item => item.action === "verify");
+		ensure(last?.revision === tip,
 			"Commit changes before verification and verify the final commit before merging");
+		if (last.verification?.level === "focused") {
+			ensure(verifyFull && verifyFull(path, tip), "Full CI must pass before merging");
+			ensure(git(".", "symbolic-ref", "HEAD") === base &&
+				git(ownedPath(state), "rev-parse", "HEAD") === tip && clean(path),
+				"Base branch or task changed during integration checks");
+		}
 		git(".", "merge", "--ff-only", "--no-overwrite-ignore", tip);
 	}
 	if (probe(".", "merge-base", "--is-ancestor", tip, base) === null)

@@ -8,7 +8,6 @@ Use Node 24.18+, pnpm 11.25.0, and Rust 1.98.0 with Cargo, rustfmt, and Clippy o
 
 ```sh
 pnpm setup
-pnpm check
 pnpm exec playwright install --only-shell chromium
 pnpm check:ci
 ```
@@ -17,7 +16,7 @@ On a clean Linux system, add `--with-deps` to install browser dependencies. For 
 
 ## Isolated tasks
 
-Run `pnpm preflight` to check Node, pnpm, Cargo and Rust. On a committed Git branch, `pnpm workflow start` gives implementation tasks a [worktree](docs/harness.md#task-worktrees) by default. Edit there and run workflow commands from the original checkout. Verification tests a temporary copy. A completed, clean worktree is removed automatically after the workflow confirms a merge. The branch and local report remain available.
+Run `pnpm preflight` to check Node, pnpm, Cargo and Rust. On a committed Git branch, `pnpm workflow start` gives implementation tasks a [worktree](docs/harness.md#task-worktrees) by default. Edit there and run workflow commands from the original checkout. Verification tests a temporary copy. Use [verification levels](docs/harness.md#verification-levels) to avoid repeating checks. The lead can run `pnpm workflow quick ID` during edits and `pnpm workflow verify ID "Evidence"` for acceptance. A completed, clean worktree is removed automatically after the workflow confirms a merge. The branch and local report remain available.
 
 ## Roadmap
 

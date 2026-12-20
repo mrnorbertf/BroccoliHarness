@@ -9,7 +9,7 @@ Map each criterion to its command, observation, and gap. Include failure, retry,
 
 Select [task scope checks](../../CONTEXT.md#task-scopes). Use [Rust](../broccoli-rust-testing/SKILL.md) for API and [accessibility](../broccoli-better-accessibility/SKILL.md) and [Playwright](../broccoli-playwright-expert/SKILL.md) for UI.
 
-Run focused checks before check:ci. QA reports to the lead, who confirms and closes the assignment. At verify the lead runs `pnpm workflow verify ID "Environment and evidence"`. For any UI, include [design system](../../CONTEXT.md#design-system), screen widths, keyboard, network failure, and reduced motion results via `--ds`. For data, check isolation and migration. For AI, verify quality, spend, and authorized transfers. For improvements, repeat the baseline.
+Inspect [verification levels](../../../docs/harness.md#verification-levels). Use existing focused results and test gaps. Avoid repeating the full suite. QA reports to the lead, who confirms and closes the assignment. At verify the lead runs `pnpm workflow verify ID "Environment and evidence"`. Append `--full` after all flags for release or risks beyond the file policy. For any UI, include [design system](../../CONTEXT.md#design-system), screen widths, keyboard, network failure, and reduced motion results via `--ds`. For data, check isolation and migration. For AI, verify quality, spend, and authorized transfers. For improvements, repeat the baseline.
 
 Record SHA, dirty state, commands, and specific failures. Verify VPS load, restore, and release readiness separately. Rerun checks when the candidate changes.
 

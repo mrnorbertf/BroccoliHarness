@@ -24,6 +24,7 @@
 .agents/licenses/wshobson.md
 .agents/modules.yaml
 .agents/role-sources.yaml
+.agents/scripts/check-runner.mjs
 .agents/scripts/codex-hook.mjs
 .agents/scripts/dashboard.mjs
 .agents/scripts/execution.mjs
@@ -42,6 +43,8 @@
 .agents/scripts/tasks.mjs
 .agents/scripts/ui.mjs
 .agents/scripts/upstream.mjs
+.agents/scripts/verification-plan.mjs
+.agents/scripts/verification.mjs
 .agents/scripts/verify-candidate.mjs
 .agents/scripts/workflow.mjs
 .agents/skill-sources.yaml

@@ -436,6 +436,43 @@ function Crew({ crew, now }) {
 	);
 }
 
+function elapsed(milliseconds) {
+	if (milliseconds < 1000) return milliseconds + " ms";
+	const seconds = Math.round(milliseconds / 1000);
+	const minutes = Math.floor(seconds / 60);
+	return (minutes ? minutes + "m " : "") + seconds % 60 + "s";
+}
+
+function VerificationTiming({ run, timing }) {
+	const reused = run.steps.filter(step => step.status === "reused").length;
+	const level = run.level === "full" ? "Full CI" : "Focused checks";
+	return (
+		<details className="prior verification-timing">
+			<summary>Verification timing · {elapsed(run.durationMs)}{reused > 0 && " · " + reused + " reused"}</summary>
+			{timing?.implementationMs !== undefined && (
+				<p>Development stage elapsed · {elapsed(timing.implementationMs)}</p>
+			)}
+			{timing?.attempts > 1 && (
+				<p>Recorded verification time · {elapsed(timing.verificationMs)} across {timing.attempts} attempts</p>
+			)}
+			{run.sourceDurationMs !== undefined && <p>Original focused run · {elapsed(run.sourceDurationMs)}</p>}
+			<p>{level}{run.reason && " · " + run.reason}</p>
+			{run.steps.length > 0 && (
+				<ul aria-label="Verification steps">
+					{run.steps.map(({ name, status, durationMs }, index) => (
+						<li key={index}>
+							<span>{name}</span>
+							<span className={status === "failed" ? "hold" : undefined}>
+								{label(status)} · {elapsed(durationMs)}
+							</span>
+						</li>
+					))}
+				</ul>
+			)}
+		</details>
+	);
+}
+
 function Workflow({ task, now }) {
 	const active =
 		task.status === "done"
@@ -465,6 +502,9 @@ function Workflow({ task, now }) {
 							<Crew crew={task.crew} now={now} />
 						)}
 						{participants && <PastWork participants={participants} state={state} />}
+						{name === "verify" && task.timing?.latest && (
+							<VerificationTiming run={task.timing.latest} timing={task.timing} />
+						)}
 						{state === "blocked" && (
 							<p className="hint hold">
 								{task.events.find((e) => !e.codex)?.result}
@@ -570,6 +610,7 @@ function Events({ task, source, setSource }) {
 									))}
 							</div>
 							<p>{e.result}</p>
+							{e.verification && <VerificationTiming run={e.verification} />}
 						</div>
 					</li>
 				))}

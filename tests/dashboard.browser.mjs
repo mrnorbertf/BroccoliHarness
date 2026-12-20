@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 // Run in the disposable generated project, using its pinned Playwright.
 export async function verifyDashboard(cwd) {
-	const { chromium, expect } = createRequire(join(cwd, "package.json"))(
-		"@playwright/test",
-	);
+	const require = createRequire(join(cwd, "package.json"));
+	const { chromium, expect } = require("@playwright/test");
+	const { parse, stringify } = require("yaml");
 	const { dashboard } = await import(
 		pathToFileURL(join(cwd, ".agents/scripts/dashboard.mjs"))
 	);
@@ -213,6 +214,59 @@ export async function verifyDashboard(cwd) {
 		await theme("dark").press("Enter");
 		await expect(theme("light")).toBeFocused();
 		await expect(page.locator("#summary h1")).toBeVisible();
+		run("finish", "one", "api", "API checked");
+		run("finish", "one", "web", "Focus checked");
+		run("pass", "one", "Candidate ready");
+		const recordAttempt = (failed) => {
+			// Exercise the generated server's real checkpoint path with synthetic timing data.
+			const file = ".work/one.yaml";
+			const state = parse(readFileSync(file, "utf8"));
+			state.status = failed ? "blocked" : "active";
+			state.stage = failed ? "verify" : "deliver";
+			state.history.push({
+				at: new Date().toISOString(),
+				stage: "verify", action: "verify", status: state.status,
+				result: failed ? "Retry the browser" : "Checks passed",
+				verification: {
+					...(failed ? {} : { sourceDurationMs: 61000 }),
+					level: "focused", reason: "Web files changed", durationMs: failed ? 1500 : 200,
+					steps: [
+						{ name: "Types", status: failed ? "passed" : "reused", durationMs: failed ? 800 : 0 },
+						{ name: "Browser smoke", status: failed ? "failed" : "passed", durationMs: 180 },
+					],
+				},
+			});
+			writeFileSync(file, stringify(state));
+		};
+		recordAttempt(true);
+		await picker.press("Enter");
+		await page.getByRole("link", { name: /First project/ }).press("Enter");
+		const stages = page.getByRole("list", { name: "Stages" });
+		const timing = stages.getByText("Verification timing", { exact: false });
+		const steps = stages.getByRole("list", { name: "Verification steps" });
+		await expect(stages).toContainText("Retry the browser");
+		await expect(steps).toBeHidden();
+		await timing.press("Enter");
+		await expect(timing).toBeFocused();
+		await expect(steps).toContainText("Failed");
+		await fits(320);
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await fits(1280);
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await page.evaluate(() => { window.motion = []; });
+		run("resume", "one", "Browser ready to retry");
+		recordAttempt(false);
+		await expect(timing).toContainText("1 reused");
+		await expect(stages.getByText("Original focused run · 1m 1s")).toBeVisible();
+		await expect(timing).toBeFocused();
+		await expect(steps).toContainText("Reused · 0 ms");
+		await expect(stages).toContainText("Development stage elapsed");
+		await expect(stages).toContainText("across 2 attempts");
+		assert.deepEqual(await page.evaluate(() => window.motion), []);
+		await activity.press("Enter");
+		const earlier = page.getByRole("region", { name: "Activity" }).getByText("Verification timing · 2s", { exact: true });
+		await earlier.press("Space");
+		await expect(page.getByRole("list", { name: "Verification steps" })).toContainText("Failed");
 		assert.deepEqual(errors, []);
 		console.log("Dashboard OK · live updates, keyboard, mobile, recovery");
 	} finally {

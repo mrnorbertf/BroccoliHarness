@@ -118,7 +118,7 @@ async function main([command, ...args]) {
 		"Ready: web + backend + harness. Planned modules:",
 		finalPlan.modules.join(", ") || "none",
 	);
-	console.log("In the project directory run pnpm setup and pnpm check");
+	console.log("In the project directory run pnpm setup. Follow README.md for the first full check.");
 	console.log(
 		reference.site
 			? `DESIGN.md adapted from ${reference.site.name}. Original in docs/design-reference.md`

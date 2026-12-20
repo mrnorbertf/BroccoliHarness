@@ -22,11 +22,13 @@ function compareVersion(actual, required) {
 export function preflight({ cwd = process.cwd(), env: inheritedEnv = process.env } = {}) {
 	const env = { ...inheritedEnv };
 	const problems = [];
+	const versions = {};
 	const probe = (tool) =>
 		spawnSync(tool, ["--version"], { cwd, env, encoding: "utf8", timeout: 10_000 });
 
 	function check(tool, result, version, hint, pinned = false) {
 		const actual = result.status === 0 ? parseVersion(result.stdout) : undefined;
+		if (actual) versions[tool] = actual.join(".");
 		if (!actual || (pinned ? compareVersion(actual, version) !== 0 : compareVersion(actual, version) < 0)) {
 			const need = version.join(".") + (pinned ? "" : " or newer");
 			const found = actual ? " (found " + actual.join(".") + ")" : " is missing or unavailable";
@@ -55,7 +57,7 @@ export function preflight({ cwd = process.cwd(), env: inheritedEnv = process.env
 	const rustHint = "Install Rust with rustup, select the project toolchain and add Cargo's bin directory to PATH.";
 	check("Cargo", cargo, minimumRust, rustHint);
 	check("rustc", rustc, minimumRust, rustHint);
-	return { env, problems };
+	return { env, problems, versions };
 }
 
 if (import.meta.main ?? (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)) {

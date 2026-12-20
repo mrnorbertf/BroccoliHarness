@@ -84,6 +84,9 @@ test("harness and product run the same pinned strict OpenSpec check", () => {
 		assert.equal(pkg.scripts.check, "node .agents/scripts/preflight.mjs --run check:project");
 		assert.equal(pkg.scripts["check:ci"], "node .agents/scripts/preflight.mjs --run check:ci:project");
 		assert.ok(pkg.scripts["check:ci:project"].split(" && ").includes("pnpm check:project"));
-		assert.ok(pkg.scripts["check:project"].split(" && ").includes("pnpm spec:validate"));
+		const runner = "node .agents/scripts/check-runner.mjs " + (pkg === root ? "harness" : "product");
+		assert.equal(pkg.scripts["check:project"], runner + " check");
+		assert.equal(pkg.scripts["check:ci:project"], "pnpm check:project && " + runner + " ci");
+		assert.match(read(".agents/scripts/check-runner.mjs"), /"spec:validate"/);
 	}
 });

@@ -20,7 +20,6 @@ pnpm install --frozen-lockfile
 pnpm broccoli create garden --out ../garden
 cd ../garden
 pnpm setup
-pnpm check
 ```
 
 If you just installed rustup and your shell cannot find Cargo, run `. "$HOME/.cargo/env"`. Open two terminals in `garden`. Run `pnpm api` in one and `pnpm dev` in the other.
@@ -146,7 +145,7 @@ Run `pnpm preflight` to check Node, pnpm, Cargo and Rust. On a committed Git bra
 
 ![Implementation leads to verification. A passing check allows delivery. A failed check sends the task back for a fix and another run.](docs/images/verify.svg)
 
-On the feature route the lead records discovery, requirements and design before implementation. At **verify**, `pnpm workflow verify` runs `pnpm check:ci` and checks that the candidate stayed unchanged. For UI work, `--ds` records design decisions at design and actual keyboard, viewport, motion and recovery checks at verify.
+On the feature route the lead records discovery, requirements and design before implementation. At **verify**, `pnpm workflow verify` selects [checks for the task](docs/harness.md#verification-levels), reuses matching focused results and checks that the candidate stayed unchanged. Full CI remains required before integration. For UI work, `--ds` records design decisions at design and actual keyboard, viewport, motion and recovery checks at verify.
 
 - **A test failed.** Inspect `pnpm workflow status add-task`. Use `pnpm workflow back add-task implement "Fix the duplicate after retry"` for a code fix, or resolve an environment issue and use `resume`. Verify again.
 - **Checks passed.** Review the evidence and finish delivery with `pass`. The linked goal moves to **Done**. Publication is a separate decision.
@@ -159,7 +158,7 @@ Run these in the **harness root**. OpenSpec 2.4.1 is pinned in both repositories
 
 | Command | What it checks |
 | --- | --- |
-| `pnpm check` | Strict OpenSpec validation, generation, profile conflicts, links, roles, workflows and recovery |
+| `pnpm check` | Strict OpenSpec validation, generation, profile conflicts, links, roles, workflows, recovery and Workspace tests and build |
 | `pnpm check:ci` | All of the above plus a clean temporary project, dependency installation, builds and headless Chromium tests for the app and monitor |
 | `pnpm skills:check` and `pnpm roles:check` | Local provenance and pinned upstream snapshots |
 | `pnpm skills:updates` and `pnpm roles:updates` | Upstream changes on GitHub, leaving local adaptations untouched |

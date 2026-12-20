@@ -10,6 +10,6 @@ Read applicable skills from `pnpm workflow status ID`. If scope is missing, use 
 
 Apply the [design decisions](../../CONTEXT.md#design-system) to every UI, including harness tools. Return to design if those choices change.
 
-Report changed files, status, expected and actual focused checks, missing inputs, and contract versions for review.
+Run affected tests only. Ask the lead for `pnpm workflow quick ID` during iteration or `pnpm workflow focused ID` when a complete low-risk candidate is ready. Leave CI to the lead. Report changed files, status, expected and actual focused checks, missing inputs, and contract versions for review.
 
 **Exit** — Targeted tests pass, the diff stays within scope, and tasks.md is updated where present. If assumptions change, revisit design.

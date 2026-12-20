@@ -1,0 +1,100 @@
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { preflight } from "./preflight.mjs";
+import { startEvidence } from "./report.mjs";
+import { verificationDigest } from "./roadmap.mjs";
+import { ensure } from "./tasks.mjs";
+import { planFor } from "./verification-plan.mjs";
+import { verifyCandidate } from "./verify-candidate.mjs";
+
+const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const elapsed = start => Math.round(performance.now() - start);
+// Template links resolve in the generated project, which validates its own docs.
+const docs = files => JSON.stringify(files.filter(file =>
+	file.endsWith(".md") && !file.startsWith("templates/product/")));
+
+export function quickCheck(state, cwd) {
+	const { project, files } = planFor(state, cwd);
+	const { env, problems } = preflight({ cwd });
+	ensure(!problems.length, problems.join(" "));
+	const groups = [];
+	if (project === "product") {
+		if (files.some(path => path.startsWith("apps/web/src/"))) groups.push("web");
+		if (files.some(path => path.endsWith(".rs"))) groups.push("rust");
+	}
+	env.BROCCOLI_QUICK_FILES = JSON.stringify(files.filter(file => existsSync(join(cwd, file))));
+	env.BROCCOLI_DOC_FILES = docs(files);
+	const result = spawnSync(process.execPath, [".agents/scripts/check-runner.mjs", project, "quick", ...groups],
+		{ cwd, env, stdio: "inherit" });
+	ensure(result.status === 0, "Quick checks failed");
+}
+
+function evidenceDigest(id, name) {
+	if (!/^run-[a-zA-Z0-9_-]+$/.test(name)) return;
+	const dir = resolve(".work/reports", id, name);
+	try {
+		if (!lstatSync(dir).isDirectory()) return;
+		const hash = createHash("sha256");
+		for (const file of readdirSync(dir).sort()) {
+			const path = join(dir, file);
+			if (!lstatSync(path).isFile()) return;
+			hash.update(JSON.stringify(file)).update(readFileSync(path));
+		}
+		return hash.digest("hex");
+	} catch { return undefined; }
+}
+
+export function verifyTask({ state, cwd, sha, revision, inDirectory, actor, force, preview }) {
+	const start = performance.now();
+	const plan = planFor(state, cwd, force);
+	const { level, reason, project, files } = plan;
+	console.log("Verification:", level, "·", reason);
+	ensure(!preview || level === "focused", "Full CI required. Use workflow verify at verification.");
+	const steps = [];
+	actor.roadmapDigest = verificationDigest(state);
+	const { env, problems, versions } = preflight({ cwd });
+	steps.push({ name: "Preflight", durationMs: elapsed(start), status: problems.length ? "failed" : "passed" });
+	// pnpm includes the workflow verb and evidence text in this variable.
+	delete env.npm_lifecycle_script;
+	const previous = state.focused;
+	delete state.focused;
+	let check, sourceDurationMs;
+	// Persist a digest only. A different toolchain, environment, task or file invalidates the result.
+	const key = digest([state.change, cwd, sha, plan, actor.roadmapDigest, versions, process.platform, process.arch,
+		Object.keys(env).sort().map(name => [name, env[name]])]);
+	if (problems.length) {
+		check = { kind: "preflight", detail: problems.join(" ") };
+	} else if (level === "focused" && previous?.key === key && previous.captures &&
+		previous.steps?.length && previous.steps.every(step => step.status === "passed") &&
+		previous.captures === evidenceDigest(state.change, previous.evidence)) {
+		actor.evidence = previous.evidence;
+		sourceDurationMs = previous.durationMs;
+		steps.push(...previous.steps.map(step => ({ ...step, status: "reused" })));
+		check = { kind: "passed", isolated: true, status: 0 };
+		console.log("Reused", previous.steps.length, "successful steps");
+	} else {
+		const evidence = startEvidence(state.change);
+		if (evidence) {
+			actor.evidence = evidence.name;
+			env.BROCCOLI_EVIDENCE_DIR = evidence.path;
+		}
+		env.BROCCOLI_DOC_FILES = docs(files);
+		if (level === "focused" && project === "product" && !env.CARGO_TARGET_DIR)
+			env.CARGO_TARGET_DIR = resolve(cwd, "target", "broccoli-verify");
+		check = inDirectory(cwd, () => verifyCandidate({ env, revision, sha, plan, steps }));
+	}
+	if (check.kind === "passed" && (revision(cwd) !== sha ||
+		actor.roadmapDigest !== verificationDigest(state))) check.kind = "changed";
+	actor.isolated = check.isolated;
+	actor.verification = { level, reason, durationMs: elapsed(start), sourceDurationMs, steps };
+	if (preview && check.kind === "passed" && check.isolated) {
+		const captures = evidenceDigest(state.change, actor.evidence);
+		if (captures) state.focused = {
+			key, captures, evidence: actor.evidence, durationMs: sourceDurationMs ?? actor.verification.durationMs,
+			steps: steps[1]?.status === "reused" ? previous.steps : steps.slice(1),
+		};
+	}
+	return check;
+}

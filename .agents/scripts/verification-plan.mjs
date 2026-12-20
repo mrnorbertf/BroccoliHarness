@@ -1,0 +1,66 @@
+import { execFileSync } from "node:child_process";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
+import { join } from "node:path";
+
+export function changedPaths(cwd, base) {
+	if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(base)) return null;
+	const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" });
+	try {
+		if (realpathSync(git("rev-parse", "--show-toplevel").trimEnd()) !== realpathSync(cwd)) return null;
+		git("merge-base", "--is-ancestor", base, "HEAD");
+		const diff = ["diff", "--name-only", "--no-renames", "-z"];
+		const changes = [
+			git(...diff, base, "HEAD", "--"),
+			git(...diff, "--cached", "HEAD", "--"),
+			git(...diff, "--", "."),
+			git("ls-files", "--others", "--exclude-standard", "-z"),
+		];
+		const paths = [...new Set(changes.join("").split("\0").filter(Boolean))];
+		// Avoid truncation or passing ambiguous paths to subprocesses.
+		if (Buffer.byteLength(JSON.stringify(paths)) > 64000 || paths.some(name =>
+			name.includes("\uFFFD") || lstatSync(join(cwd, name), { throwIfNoEntry: false })?.isSymbolicLink())) return null;
+		return paths.sort();
+	} catch { return null; }
+}
+
+const full = reason => ({ level: "full", reason, groups: [] });
+const sensitive = /auth|login|session|token|permission|access[-_]?control|rbac|security|secret|billing|payment|migrat|schema|contract|openapi|credential|password|crypto|policy|(?:^|\/)api[./]/i;
+
+export function selectChecks(project, files) {
+	if (!files?.length) return full("No reliable task diff");
+	const groups = new Set();
+	for (const file of files) {
+		if (/^(README|CHANGELOG|ROADMAP|docs\/.+)\.md$/.test(file)) groups.add("docs");
+		else if (sensitive.test(file)) return full("Sensitive or shared contract change");
+		else if (project === "harness" && /^workspace\/(src\/|tests\/|[^/]+\.mjs$)/.test(file)
+			&& /\.(?:mjs|jsx|css|html)$/.test(file)) groups.add("workspace");
+		else if (project === "product" && /^apps\/web\/src\/.+\.(?:css|tsx?)$/.test(file)) {
+			groups.add("web");
+			groups.add("browser");
+		} else if (project === "product" && /^apps\/backend\/src\/domain\/.+\.rs$/.test(file))
+			groups.add("rust");
+		else return full("Unmapped or cross-project change");
+	}
+	const selected = ["docs", "web", "rust", "workspace", "browser"].filter(group => groups.has(group));
+	return { level: "focused", reason: "Changed areas — " + selected.join(", "), groups: selected };
+}
+
+export function planFor(state, cwd, force = false) {
+	const config = join(cwd, "package.json");
+	let pkg;
+	try { pkg = JSON.parse(readFileSync(config, "utf8")); }
+	catch { pkg = {}; }
+	const project = pkg?.name === "broccoli-harness" ? "harness" : "product";
+	const files = changedPaths(cwd, state.verificationBase);
+	const runner = "node .agents/scripts/check-runner.mjs " + project;
+	let plan = selectChecks(project, files);
+	if (force || state.roles?.includes("release") || /^release(?:-|$)/.test(state.change))
+		plan = full("Explicit full or release verification");
+	else if (pkg?.scripts?.["check:ci:project"] !== "pnpm check:project && " + runner + " ci" ||
+		pkg.scripts["check:project"] !== runner + " check" ||
+		pkg.scripts["check:ci"] !== "node .agents/scripts/preflight.mjs --run check:ci:project")
+		plan = full("Legacy or custom check commands");
+	else if (state.scope?.some(scope => ["api", "mcp", "ai"].includes(scope)))
+		plan = full("Contract or product agent scope");
+	return { ...plan, project, files: files ?? [] };
+}

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
 	mkdtempSync,
+	mkdirSync,
 	readFileSync,
 	writeFileSync,
 	rmSync,
@@ -11,7 +12,9 @@ import {
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { dashboard } from "../.agents/scripts/dashboard.mjs";
+import { stringify } from "yaml";
+import { board, dashboard } from "../.agents/scripts/dashboard.mjs";
+import { writeReport } from "../.agents/scripts/report.mjs";
 import { once } from "node:events";
 
 test("project hooks and local server isolate tasks and omit private payloads", async (t) => {
@@ -220,4 +223,52 @@ test("closing an assignment from another chat does not create a second worker", 
 	assert.equal(crew[0].chat, undefined);
 	assert.equal(crew[0].result, "Accepted");
 	assert.equal(crew[0].confirmed, false);
+});
+
+test("recorded verification keeps timings separate from implementation and accepts legacy events", (t) => {
+	const root = process.cwd();
+	const temp = mkdtempSync(join(tmpdir(), "broccoli-timing-"));
+	t.after(() => {
+		process.chdir(root);
+		rmSync(temp, { recursive: true, force: true });
+	});
+	execFileSync(process.execPath, ["scripts/broccoli.mjs", "create", "demo", "--out", join(temp, "demo")]);
+	process.chdir(join(temp, "demo"));
+	const timing = {
+		level: "focused", reason: "Documentation changed", durationMs: 200,
+		steps: [{ name: "OpenSpec", durationMs: 0, status: "reused" }],
+	};
+	const event = (second, stage, action, extras = {}) => ({
+		at: new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString(),
+		stage, action, result: "Fixture", ...extras,
+	});
+	const history = [
+		event(0, "design", "pass"),
+		event(10, "implement", "block", { status: "blocked" }),
+		event(30, "implement", "resume"),
+		event(45, "implement", "pass"),
+		event(46, "verify", "verify"),
+		event(47, "verify", "verify", { verification: { ...timing, durationMs: -1 } }),
+		event(52, "verify", "verify", { verification: { ...timing, durationMs: 5000 } }),
+		event(53, "verify", "verify", { verification: timing }),
+	];
+	const state = { version: 1, change: "demo", stage: "deliver", route: "improvement",
+		goal: "Demo", status: "active", history };
+	mkdirSync(".work", { recursive: true });
+	writeFileSync(".work/demo.yaml", stringify(state));
+	const { tasks: [task], errors } = board();
+	assert.deepEqual(errors, []);
+	assert.deepEqual(task.timing, {
+		implementationMs: 25000,
+		verificationMs: 5200,
+		attempts: 2,
+		latest: timing,
+	});
+	assert.deepEqual(task.events[0].verification, timing);
+	assert.equal(task.events[2].verification, undefined);
+	assert.equal(task.events[3].verification, undefined);
+	writeReport(state);
+	const report = readFileSync(".work/reports/demo/report.md", "utf8");
+	assert.match(report, /Focused · 200 ms/);
+	assert.match(report, /OpenSpec · reused · 0 ms/);
 });

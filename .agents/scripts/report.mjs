@@ -28,6 +28,22 @@ const plain = (value) => String(value ?? "").replace(/\s+/g, " ").trim()
 	.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
 	.replace(/[\\`*_[\]~|]/g, "\\$&");
 
+const isDuration = (value) => Number.isSafeInteger(value) && value >= 0;
+
+export function verificationTiming(event) {
+	const timing = ["verify", "integration"].includes(event.action) ? event.verification : undefined;
+	if (!["focused", "full"].includes(timing?.level) || typeof timing.reason !== "string" ||
+		!isDuration(timing.durationMs) || !Array.isArray(timing.steps)) return undefined;
+	const { level, reason, durationMs, steps } = timing;
+	return {
+		level, reason, durationMs,
+		...(isDuration(timing.sourceDurationMs) ? { sourceDurationMs: timing.sourceDurationMs } : {}),
+		steps: steps.filter(step => typeof step?.name === "string" && isDuration(step.durationMs) &&
+			["passed", "failed", "reused"].includes(step.status))
+			.map(({ name, durationMs, status }) => ({ name, durationMs, status })),
+	};
+}
+
 function screens(dir, name) {
 	if (!name) return ["No screenshots recorded."];
 	const path = dir + "/" + name;
@@ -56,7 +72,7 @@ function screens(dir, name) {
 export function writeReport(state) {
 	const dir = folder(state.change);
 	const file = dir + "/report.md";
-	const last = state.history.at(-1);
+	const last = state.history.findLast(event => event.action !== "integration");
 	const lines = [
 		`# ${state.change}`, "", plain(state.goal), "",
 		`**${plain(state.status)}** · ${plain(state.route)} · ${plain(state.stage)}`, "",
@@ -64,13 +80,13 @@ export function writeReport(state) {
 	if (state.status === "done") lines.push(plain(last.result), "");
 	lines.push("## Agent and stage results", "");
 	for (const event of state.history) {
-		if (["start", "work", "verify"].includes(event.action)) continue;
+		if (["start", "work", "verify", "integration"].includes(event.action)) continue;
 		if (event === last && state.status === "done" && !event.ds) continue;
 		const owner = event.agent ? ` · ${plain(event.agent)} (${plain(event.role)})` : "";
 		lines.push(`- **${plain(event.stage)}**${owner} · ${plain(event.action)} — ${plain(event.result)}`);
 		if (event.ds) lines.push(`  - **Design** — ${plain(event.ds)}`);
 	}
-	const attempts = state.history.filter(event => event.action === "verify");
+	const attempts = state.history.filter(event => ["verify", "integration"].includes(event.action));
 	if (!attempts.length) lines.push("", "No verification recorded.");
 	for (const [index, event] of attempts.entries()) {
 		const outcome = event.status === "active" ? "Passed" : event.status === "blocked" ? "Blocked" : "Unknown";
@@ -78,6 +94,15 @@ export function writeReport(state) {
 			plain(event.at), "", `**Revision** — ${plain(event.revision)}`, "", plain(event.result), "");
 		if (event.isolated !== undefined)
 			lines.push("**Checkout** — " + (event.isolated ? "Disposable worktree" : "In place"), "");
+		const timing = verificationTiming(event);
+		if (timing) {
+			lines.push(`**Checks** — ${timing.level === "full" ? "Full CI" : "Focused"} · ${timing.durationMs} ms`, "",
+				plain(timing.reason), "");
+			if (timing.sourceDurationMs !== undefined) lines.push("Original focused run · " + timing.sourceDurationMs + " ms", "");
+			for (const step of timing.steps)
+				lines.push(`- ${plain(step.name)} · ${step.status} · ${step.durationMs} ms`);
+			lines.push("");
+		}
 		if (event.ds) lines.push(`**Interface checks** — ${plain(event.ds)}`, "");
 		lines.push(...screens(dir, event.evidence));
 	}

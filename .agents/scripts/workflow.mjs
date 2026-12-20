@@ -1,6 +1,5 @@
 import { cleanupTree, createTree, sweepTrees, taskDirectory } from "./task-worktree.mjs";
-import { preflight } from "./preflight.mjs";
-import { verifyCandidate } from "./verify-candidate.mjs";
+import { quickCheck, verifyTask } from "./verification.mjs";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -15,9 +14,9 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { checkDesign, uiRevision } from "./ui.mjs";
-import { startEvidence, writeReport } from "./report.mjs";
+import { writeReport } from "./report.mjs";
 import { recordFeedback } from "./feedback.mjs";
-import { readRoadmap, verificationDigest, saveRoadmap, showRoadmap, transition } from "./roadmap.mjs";
+import { readRoadmap, saveRoadmap, showRoadmap, transition } from "./roadmap.mjs";
 import { stringify } from "yaml";
 import { checkSkills, parseScopes, showSkills } from "./skills.mjs";
 import { checkRoles } from "./roles.mjs";
@@ -108,6 +107,12 @@ function showPlan(state) {
 	}
 }
 
+function saveCheck(file, state) {
+	const temp = file + "." + process.pid;
+	writeFileSync(temp, stringify(state), { flag: "wx", mode: 0o600 });
+	renameSync(temp, file);
+}
+
 function run([action, id, ...args]) {
 	if (action === "cleanup" && !id) return sweepTrees();
 	if (action === "check") {
@@ -173,7 +178,16 @@ function run([action, id, ...args]) {
 	}
 	if (action === "cleanup" || action === "merge") {
 		ensure(!args.length, "workflow " + action + " ID");
-		return cleanupTree(state, action === "merge");
+		return cleanupTree(state, action === "merge", (cwd, sha) => {
+			const actor = {};
+			const check = verifyTask({ state, cwd, sha, revision, inDirectory, actor, force: true });
+			const passed = check.kind === "passed";
+			state.history.push({ at: new Date().toISOString(), stage, action: "integration", ...actor,
+				revision: sha, status: passed ? "active" : "blocked", result: "Integration CI " + check.kind });
+			saveCheck(file, state);
+			writeReport(state);
+			return passed;
+		});
 	}
 	const closed = state.status === "done";
 	const cwd = closed ? process.cwd() : taskDirectory(state);
@@ -196,6 +210,17 @@ function run([action, id, ...args]) {
 		return;
 	}
 	ensure(state.status !== "done" || action === "back", "Route completed");
+	if (action === "quick" || action === "focused") {
+		ensure(!args.length && state.status === "active" && ["implement", "verify"].includes(stage),
+			"Use workflow quick ID or workflow focused ID during implementation or verification");
+		if (action === "quick") return quickCheck(state, cwd);
+		const actor = {};
+		const check = verifyTask({ state, cwd, sha, revision, inDirectory, actor, preview: true });
+		saveCheck(file, state);
+		ensure(check.kind === "passed", check.detail || "Focused checks " + check.kind);
+		console.log("Focused checks passed in", actor.verification.durationMs, "ms");
+		return;
+	}
 	const crew = currentCrew(state);
 	const assignment = ["work", "finish", "cancel"].includes(action);
 	const actor = {};
@@ -211,6 +236,8 @@ function run([action, id, ...args]) {
 		ensure(previous?.action !== "work" || role === previous.role, "Finish the current assignment first");
 		Object.assign(actor, { agent, role });
 	}
+	const force = action === "verify" && args.length > 1 && args.at(-1) === "--full";
+	if (force) args.pop();
 	if (action === "pass" || action === "verify") {
 		const ds = inDirectory(cwd, () => checkDesign(state, args));
 		if (ds) actor.ds = ds;
@@ -276,23 +303,11 @@ function run([action, id, ...args]) {
 			);
 			checkAssignments(state, sha);
 			if (action === "verify") {
-				actor.roadmapDigest = verificationDigest(state);
-				const { env, problems } = preflight({ cwd });
-				let check;
-				if (problems.length) {
-					check = { kind: "preflight", detail: problems.join(" ") };
-				} else {
-					const evidence = startEvidence(id);
-					if (evidence) actor.evidence = evidence.name;
-					if (evidence) env.BROCCOLI_EVIDENCE_DIR = evidence.path;
-					check = inDirectory(cwd, () => verifyCandidate({ env, revision, sha }));
-					actor.isolated = check.isolated;
-				}
-				if (check.kind === "passed" && (revision(cwd) !== sha ||
-					actor.roadmapDigest !== verificationDigest(state))) check.kind = "changed";
+				const check = verifyTask({ state, cwd, sha, revision, inDirectory, actor, force });
 				verification = "verify." + check.kind;
-				result = problems.length ? "Preflight failed — " + note :
-					"pnpm check:ci (" + (check.status ?? check.kind) + ") — " + note;
+				const label = actor.verification.level === "full" ? "pnpm check:ci" : "Focused checks";
+				result = check.kind === "preflight" ? "Preflight failed — " + note :
+					label + " (" + (check.status ?? check.kind) + ") — " + note;
 				if (check.detail) result += ". " + check.detail;
 				if (check.kind !== "passed") {
 					status = "blocked";
@@ -331,7 +346,9 @@ function run([action, id, ...args]) {
 			const directory = taskDirectory(state);
 			if (start && !state.scope?.includes("ui")) state.uiBaseline = inDirectory(directory, uiRevision);
 			sha = revision(directory);
+			if (start || rollback) state.verificationBase = sha.split("+")[0];
 		}
+		if (["back", "block", "reclassify"].includes(action)) delete state.focused;
 		state.status = status;
 		if (!assignment) state.revision = sha;
 		state.next =

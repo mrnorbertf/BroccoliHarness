@@ -1,3 +1,4 @@
+import { verificationTiming } from "./report.mjs";
 import { stageExecution } from "./execution.mjs";
 import { createServer } from "node:http";
 import { lstatSync, readFileSync } from "node:fs";
@@ -26,6 +27,20 @@ function validEvent(event) {
 		(event.role === undefined || typeof event.role === "string");
 }
 
+function implementationTime(history) {
+	let total;
+	for (const [index, from] of history.slice(0, -1).entries()) {
+		const to = history[index + 1];
+		if (to.stage !== "implement" || from.status === "blocked") continue;
+		const entering = from.action === "pass" || from.action === "back";
+		if (from.stage === "implement" || entering) {
+			const elapsed = Date.parse(to.at) - Date.parse(from.at);
+			if (elapsed >= 0) total = (total ?? 0) + elapsed;
+		}
+	}
+	return total;
+}
+
 function snapshot(id) {
 	const task = loadTask(id);
 	const { goal, stage, status } = task;
@@ -42,10 +57,14 @@ function snapshot(id) {
 	);
 	const attemptIndex = attempt(task);
 	let visit = -1;
-	const events = task.history.map(({ at, stage, action, result, agent, role, context }, index) => {
+	const runs = [];
+	const events = task.history.map((event, index) => {
+		const { at, stage, action, result, agent, role, context } = event;
+		const verification = verificationTiming(event);
+		if (verification) runs.push(verification);
 		if (!["work", "finish", "cancel"].includes(action)) visit = index;
 		return {
-			at, stage, action, result, agent, role, context, attempt: visit,
+			at, stage, action, result, agent, role, context, verification, attempt: visit,
 			current: status === "active" && index > attemptIndex && stage === task.stage,
 		};
 	});
@@ -87,6 +106,12 @@ function snapshot(id) {
 		stages,
 		...stageExecution(stages, events),
 		events: events.slice(-100).reverse(),
+		timing: runs.length ? {
+			implementationMs: implementationTime(task.history),
+			verificationMs: runs.reduce((sum, run) => sum + run.durationMs, 0),
+			attempts: runs.length,
+			latest: runs.at(-1),
+		} : undefined,
 	};
 }
 

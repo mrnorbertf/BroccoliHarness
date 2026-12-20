@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import {
 	chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
-	readlinkSync, realpathSync, rmSync, symlinkSync,
+	readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -86,20 +86,46 @@ function copyCandidate(source, target, env) {
 	if (![0, 1].includes(refreshed.status)) throw new Error("Git could not refresh the candidate index");
 }
 
-function runCheck(cwd, env, revision, sha, isolated) {
-	const result = spawnSync("pnpm", ["check:ci"], { cwd, env, stdio: "inherit" });
+function runCheck(cwd, env, revision, sha, isolated, plan, steps) {
+	const focused = plan?.level === "focused";
+	const command = focused ? process.execPath : "pnpm";
+	const args = focused
+		? [".agents/scripts/check-runner.mjs", plan.project, "focused", ...plan.groups]
+		: ["check:ci"];
+	const dir = mkdtempSync(join(tmpdir(), "broccoli-timings-"));
+	const timingFile = join(dir, "steps.jsonl");
+	const start = performance.now();
+	let result;
+	try {
+		result = spawnSync(command, args, {
+			cwd, stdio: "inherit", env: { ...env, BROCCOLI_CHECK_TIMINGS_FILE: timingFile },
+		});
+		const info = lstatSync(timingFile, { throwIfNoEntry: false });
+		if (info?.isFile() && info.size && info.size < 65536) {
+			for (const line of readFileSync(timingFile, "utf8").trim().split("\n")) {
+				const { name, durationMs, status } = JSON.parse(line);
+				if (typeof name === "string" && Number.isSafeInteger(durationMs) && durationMs >= 0 &&
+					["passed", "failed"].includes(status)) steps.push({ name, durationMs, status });
+			}
+		} else {
+			steps.push({ name: focused ? "Focused checks" : "Full CI", durationMs: Math.round(performance.now() - start),
+				status: result.status === 0 ? "passed" : "failed" });
+		}
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
 	if (result.status !== 0)
 		return { isolated, status: result.status, kind: "failed", ...(result.signal ? { detail: result.signal } : {}) };
 	return { isolated, status: 0, kind: revision(cwd) === sha ? "passed" : "changed" };
 }
 
-export function verifyCandidate({ env, revision, sha }) {
+export function verifyCandidate({ env, revision, sha, plan, steps = [] }) {
 	const source = realpathSync(process.cwd());
 	const cleanEnv = gitEnv(env);
 	const root = executeGit(source, cleanEnv, ["rev-parse", "--show-toplevel"]);
 	const head = executeGit(source, cleanEnv, ["rev-parse", "--verify", "HEAD"]);
 	if (root.status !== 0 || head.status !== 0 || realpathSync(root.stdout.toString("utf8").trimEnd()) !== source)
-		return runCheck(source, cleanEnv, revision, sha, false);
+		return runCheck(source, cleanEnv, revision, sha, false, plan, steps);
 
 	const parent = realpathSync(mkdtempSync(join(tmpdir(), "broccoli-verify-")));
 	const target = join(parent, "candidate");
@@ -115,15 +141,18 @@ export function verifyCandidate({ env, revision, sha }) {
 		if (checkEnv.PATH) checkEnv.PATH = checkEnv.PATH.split(delimiter)
 			.filter(path => !within(resolve(source, path), join(source, "node_modules"))).join(delimiter);
 		if (existsSync(join(target, "pnpm-lock.yaml"))) {
+			const started = performance.now();
 			const install = spawnSync("pnpm", ["install", "--frozen-lockfile"], {
 				cwd: target, env: checkEnv, stdio: "inherit",
 			});
+			steps.push({ name: "Frozen install", durationMs: Math.round(performance.now() - started),
+				status: install.status === 0 ? "passed" : "failed" });
 			if (install.status !== 0)
 				return { isolated: true, status: install.status, kind: "isolation", detail: "Frozen dependency install failed" };
 		}
 		if (revision(target) !== sha)
 			return { isolated: true, status: null, kind: "changed", detail: "Dependency setup changed the candidate" };
-		return runCheck(target, checkEnv, revision, sha, true);
+		return runCheck(target, checkEnv, revision, sha, true, plan, steps);
 	} catch (error) {
 		return { isolated: true, status: null, kind: "isolation", detail: error.message };
 	} finally {

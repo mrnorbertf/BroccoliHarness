@@ -5,7 +5,7 @@ import { ensure, loadTask, read } from "./tasks.mjs";
 const file = "ROADMAP.md";
 const sections = ["Now", "Next", "Later", "Ideas", "Done"];
 const slug = /^[a-z][a-z0-9-]{0,62}$/;
-const proof = / · pnpm check:ci ✓ \d{4}-\d{2}-\d{2}$/;
+const proof = / · (?:pnpm check:ci|focused checks) ✓ \d{4}-\d{2}-\d{2}$/;
 
 function source() {
 	ensure(lstatSync(file).isFile(), file + " must be a regular file");
@@ -125,7 +125,9 @@ export function transition(state, action, stage) {
 	const [row] = lines.splice(item.index, 1);
 	if (lines[item.index - 1] === "" && lines[item.index] === "") lines.splice(item.index, 1);
 	const header = lines.indexOf("## " + target);
-	const updated = deliver ? row + " · pnpm check:ci ✓ " + new Date().toISOString().slice(0, 10)
+	const label = state.history.findLast(e => e.action === "verify")?.verification?.level === "focused"
+		? "focused checks" : "pnpm check:ci";
+	const updated = deliver ? row + " · " + label + " ✓ " + new Date().toISOString().slice(0, 10)
 		: row.replace(proof, "");
 	if (lines[header + 1] !== "") lines.splice(header + 1, 0, "");
 	lines.splice(header + 2, 0, updated);
