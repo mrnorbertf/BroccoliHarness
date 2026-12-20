@@ -20,6 +20,7 @@ Create standalone projects reliably and verify changes from request to acceptanc
 
 ## Done
 
+- `release-0-4-2` Publish [BroccoliHarness 0.4.2](CHANGELOG.md) on GitHub with the Workspace discussion fix, risk-based verification from `225b93f`, a source archive, CycloneDX inventory and checksums. · pnpm check:ci ✓ 2026-12-20
 - `verification-performance` Reduce repeated checks in the harness and new projects. Measure stages, select checks by risk and reuse successful work while keeping full CI before integration. · pnpm check:ci ✓ 2026-12-20
 - `release-0-4-1` Publish [BroccoliHarness 0.4.1](CHANGELOG.md) with the optional workspace, updated workflow tooling, verified source archive and dependency inventory. · pnpm check:ci ✓ 2026-12-20
 - `continue-after-discussion` Keep the active Workspace task running after a question. Preserve the original brief and read-only access during inspection. · pnpm check:ci ✓ 2026-12-20
