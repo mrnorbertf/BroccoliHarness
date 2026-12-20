@@ -8,7 +8,6 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Now
 
-- `real-world-baseline` (after solo-overhead) P0. Report anonymized execution-metrics and quality-baseline from two real projects. Measure time, cost, context, retries, rework and independently accepted outcomes. Identify missing data.
 - `adaptive-workflows` (after solo-overhead, real-world-baseline, acceptance-integrity) P1. Ship one read-only planner for chat and Workspace that honors explicit choices. Use context-budget, skill-selection, project-guides, reference-selection and project-learning to limit context. Test agent-selection, model-routing, workflow-replanning and parallel-awareness as risk changes. Preserve identity and valid evidence through agent-lifecycle events, stage-transitions, context-handoff and execution-recovery. Enforce quality-gates and review-independence across modes, rejecting stale checks during verification-reuse, verification-scheduling and integration-awareness checks. Run adaptive-evals on small, medium and complex tasks comparing plain, knowledge-only, current and adaptive workflows across Solo, Auto and Team. Include recovery, interventions, quality, time and model costs per accepted result with retries and escalation. Test cheaper models under identical gates.
 
 ## Next
@@ -28,6 +27,7 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Done
 
+- `real-world-baseline` (after solo-overhead) P0. Report anonymized execution-metrics and quality-baseline from two real projects. Measure time, cost, context, retries, rework and independently accepted outcomes. Identify missing data. · pnpm check:ci ✓ 2026-12-20
 - `solo-overhead` (after pilot-workflow) P1. Let the lead select a route and execution mode after inspection. Fold routine planning into small Solo changes, drop self-assignments and measure three levels of work without losing acceptance or recovery. · pnpm check:ci ✓ 2026-12-20
 - `pilot-workflow` (after verification-performance, agent-negative-evals) P1. Compare the same solo tasks with plain Codex and Broccoli from cold start and after interruption. Record independent acceptance, rework, time, cost, context and recovery failures. Mark unavailable measurements. · pnpm check:ci ✓ 2026-12-20
 - `agent-negative-evals` (after scenario-evidence) P0. Replay incomplete work, weakened tests, invented review, lost context and stale evidence against a generated project. Score false acceptance and valid delivery with independent assertions in CI. · pnpm check:ci ✓ 2026-12-20
