@@ -18,3 +18,5 @@ Choose the mode after inspection, preserve requested modes and skip routine Solo
 Choose [additional roles](../../../docs/harness.md#role-assignments) by risk. Use explorer to locate unknown owners and contract for API or MCP changes. Declare required results in `--roles` at start and check the current finish before moving on.
 
 Run workflow commands from the initiating checkout. Share the [task worktree](../../../docs/harness.md#task-worktrees) path with all specialists and keep edits, specs and focused checks there.
+
+For an approved [adaptive start](../../../docs/adaptive-runtime.md), inspect the plan first and keep explicit route, mode and scope choices. Use `pnpm workflow replan ID "Reason"` when the diff introduces risk. Only the lead connects a trusted event stream. Record actual outcomes and keep manual commands available.

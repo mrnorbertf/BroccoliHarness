@@ -31,3 +31,24 @@ Send `work` with `agent` and `role` for a launch, then `finish` with the same ag
 For an adaptive review, record an independent reviewer identity, including an external reviewer in Solo. A lead or recorded implementer cannot review their own work. Once client assignments are used, the review needs both client launch and completion records on the candidate. Local event submissions and manual identities rely on the caller's accuracy. They do not authenticate a reviewer or prove that a separate person performed the review.
 
 If the optional local hook observed subagent activity during verification, the reviewer also needs a matching reviewer launch and subsequent stop in the same task, stage attempt and session. The stop corroborates the lifecycle only. The reviewer must still submit a result.
+
+### Stream a series of client events
+
+From the initiating checkout, pipe trusted, task-specific JSON Lines to the following command. It reads one line at a time, using the same workflow gates as the single-event command. No hook is installed.
+
+```sh
+node .agents/scripts/adaptive-runtime.mjs stream ID < events.jsonl
+```
+
+The client must enrich each row with `change`, a stable `event_id`, and the `stage`, `attempt` and `revision` from handoff at the time of the action. Supply the actual `agent_id`. Keep the stream private and send concise results only. The bridge accepts a Codex `hook_event_name` of `SubagentStart` with `agent_type` such as `broccoli_reviewer`. It also accepts these explicit client-defined `type` values with a `result` string.
+
+| Client event | Checkpoint action |
+| --- | --- |
+| SubagentCompleted | Finish the agent's assignment with its outcome |
+| SubagentCancelled | Cancel the agent's assignment |
+| TaskBlocked | Record a blocker and pause |
+| StageSatisfied | Advance a permitted stage with approval from `agent_id` equal to `lead` |
+
+Generic stop notifications lack an outcome. Filter them upstream. Raw observation files lack the required event and candidate information. The bridge stops on the first rejected row. Check handoff, correct the unaccepted input and replay with unchanged IDs for previously accepted entries. Never rewrite a stale event to claim a new revision. Collect new evidence on the new attempt instead.
+
+If a local process crashed, inspect the checkpoint and roadmap, then run `node .agents/scripts/adaptive-runtime.mjs recover ID PID` with the exact PID from the writer file on the same host. Recovery refuses a changed PID or live process. It only removes the abandoned writer file. Inspect interrupted roadmap changes separately before retrying.

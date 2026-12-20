@@ -7,7 +7,7 @@ import test from "node:test";
 import { parse } from "yaml";
 import { checkAssignments } from "../.agents/scripts/role-plan.mjs";
 
-function fixture(t, git = true) {
+function fixture(t, git = true, mode = "solo") {
 	const dir = mkdtempSync(join(tmpdir(), "adaptive-"));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	const cwd = join(dir, "project");
@@ -25,7 +25,7 @@ function fixture(t, git = true) {
 		return result.stdout + result.stderr;
 	}
 	const run = invoke.bind(null, 0);
-	run("start", "adaptive", "Fix a typo in README", "--worktree", "off", "--mode", "solo", "--size", "small");
+	run("start", "adaptive", "Fix a typo in README", "--worktree", "off", "--mode", mode, "--size", "small");
 	return { cwd, run, reject: invoke.bind(null, 1),
 		state: () => parse(readFileSync(join(cwd, ".work/demo.yaml"), "utf8")) };
 }
@@ -111,4 +111,39 @@ test("Adaptive review matches observed launch and stop in the current attempt", 
 			assert.throws(() => review({ ...observed, ...patch }), /reviewer/);
 		review(observed);
 	} finally { process.chdir(previous); }
+});
+
+test("Client stream resumes a partial batch, rejects a bare stop and guards writer recovery", t => {
+	const { run, state, cwd } = fixture(t, true, "auto");
+	const { stage, attempt, revision } = JSON.parse(run("handoff"));
+	const base = { change: "demo", stage, attempt, revision, agent_id: "/root/inspector" };
+	const launch = { ...base, hook_event_name: "SubagentStart", event_id: "a", agent_type: "broccoli_explorer", prompt: "sensitive" };
+	const cancelled = { ...base, type: "SubagentCancelled", event_id: "b", result: "Interrupted" };
+	const complete = { ...base, type: "SubagentCompleted", event_id: "d", result: "Checked typo" };
+	const accepted = { ...base, agent_id: "lead", type: "StageSatisfied", event_id: "e", result: "Lead checked correction" };
+	const batch = [launch, cancelled, { ...launch, event_id: "c" }, complete, accepted];
+	function bridge(expected, rows, ...args) {
+		const command = rows ? ["stream", "demo"] : ["recover", "demo", ...args];
+		const result = spawnSync(process.execPath, [".agents/scripts/adaptive-runtime.mjs", ...command], {
+			cwd, encoding: "utf8", input: rows?.map(row => JSON.stringify(row)).join("\n"),
+		});
+		assert.equal(result.status, expected, result.stdout + result.stderr);
+		return result.stderr;
+	}
+	assert.match(bridge(1, [launch, { ...complete, type: "SubagentStop" }]), /Unsupported/);
+	assert.equal(state().history.length, 2);
+	assert.ok(!JSON.stringify(state()).includes("sensitive"));
+	const writer = join(cwd, ".work/demo.writer");
+	writeFileSync(writer, String(process.pid));
+	assert.match(bridge(1, null, String(process.pid)), /still active/);
+	const dead = spawnSync(process.execPath, ["-e", ""]).pid;
+	writeFileSync(writer, String(dead));
+	assert.match(bridge(1, null, String(process.pid)), /Writer changed/);
+	bridge(0, null, String(dead));
+	bridge(0, batch);
+	bridge(0, batch);
+	assert.equal(state().history.length, 6);
+	assert.notEqual(state().stage, stage);
+	assert.match(bridge(1, [{ ...accepted, event_id: "f" }]), /Stale/);
+	assert.match(bridge(1, [{ ...accepted, change: "other" }]), /Wrong task/);
 });

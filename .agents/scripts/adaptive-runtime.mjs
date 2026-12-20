@@ -1,4 +1,6 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { createInterface } from "node:readline";
+import { lstatSync, mkdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { attempt, currentCrew, ensure, sessionKey } from "./tasks.mjs";
 import { changedPaths } from "./verification-plan.mjs";
 import { plan } from "./plan.mjs";
@@ -86,4 +88,75 @@ export function withWriter(args, run) {
 	}
 	try { return run(args); }
 	finally { rmSync(path, { force: true }); }
+}
+
+// Consume an opt-in client stream. The caller captures the attempt and revision
+// when producing each event, never when replaying it after an interruption.
+function translate(id, row) {
+	const { change, event_id, stage, attempt, revision, agent_id, agent_type, result } = row;
+	ensure(change === id, "Wrong task in client stream");
+	const actions = {
+		SubagentStart: "work", SubagentCompleted: "finish", SubagentCancelled: "cancel",
+		TaskBlocked: "block", StageSatisfied: "pass",
+	};
+	const type = row.hook_event_name ?? row.type;
+	ensure(typeof type === "string" && Object.hasOwn(actions, type), "Unsupported client event");
+	const action = actions[type];
+	if (type.startsWith("Subagent")) ensure(agent_id && agent_id !== "lead", "Expected a specialist ID");
+	if (action === "pass") ensure(agent_id === "lead", "Stage satisfaction requires lead approval");
+	const event = { id: event_id, stage, attempt, revision, action, agent: agent_id, result };
+	if (action === "work") {
+		event.role = agent_type?.replace(/^broccoli_/, "");
+		event.result ??= "Subagent launched";
+	}
+	return event;
+}
+
+async function stream(id) {
+	const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
+	let line = 0;
+	for await (const raw of lines) {
+		line++;
+		if (!raw.trim()) continue;
+		// Never forward prompts, tool arguments or arbitrary hook fields.
+		let row;
+		try { row = JSON.parse(raw); }
+		catch { throw new Error("Invalid client JSON on line " + line); }
+		const event = translate(id, row);
+		const run = spawnSync(process.execPath,
+			[".agents/scripts/workflow.mjs", "event", id, JSON.stringify(event)],
+			{ stdio: ["ignore", "inherit", "inherit"] });
+		ensure(run.status === 0, "Client stream stopped on line " + line);
+	}
+}
+
+// Serialize recoveries so two readers of one dead PID cannot unlink a new writer.
+function recover(id, pid) {
+	ensure(/^[1-9]\d{0,8}$/.test(pid), "Expected the recorded local writer PID");
+	const path = ".work/" + id + ".writer";
+	const guard = path + ".recovery";
+	mkdirSync(guard);
+	try {
+		ensure(lstatSync(path).isFile() && readFileSync(path, "utf8") === pid, "Writer changed");
+		try { process.kill(Number(pid), 0); }
+		catch (error) {
+			if (error.code !== "ESRCH") throw error;
+			rmSync(path);
+			return;
+		}
+		throw new Error("Writer PID is still active");
+	} finally { rmdirSync(guard); }
+}
+
+if (import.meta.main) {
+	try {
+		const [command, id, ...args] = process.argv.slice(2);
+		ensure(id && /^[a-z][a-z0-9-]{0,62}$/.test(id), "Expected a task slug");
+		if (command === "stream" && !args.length) await stream(id);
+		else if (command === "recover" && args.length === 1) recover(id, args[0]);
+		else throw new Error("Expected stream ID or recover ID PID");
+	} catch (error) {
+		console.error(error.message);
+		process.exitCode = 1;
+	}
 }

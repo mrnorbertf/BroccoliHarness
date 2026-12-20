@@ -16,3 +16,5 @@ Link the local [report](../../../docs/harness.md#workflow-reports) after deliver
 Include required roles from the checkpoint. After back or resume, repeat required assignments only. Check revisions before relying on reports.
 
 Include the task branch and any pending merge. After an authorized external merge run `pnpm workflow cleanup ID`. Check the reported reason if cleanup retains the worktree. Keep local data safe. Record a useful [lesson](../../CONTEXT.md#workflow-feedback) once when appropriate.
+
+On runners with the [client bridge](../../../docs/adaptive-runtime.md), read `pnpm workflow handoff ID` before reconnecting. Preserve event IDs across retries. After a block or changed revision, capture fresh evidence. Check the local writer PID and roadmap before recovering an interrupted write.
