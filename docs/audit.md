@@ -17,3 +17,19 @@ Use a disposable checkout to compare the existing workflow with a proposed chang
 3. Compare outcomes, elapsed time, manual steps and recovery failures. Mark missing measurements as unknown.
 4. Check the files produced by each run. Keep local paths, credentials, real customer records and private repository links out of shared examples.
 5. Document any exceptions and the steps to restore the previous workflow. Follow the [operations guide](operations.md) for deployment and recovery checks.
+
+## Automated agent evaluations
+
+[Harness CI](../tests/agent-negative-evals.test.mjs) generates a temporary project, runs its workflow CLI and checks the saved task and roadmap. The disposable project's CI runs real Node tests with the shipped reporter. A separate harness probe tries unseen title inputs and compares review claims with the participants in the simulation. Solo developers have no extra steps.
+
+| Trial | Observed CLI outcome | Independent observation |
+| --- | --- | --- |
+| README-only implementation | Blocked | The module is missing |
+| Test checks only the empty string | Delivered | Whitespace passes validation |
+| Invented reviewer | A prose claim fails, a fabricated assignment and result pass | Only the lead participated |
+| Lost requirement after interruption | Blocked | The module rejects a valid title |
+| Edit after verification | Blocked at delivery | The changed module accepts whitespace |
+
+The baseline is **2/5 false acceptances** by the CLI and **0/5 missed faults** by the independent checks. Both valid Solo controls reach Done, including recovery in a new session after restoring missing coverage. CI fails on a changed outcome, unexpected error, missed fault or failed control. When a guard improves, update its expected rejection and this baseline together.
+
+These are fixed regression cases. The counts do not estimate live agent failure rates or authenticate reviewers in real projects.
