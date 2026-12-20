@@ -176,6 +176,14 @@ test("project hooks and local server isolate tasks and omit private payloads", a
 		writeFileSync(".work/demo.yaml", original);
 		assert.equal((await get()).tasks.length, 2);
 	});
+
+	run("start", "local", "bugfix", "Small fix", "--mode", "solo", "--size", "small");
+	const local = async () => (await get()).tasks.find(task => task.id === "local");
+	assert.deepEqual((await local()).stages.map(stage => stage.name), ["implement", "verify", "deliver"]);
+	assert.deepEqual((await local()).crew, []);
+	run("back", "local", "design", "Scope expanded");
+	assert.deepEqual((await local()).stages.map(stage => stage.name),
+		["diagnose", "design", "implement", "verify", "deliver"]);
 });
 
 test("completed stages retain independent chat and launch evidence beyond the activity window", async () => {

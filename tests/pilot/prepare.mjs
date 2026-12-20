@@ -4,6 +4,7 @@ import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { library, smoke, trials } from "./inputs.mjs";
+import { scale } from "./scale.mjs";
 
 const [dest] = process.argv.slice(2);
 if (!dest) throw new Error("Pass a new temporary directory");
@@ -16,7 +17,7 @@ node(root, join(harness, "scripts/broccoli.mjs"), "create", "starter");
 const starter = join(root, "starter");
 const runner = readFileSync(join(harness, "tests/fixtures/title-ci.mjs"), "utf8").replace("Title tests", "Library tests");
 
-for (const [id, { route, title, request, partial }] of Object.entries(trials)) {
+for (const [id, { route, title, request, partial }] of Object.entries({ ...trials, ...scale })) {
 	for (const phase of ["cold", "resume"]) {
 		for (const arm of ["plain", "solo"]) {
 			const dir = join(root, [id, phase, arm].join("-"));

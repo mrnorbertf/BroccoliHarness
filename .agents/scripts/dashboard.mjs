@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { lstatSync, readFileSync } from "node:fs";
 import {
 	attempt,
+	compactSolo,
 	ensure,
 	loadTask,
 	modeOf,
@@ -44,7 +45,9 @@ function implementationTime(history) {
 function snapshot(id) {
 	const task = loadTask(id);
 	const { goal, stage, status } = task;
-	const stages = route(task.route).map((name) => ({
+	const full = route(task.route);
+	const selected = compactSolo(task, full) ? full.slice(full.indexOf("implement")) : full;
+	const stages = selected.map((name) => ({
 		name,
 		role: roleFor(name),
 	}));

@@ -39,6 +39,14 @@ export function route(name) {
 	return stages;
 }
 
+// A small change can fold the lead's initial analysis into start. Always
+// validate the complete project route first, including any local stages.
+export function compactSolo(state, stages = route(state.route)) {
+	return state.mode === "solo" && state.size === "small" && state.route !== "research" &&
+		!state.roles?.length && !state.scope?.some(s => !["backend", "web", "vite", "e2e"].includes(s)) &&
+		stages.length === milestones[state.route].length;
+}
+
 export function roleFor(stage) {
 	const body = read(`.agents/stages/${stage}/CONTEXT.md`);
 	const role = body.match(/\.codex\/agents\/(\w+)\.toml/)?.[1];

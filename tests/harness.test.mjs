@@ -585,3 +585,25 @@ test("report storage cannot redirect writes through a directory link", (t) => {
 	assert.equal(state().status, "done");
 	assert.deepEqual(readdirSync(outside), []);
 });
+
+test("[solo-overhead] Higher risk retains planning", (t) => {
+	const { cwd, run, reject, state } = fixture(t);
+	const small = ["--mode", "solo", "--size", "small"];
+	for (const scope of ["ui", "api", "mcp", "ai"])
+		assert.match(run("start", scope, "feature", "Scoped", ...small, "--scope", scope).stdout, /active discovery/);
+	assert.match(run("start", "explicit", "bugfix", "Fix", ...small, "--roles", "explorer").stdout, /active diagnose/);
+	assert.match(reject("pass", "explicit", "No analysis").stderr, /Missing result from explorer/);
+	assert.match(run("start", "study", "research", "Research", ...small).stdout, /active discovery/);
+	assert.match(run("start", "demo", "bugfix", "Fix", ...small).stdout, /active implement/);
+	writeFileSync(join(cwd, "new.jsx"), "export const View = () => null;");
+	assert.match(reject("pass", "demo", "UI now needed").stderr, /Revisit design/);
+	run("back", "demo", "design", "Scope grew");
+	assert.equal(state().stage, "design");
+	assert.match(reject("pass", "demo", "No evidence").stderr, /--ds/);
+	run("pass", "demo", "Layout", "--ds", "Use the existing design");
+	assert.equal(state().stage, "implement");
+	assert.equal(state().size, undefined);
+	const file = join(cwd, ".agents/workflows/feature.yaml");
+	writeFileSync(file, read(file).replace("  - design", "  - compare\n  - design"));
+	assert.match(run("start", "custom", "feature", "Local step", ...small).stdout, /active discovery/);
+});

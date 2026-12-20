@@ -76,29 +76,32 @@ Before delegating, check [model settings](../docs/agent-models.md) against task 
 
 ## Mode and agents
 
-Set `--mode solo|auto|team` after the goal at start. On resume read `pnpm workflow status ID`. Legacy records default to Auto. Follow [AGENTS.md](../AGENTS.md), client limits, and user instructions.
+Inspect the request and affected code once. Choose the route above, the smallest suitable mode and the relevant scopes. Honor the user's choice. Select Team for distinct stage owners, Auto for selective help, Solo when one agent can safely cover the work. A high-risk change needs its required checks regardless of who works on it. The CLI keeps Auto as the fallback for an omitted mode.
 
-- **Solo.** The lead performs all roles with agent ID `lead`.
+On resume use `pnpm workflow status ID` once to recover the checkpoint. Continue from the recorded stage, run `resume` only if blocked. Start a new task directly without probing for a nonexistent checkpoint.
+
+- **Solo.** Use `--mode solo --size small` for a local change with known behavior and an obvious check. Confirm the requirement, reproduction or baseline and approach before starting. Keep their substance in the goal and implementation result. The compact route starts at implement. Use ordinary `--mode solo` when more planning is needed. Follow the printed stage. Skip `work` and `finish` for your own stages, including after resume. Only explicitly required supplemental roles use those commands with ID `lead`. Close any existing open assignment before advancing.
 - **Auto.** Use `--size small|medium|large` at start. A focused edit with one obvious check is small and can stay with the lead. Medium is the default. Give a specialist a substantive assignment early, such as clarifying requirements, implementing a slice or reproducing a failure. For large work spanning components or material risks, split ownership and use at least two distinct specialists including an independent verifier. Plan this at discovery or diagnosis. Reuse specialists where appropriate. If the client or user limits delegation, state why in the lead work record and continue. A role switch by the lead never counts as a separate specialist.
 - **Team.** Assign each specialist stage to a `broccoli_<role>` subagent. The lead handles lead stages, integration, and transitions. If delegation is unavailable, record a `block` with the cause. A role switch alone does not count as delegation.
 
-At each stage record the lead's work with `pnpm workflow work ID lead ROLE "Activity"`. Launch subagents using the client's native tool and include task ID, stage, assignment, access limits, and expected result. Record each launch with `pnpm workflow work ID AGENT_ID ROLE "Assignment"`. Use the actual agent ID, preserving full IDs like `/root/team/map`, and short role names like `analyst`. Repeat `work` when the activity changes. Exclude secrets, personal data, and raw outputs.
+For delegated work, launch subagents using the client's native tool and include task ID, stage, assignment, access limits, and expected result. Record each launch with `pnpm workflow work ID AGENT_ID ROLE "Assignment"`. Use the actual agent ID, preserving full IDs like `/root/team/map`, and short role names like `analyst`. Repeat `work` when the activity changes. Exclude secrets, personal data, and raw outputs.
 
-Accept verified reports with `pnpm workflow finish ID AGENT_ID "Result"`. To cancel, stop the agent in the client and record `pnpm workflow cancel ID AGENT_ID "Reason"`. Before pass, verify, or reclassify, finish or cancel every assignment including lead. In Team, QA at verify needs one revision from work through transition, even without `--roles`. Require results from the current attempt. After block/resume or back, start assignments again. Subagents report to the lead, who moves stages and runs CI. See the [task monitor](../docs/harness.md#task-monitor).
+Accept verified reports with `pnpm workflow finish ID AGENT_ID "Result"`. To cancel, stop the agent in the client and record `pnpm workflow cancel ID AGENT_ID "Reason"`. Before pass, verify, or reclassify, finish or cancel every assignment including lead. In Team, QA at verify needs one revision from work through transition, even without `--roles`. Require results from the current attempt. After block/resume or back, repeat required assignments only. Subagents report to the lead, who moves stages and runs CI. See the [task monitor](../docs/harness.md#task-monitor).
 
 ## Commands
 
-Use one workflow ID per task, matching OpenSpec when present. Maintain one checkpoint writer from the project root. A bugfix can start like this.
+Use one workflow ID per task, matching OpenSpec when present. Maintain one checkpoint writer from the project root. For a small local bugfix after reproducing the issue, use the following sequence. Include the real scope and adapt the evidence to the task.
 
 ```sh
-pnpm workflow check
-pnpm workflow start fix-retry bugfix "Retry after disconnection" --scope web,e2e
-pnpm workflow status fix-retry
-pnpm workflow work fix-retry lead implementer "Reproduce retry failure"
-# After reproducing the failure
-pnpm workflow finish fix-retry lead "e2e/health.spec.ts reproduces the failure"
-pnpm workflow pass fix-retry "Next, check the button state"
+pnpm workflow start fix-retry bugfix "Prevent duplicates on retry" --mode solo --size small --scope backend
+# Edit and test in the printed worktree.
+pnpm workflow pass fix-retry "Reproduced the duplicate and fixed the retry path"
+pnpm workflow verify fix-retry "Retry regression and existing behavior"
+# Inspect the report before delivery.
+pnpm workflow pass fix-retry "Retry creates one record"
 ```
+
+Follow the actual stage if the project retains additional checks. If new risks emerge, use `back` to revisit design or requirements and restore planning. Keep existing tasks on their recorded route. The CLI prints the next step and writes the report automatically.
 
 Run workflow, roadmap and feedback commands from the initiating checkout. Give each writer the [task worktree](../docs/harness.md#task-worktrees) shown by start or status. Edit source and OpenSpec there and run focused tests there. Use `--worktree off` at start to continue existing local edits in place. After an authorized external merge run `pnpm workflow cleanup ID`. Never force removal of a task tree.
 
