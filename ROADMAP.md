@@ -14,7 +14,7 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 - `adaptive-workflows` (after solo-overhead) P1. Use one plan for chat and Workspace. Select stages, skills and Solo, Auto or Team from the task and project constraints. Honor explicit choices and keep planning read-only.
 - `quality-gates` (after adaptive-workflows) P1. Require evidence for the affected behavior, contracts, UI, permissions and review independently of the chosen stages. Reject stale evidence and weaker plans.
 - `workflow-replanning` (after quality-gates) P1. Revisit the plan when the diff or risk grows. Preserve the task ID, accepted inputs and valid evidence, invalidate affected checks and recover after interruption.
-- `adaptive-evals` (after workflow-replanning) P1. Rerun small, medium and complex tasks with automatic selection, compare Markdown, Solo, Auto and Team, and check quality, recovery, human interventions and cost.
+- `adaptive-evals` (after workflow-replanning) P1. Rerun small, medium and complex tasks with automatic selection, compare Markdown, Solo, Auto and Team, and check quality, recovery and human interventions. Separately test cheaper models on small tasks with identical gates. Count time and cost per accepted result including retries and escalation.
 - `pilot-reading-list` (after pilot-workflow) P1. Run the [first application scenario](docs/architecture.md#first-application-pilot) with PostgreSQL, two users, concurrent updates, lost responses, retries, deletion, migration and recovery.
 - `architecture-boundaries` (after pilot-reading-list) P1. Fail CI on forbidden imports, dependency cycles, bypassed access checks and incompatible contracts using positive and negative fixtures from the pilot.
 
