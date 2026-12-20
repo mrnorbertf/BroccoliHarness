@@ -25,12 +25,27 @@ function comparePaths(cwd, base) {
 		const candidate = changes[1] || changes[2]
 			? (git(...diff, base, "--") + changes[3]).split("\0").filter(Boolean)
 			: paths;
-		return { files: paths.sort(), candidate };
+		const merged = Boolean(git("rev-list", "--merges", "-1", base + "..HEAD"));
+		return { files: paths.sort(), candidate, merged };
 	} catch { return null; }
 }
 
-export function changedPaths(cwd, base) {
-	return comparePaths(cwd, base)?.files ?? null;
+export function inheritedPaths(cwd, base) {
+	const comparison = comparePaths(cwd, base);
+	if (!comparison) return null;
+	return Object.fromEntries(comparison.files.map(file => [file, fingerprint(cwd, [file])]));
+}
+
+export function changedPaths(cwd, base, state) {
+	const comparison = comparePaths(cwd, base);
+	if (!comparison) return null;
+	const inherited = state?.inheritedPaths;
+	if (!inherited || comparison.merged || base !== state.verificationBase) return comparison.files;
+	// Restoring an inherited edit to HEAD also changes the starting workspace.
+	const remaining = new Set(Object.keys(inherited));
+	const changed = comparison.files.filter(file =>
+		!remaining.delete(file) || inherited[file] !== fingerprint(cwd, [file]));
+	return [...changed, ...remaining].sort();
 }
 
 const full = reason => ({ level: "full", reason, groups: [] });
@@ -93,6 +108,10 @@ export function planFor(state, cwd, force = false) {
 	let plan = selectChecks(project, files);
 	if (force || state.roles?.includes("release") || /^release(?:-|$)/.test(state.change))
 		plan = full("Explicit full or release verification");
+	else if (state.adaptive && state.inheritedPaths === null)
+		plan = full("Unavailable initial workspace comparison");
+	else if (comparison?.merged)
+		plan = full("Merged history requires composed verification");
 	else if (pkg?.scripts?.["check:ci:project"] !== "pnpm check:project && " + runner + " ci" ||
 		pkg.scripts["check:project"] !== runner + " check" ||
 		pkg.scripts["check:ci"] !== "node .agents/scripts/preflight.mjs --run check:ci:project")
@@ -103,8 +122,9 @@ export function planFor(state, cwd, force = false) {
 	// empty diff or planning-only change contradicts declared application work.
 	const implementation = implementationFiles(comparison);
 	const declared = state.scope?.some(scope => implementationScopes.has(scope));
-	const inherited = implementation && state.implementationBaseline &&
-		state.implementationBaseline === fingerprint(cwd, implementation);
+	const inherited = implementation && (state.inheritedPaths
+		? implementation.every(file => state.inheritedPaths[file] === fingerprint(cwd, [file]))
+		: state.implementationBaseline && state.implementationBaseline === fingerprint(cwd, implementation));
 	const missingImplementation = implementation && declared && (!implementation.length || inherited);
 	// An existing checkpoint without scenarios keeps its previous contract.
 	const application = declared || (!inherited && implementation?.some(file => /^(apps|e2e|workspace)\//.test(file)));

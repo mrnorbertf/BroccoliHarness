@@ -47,6 +47,20 @@ function evidenceDigest(id, name) {
 	} catch { return undefined; }
 }
 
+export function failureContext(state, level, steps) {
+	const failed = steps.filter(step => step.status === "failed").map(step => step.name);
+	const base = state.verificationBase;
+	const record = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(base) && state.history?.findLast(event =>
+		["verify", "integration"].includes(event.action) && event.revision === base &&
+		event.isolated && event.verification?.level === level);
+	const overlap = record?.verification?.steps?.filter(step =>
+		step.status === "failed" && failed.includes(step.name));
+	if (overlap?.length)
+		return "Same check failed on the isolated base (" + overlap.map(step => step.name).join(", ") +
+			"). Compare failure logs before attributing the cause";
+	return "Base failure unconfirmed. Compare the failing check on a clean task base before changing unrelated files";
+}
+
 export function verifyTask({ state, cwd, sha, revision, inDirectory, actor, force, preview, manual = [], exceptions }) {
 	const start = performance.now();
 	const plan = planFor(state, cwd, force);
@@ -82,7 +96,9 @@ export function verifyTask({ state, cwd, sha, revision, inDirectory, actor, forc
 	delete state.focused;
 	let check, sourceDurationMs;
 	// Persist a digest only. A different toolchain, environment, task or file invalidates the result.
-	const key = digest([state.change, cwd, sha, plan, actor.roadmapDigest, versions, process.platform, process.arch,
+	const key = digest([state.change, cwd, sha, plan, state.verificationBase,
+		state.adaptive && [state.mode, state.scope, state.roles, state.adaptive.risk, state.adaptive.gates],
+		actor.roadmapDigest, versions, process.platform, process.arch,
 		Object.keys(env).sort().map(name => [name, env[name]])]);
 	if (problems.length) {
 		check = { kind: "preflight", detail: problems.join(" ") };
@@ -105,6 +121,8 @@ export function verifyTask({ state, cwd, sha, revision, inDirectory, actor, forc
 			env.CARGO_TARGET_DIR = resolve(cwd, "target", "broccoli-verify");
 		check = inDirectory(cwd, () => verifyCandidate({ env, revision, sha, plan, steps }));
 	}
+	if (check.kind === "failed" && state.adaptive)
+		check.detail = [check.detail, failureContext(state, level, steps)].filter(Boolean).join(". ");
 	if (check.kind === "passed" && (revision(cwd) !== sha ||
 		actor.roadmapDigest !== verificationDigest(state))) check.kind = "changed";
 	if (plan.scenarios && check.kind === "passed") {

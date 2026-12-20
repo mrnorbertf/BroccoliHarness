@@ -1,6 +1,6 @@
 import { adapt, clientEvent, handoff, withWriter } from "./adaptive-runtime.mjs";
 import { cleanupTree, createTree, sweepTrees, taskDirectory } from "./task-worktree.mjs";
-import { implementationBaseline } from "./verification-plan.mjs";
+import { implementationBaseline, inheritedPaths } from "./verification-plan.mjs";
 import { readScenarios } from "./scenario-evidence.mjs";
 import { quickCheck, verifyTask } from "./verification.mjs";
 import { spawnSync } from "node:child_process";
@@ -423,6 +423,7 @@ function run([action, id, ...args]) {
 			sha = revision(directory);
 			if (start || rollback) {
 				state.verificationBase = sha.split("+")[0];
+				if (state.adaptive) state.inheritedPaths = inheritedPaths(directory, state.verificationBase);
 				if (sha.includes("+dirty.") && state.route !== "research")
 					state.implementationBaseline = implementationBaseline(directory, state.verificationBase);
 				else delete state.implementationBaseline;

@@ -178,7 +178,8 @@ export async function runChecks({
 		throw new Error("Unknown or missing focused check group");
 	const lanes = [...new Set(groups)].flatMap(group => available[group]);
 	if (product && groups.some(group => group !== "docs")) lanes.push(...productChecks);
-	const batches = [lanes];
+	const cheap = lane => docs.includes(lane) || productChecks.includes(lane) || lane[0] === rustFormat;
+	const batches = [lanes.filter(cheap), lanes.filter(lane => !cheap(lane))];
 	if (groups.includes("browser")) batches.push([[playwright]]);
 	return runBatches(batches, cwd, env, onStep);
 }
