@@ -26,7 +26,7 @@ For all UI work, including tools, templates, and the harness monitor, apply the 
 
 Inspect the request and code first. The lead chooses the [workflow and mode](.agents/CONTEXT.md#mode-and-agents) and respects explicit choices. A solo developer can use any mode.
 
-- **Solo** for local work. For a small, understood change use `--mode solo --size small`. Start at implementation when eligible. Use `pass`, `verify`, then the delivery `pass`. Skip self-assignments. Only explicitly required roles need assignment records.
+- **Solo** for local work. Keep planning for changes to access rules or concurrent writes, even in one file. For a small, understood change use `--mode solo --size small`. Start at implementation when eligible. Use `pass`, `verify`, then the delivery `pass`. Skip self-assignments. Only explicitly required roles need assignment records.
 - **Auto** for work that benefits from selective delegation. Delegate a substantive question early on medium tasks. Split large tasks across specialists and reserve an independent check. Record constraints if delegation is unavailable.
 - **Team** for coordinated work with separate stage owners. Launch a separate specialist for each stage owned by a role other than lead.
 

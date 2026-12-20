@@ -1,0 +1,3 @@
+Choose the mode before dispatch. A small Solo start can enter implementation on a standard route after the lead has checked scope, requirements and the baseline or reproduction. Pin existing scenario titles in the task tree. Show only selected stages until a return to an earlier stage. Reclassification restores the full route. Verification and delivery use the same code as staged work.
+
+Custom stages, special scopes, explicit roles and research retain their full routes. Existing Solo work can be closed or cancelled normally. To opt out, omit size. For an existing compact task use back to return to planning.
