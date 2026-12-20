@@ -87,6 +87,22 @@ function executionPlan(card, root) {
 	};
 }
 
+function checkPlanCoverage(card, checkpoint, proposed) {
+	const coverage = checkpoint.adaptive ??
+		executionPlan({ ...card, brief: checkpoint.goal, route: checkpoint.route }, card.checkout);
+	const levels = ["low", "medium", "high"];
+	check(!proposed.blockers.length, proposed.blockers.join(". "));
+	check(checkpoint.adaptive || !proposed.roles.includes("reviewer"),
+		"This plan requires independent review. Withdraw and use the adaptive project runner or a manual workflow with a separate reviewer.");
+	check(
+		levels.indexOf(proposed.risk) <= levels.indexOf(coverage.risk) &&
+		proposed.gates.every(gate => coverage.gates.includes(gate)) &&
+		proposed.roles.every(role => checkpoint.roles?.includes(role)) &&
+		proposed.scopes.every(scope => checkpoint.scope?.includes(scope)),
+		"The revised plan requires additional workflow coverage. Withdraw and update the checkpoint through the project CLI before continuing.",
+	);
+}
+
 function startArguments(card) {
 	const { route, mode, scopes, roles, size } = card.plan;
 	const model = process.env.BROCCOLI_CODEX_MODEL;
@@ -300,9 +316,11 @@ export function openWorkspace({ directory, launch = codex, budgetMinutes = 30, r
 	function prepare(card, p) {
 		ensureFree(card, p);
 		if (card.checkout && !card.readOnly) {
-			card.plan = executionPlan(card, card.checkout);
 			const cp = taskFile(card.checkout, card.id);
 			check(card.owned && cp && cp.status !== "done", "Inspect the existing workflow before retrying.");
+			const next = executionPlan(card, card.checkout);
+			checkPlanCoverage(card, cp, next);
+			card.plan = next;
 			if (cp.status === "blocked")
 				workflow(card.checkout, "resume", card.id, "Owner requested a retry");
 			return;
@@ -332,6 +350,7 @@ export function openWorkspace({ directory, launch = codex, budgetMinutes = 30, r
 		ensureFree(card, project());
 		const cp = taskFile(cwd, card.id);
 		check(cp?.stage === "verify", "The workflow must reach verify first.");
+		checkPlanCoverage(card, cp, executionPlan(card, cwd));
 		if (card.approved) checkVersion(card);
 		if (cp.status === "blocked")
 			workflow(cwd, "resume", card.id, "Retry verification after inspection");
@@ -645,13 +664,15 @@ export function openWorkspace({ directory, launch = codex, budgetMinutes = 30, r
 						["running", "review", "stopped", "failed", "blocked", "integrate"].includes(card.state),
 					"No editable run.",
 				);
-				if (card.state === "running") await stop(card, "Paused for a new requirement.");
 				const cp = taskFile(card.checkout, id);
 				check(cp && cp.status !== "done", "Goal no longer active.");
 				const first = { feature: "discovery", improvement: "discovery", bugfix: "diagnose" }[cp.route];
 				const target = cp.route === "feature" && cp.stage !== first ? "requirements" : first;
 				ensureFree(card, project());
 				check(!/^\((?:after|после) /.test(text.trim()), "Edit roadmap dependencies separately.");
+				const next = executionPlan({ ...card, brief: text }, card.checkout);
+				checkPlanCoverage(card, cp, next);
+				if (card.state === "running") await stop(card, "Paused for a new requirement.");
 				move(card, "applying");
 				persist();
 				try {
@@ -715,6 +736,9 @@ export function openWorkspace({ directory, launch = codex, budgetMinutes = 30, r
 					"Check this version before accepting.",
 				);
 				ensureFree(card, p);
+				const cp = taskFile(card.checkout, id);
+				check(cp, "Workflow checkpoint missing.");
+				checkPlanCoverage(card, cp, executionPlan(card, card.checkout));
 				checkVersion(card);
 				move(card, "accepting");
 				persist();

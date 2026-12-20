@@ -63,6 +63,8 @@ Workspace uses the same read-only planner as the workflow CLI and passes the sel
 
 The current Codex adapter supports one agent per task. Workspace launches in Solo and preserves required review gates. Read-only planning stays read-only, and the owner still authorizes verification and acceptance. Model recommendations are advisory when the adapter has no runtime catalog. Codex uses its default model or the locally configured `BROCCOLI_CODEX_MODEL`.
 
+Workspace declines a revision that adds risk, scopes, roles or gates beyond the current checkpoint. Withdraw the task and continue in the project CLI with a workflow that covers the revised brief.
+
 When independent review is required, use a separate reviewer to record review on the candidate revision at the verify stage, then authorize verification. For a detached worker, integrate and inspect its changes before recording review on the resulting candidate. If an older runner cannot record independent review, upgrade it or use a manual workflow with a separate reviewer.
 
 ## Acceptance rehearsal

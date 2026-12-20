@@ -192,6 +192,15 @@ test("live reply, explicit revision mid-run and after verification, stale eviden
 	await send("message", { id, text: "What is included?" });
 	assert(get().messages.some((m) => m.kind === "reply"));
 	assert.equal(get().version, 1);
+	const checkpointBeforeRevision = taskFile(workers[0].cwd, id);
+	const roadmapBeforeRevision = readFileSync(join(workers[0].cwd, "ROADMAP.md"), "utf8");
+	const escalation = await svc.dispatch(payload("revise", { id, text: "Restrict permissions" }));
+	assert.match(escalation.error, /requires additional workflow coverage/);
+	assert.deepEqual(taskFile(workers[0].cwd, id), checkpointBeforeRevision);
+	assert.equal(readFileSync(join(workers[0].cwd, "ROADMAP.md"), "utf8"), roadmapBeforeRevision);
+	assert.equal(get().state, "running");
+	assert.equal(get().version, 1);
+	assert.equal(workers.length, 1);
 	await send("revise", { id, text: "Only approved rows" });
 	await until(() => workers.length === 2);
 	ready(workers[1]);
