@@ -6,4 +6,4 @@ Use the existing candidate comparison in the verification planner. Distinguish a
 
 ## Compatibility and recovery
 
-Use existing fields only. Existing checkpoint files and manual roadmap rows remain readable. Revert the shared runner changes together to restore the earlier policy. No schema rollback or project data migration is needed.
+Store an optional digest of pre-existing implementation changes on dirty starts. Older checkpoints retain the Git base comparison. Existing checkpoint files and manual roadmap rows remain readable. Revert the shared runner changes together to restore the earlier policy. No schema rollback or project data migration is needed.

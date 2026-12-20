@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -44,6 +44,10 @@ test("diff includes task commits, both sides of moves, staged, working and new f
 	const state = { change: "docs", verificationBase: base };
 	const web = { ...state, scope: ["web", "ui"] };
 	assert.equal(planFor(web, cwd).missingImplementation, true);
+	mkdirSync(join(cwd, "docs"));
+	put("docs/screenshot.png");
+	assert.equal(planFor(web, cwd).missingImplementation, true);
+	rmSync(join(cwd, "docs/screenshot.png"));
 	put("README.md");
 	assert.equal(planFor(web, cwd).missingImplementation, true);
 	assert.equal(planFor(state, cwd).missingImplementation, false);

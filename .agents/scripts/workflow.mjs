@@ -1,4 +1,5 @@
 import { cleanupTree, createTree, sweepTrees, taskDirectory } from "./task-worktree.mjs";
+import { implementationBaseline } from "./verification-plan.mjs";
 import { quickCheck, verifyTask } from "./verification.mjs";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -346,7 +347,12 @@ function run([action, id, ...args]) {
 			const directory = taskDirectory(state);
 			if (start && !state.scope?.includes("ui")) state.uiBaseline = inDirectory(directory, uiRevision);
 			sha = revision(directory);
-			if (start || rollback) state.verificationBase = sha.split("+")[0];
+			if (start || rollback) {
+				state.verificationBase = sha.split("+")[0];
+				if (sha.includes("+dirty.") && state.route !== "research")
+					state.implementationBaseline = implementationBaseline(directory, state.verificationBase);
+				else delete state.implementationBaseline;
+			}
 		}
 		if (["back", "block", "reclassify"].includes(action)) delete state.focused;
 		state.status = status;

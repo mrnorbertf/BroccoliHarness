@@ -54,7 +54,7 @@ export function verifyTask({ state, cwd, sha, revision, inDirectory, actor, forc
 	if (plan.missingImplementation) {
 		delete state.focused;
 		const detail = "Missing implementation for " + state.scope.join(", ") +
-			". Only documentation, planning files or no changes found. Return to implement and check the task worktree.";
+			". No new implementation changes since task start. Return to implement and check the task worktree";
 		actor.verification = { level, reason: detail, durationMs: elapsed(start),
 			steps: [{ name: "Scope check", durationMs: elapsed(start), status: "failed" }] };
 		return { kind: "failed", detail };

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
@@ -56,6 +57,30 @@ export function selectChecks(project, files) {
 
 const implementationScopes = new Set(["backend", "api", "async", "web", "vite", "ui", "e2e", "ai", "mcp"]);
 
+function implementationFiles(comparison) {
+	return comparison?.candidate.filter(file => !file.startsWith("openspec/") &&
+		!/[.](md|mdx|rst|adoc)$/i.test(file) &&
+		(!file.startsWith("docs/") || /[.](html|css|[cm]?[jt]sx?)$/i.test(file)));
+}
+
+// A workspace writer can inherit uncommitted edits from a previous task.
+// Compare contents, so editing that same file still counts as new work.
+function fingerprint(cwd, files) {
+	const hash = createHash("sha256");
+	for (const file of files.sort()) {
+		const path = join(cwd, file);
+		const stat = lstatSync(path, { throwIfNoEntry: false });
+		hash.update(JSON.stringify([file, stat?.mode, stat?.size]));
+		if (stat?.isFile()) hash.update(readFileSync(path));
+	}
+	return hash.digest("hex");
+}
+
+export function implementationBaseline(cwd, base) {
+	const files = implementationFiles(comparePaths(cwd, base));
+	return files?.length ? fingerprint(cwd, files) : undefined;
+}
+
 export function planFor(state, cwd, force = false) {
 	const config = join(cwd, "package.json");
 	let pkg;
@@ -76,7 +101,9 @@ export function planFor(state, cwd, force = false) {
 		plan = full("Contract or product agent scope");
 	// An unknown comparison still takes the legacy full-CI path. A known
 	// empty diff or planning-only change contradicts declared application work.
-	const missingImplementation = comparison && state.scope?.some(scope => implementationScopes.has(scope))
-		&& comparison.candidate.every(file => file.startsWith("openspec/") || /\.(md|mdx|rst|adoc)$/i.test(file));
+	const implementation = implementationFiles(comparison);
+	const missingImplementation = implementation && state.scope?.some(scope => implementationScopes.has(scope))
+		&& (!implementation.length || (state.implementationBaseline &&
+			state.implementationBaseline === fingerprint(cwd, implementation)));
 	return { ...plan, project, files: files ?? [], missingImplementation: Boolean(missingImplementation) };
 }

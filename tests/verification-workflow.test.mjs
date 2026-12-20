@@ -135,7 +135,7 @@ test("a generated web feature cannot deliver a README as its implementation", t 
 	const temp = mkdtempSync(join(tmpdir(), "broccoli-scope-"));
 	t.after(() => rmSync(temp, { recursive: true, force: true }));
 	const project = join(temp, "project");
-	const id = "add-task";
+	let id = "add-task";
 	const run = (cwd, command, args, status = 0) => {
 		const result = spawnSync(command, args, { cwd, encoding: "utf8" });
 		assert.equal(result.status, status, result.stderr + result.stdout);
@@ -172,4 +172,16 @@ test("a generated web feature cannot deliver a README as its implementation", t 
 	writeFileSync(join(task, "apps/web/src/task.ts"), "export const title = (text: string) => text.trim();\n");
 	command(0, "pass", "Candidate updated");
 	assert.match(command(0, "verify", "Retry", "--ds", "Test fixture"), /active deliver/);
+
+	// A new Workspace writer may inherit an accepted, uncommitted source file.
+	id = "next-task";
+	const source = join(project, "apps/web/src/existing.ts");
+	writeFileSync(source, "export const version = 1;\n");
+	command(0, "start", "feature", "Edit a task", "--scope", "web", "--worktree", "off");
+	for (let i = 0; i < 4; i++) command(0, "pass", "ok");
+	writeFileSync(join(project, "docs/screenshot.png"), "fixture");
+	assert.match(command(1, "verify", "Documentation only"), /Missing implementation/);
+	command(0, "resume", "Changed the existing file");
+	writeFileSync(source, "export const version = 2;\n");
+	assert.match(command(0, "verify", "Retry"), /active deliver/);
 });
