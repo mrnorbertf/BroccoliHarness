@@ -435,7 +435,7 @@ test("Auto supports concurrent assignments and legacy tasks, Solo stays on lead"
 	reject("finish", "demo", "one", "late result");
 	run("start", "single", "research", "question", "--mode", "solo");
 	reject("work", "single", "one", "analyst", "forbidden");
-	run("work", "single", "lead", "analyst", "research");
+	assert.match(run("work", "single", "lead", "analyst", "research").stdout, /open lead assignment/);
 	reject("pass", "single", "lead still working");
 	run("finish", "single", "lead", "done");
 	run("pass", "single", "scope");

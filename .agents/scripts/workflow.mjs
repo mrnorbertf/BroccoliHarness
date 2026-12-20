@@ -87,8 +87,14 @@ function revision(cwd) {
 
 function showNext(state) {
 	if (state.mode === "solo" && !state.roles?.length) {
-		const command = state.stage === "verify" ? "verify" : "pass";
-		console.log(`solo · after this stage use pnpm workflow ${command} ${state.change} "Result" · no assignments`);
+		if (state.status === "blocked")
+			console.log(`solo · resolve the blocker, then use pnpm workflow resume ${state.change} "Resolution"`);
+		else if (currentCrew(state).get("lead")?.action === "work")
+			console.log("solo · finish or cancel the open lead assignment before advancing");
+		else {
+			const command = state.stage === "verify" ? "verify" : "pass";
+			console.log(`solo · after this stage use pnpm workflow ${command} ${state.change} "Result" · no assignments`);
+		}
 	} else {
 		showPlan(state);
 		showRoles(state);

@@ -123,7 +123,9 @@ test("[scenario-evidence] Manual observation is visible", (t) => {
 test("[solo-overhead] Compact Solo keeps evidence and recovery", (t) => {
 	const { run, reject, put, specFile, spec } = fixture(t, true);
 	run("block", "Interrupted");
-	assert.match(run("status"), /Case B/);
+	const blocked = run("status");
+	assert.match(blocked, /Case B/);
+	assert.match(blocked, /workflow resume demo/);
 	run("resume", "Continue");
 	writeFileSync(specFile, spec.split("#### Scenario: Case B")[0]);
 	assert.match(reject("pass", "Lost B"), /Scenario titles changed/);
