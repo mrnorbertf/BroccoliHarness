@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { ensure, loadTask, read } from "./tasks.mjs";
@@ -5,6 +6,7 @@ import { ensure, loadTask, read } from "./tasks.mjs";
 const file = "ROADMAP.md";
 const sections = ["Now", "Next", "Later", "Ideas", "Done"];
 const slug = /^[a-z][a-z0-9-]{0,62}$/;
+const commit = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const proof = / · (?:pnpm check:ci|focused checks) ✓ \d{4}-\d{2}-\d{2}$/;
 
 function source() {
@@ -80,9 +82,39 @@ function occupied(id) {
 	return existsSync(`.work/${id}.yaml`);
 }
 
-function next(items) {
+function availableInHead(state) {
+	const verified = state.history.findLast(event => event.action === "verify");
+	if (state.status !== "done" || verified?.status !== "active" ||
+		verified.revision !== state.revision || !commit.test(state.revision)) return false;
+	return spawnSync("git", ["merge-base", "--is-ancestor", state.revision, "HEAD"], {
+		stdio: "ignore",
+	}).status === 0;
+}
+
+// The roadmap also works as plain Markdown with no local workflow history.
+export function integrationBlockers(item, items, cache = new Map()) {
+	if (item.waiting.length) return [];
+	const visited = new Set();
+	const blocked = [];
+	function visit(id) {
+		if (visited.has(id)) return;
+		visited.add(id);
+		const prerequisite = items.get(id);
+		if (!cache.has(id)) {
+			const state = occupied(id) ? loadTask(id) : null;
+			cache.set(id, !state?.worktree || availableInHead(state));
+		}
+		if (!cache.get(id)) blocked.push(id);
+		prerequisite.after.forEach(visit);
+	}
+	item.after.forEach(visit);
+	return blocked;
+}
+
+function next(items, cache) {
 	return [...items.values()].find(item =>
-		item.section === "Next" && !item.waiting.length && !occupied(item.id));
+		item.section === "Next" && !item.waiting.length && !occupied(item.id) &&
+		!integrationBlockers(item, items, cache).length);
 }
 
 export function showRoadmap(id) {
@@ -114,6 +146,11 @@ export function transition(state, action, stage) {
 		file + " — get approval to move " + item.id + " from " + item.section + " to Next");
 	if (action === "start" || deliver || item.section === "Next")
 		ensure(!item.waiting.length, file + " — first complete " + item.waiting.join(", "));
+	if (action === "start") {
+		const blocked = integrationBlockers(item, items);
+		ensure(!blocked.length, file + " — integrate verified prerequisites into this checkout: " +
+			blocked.join(", ") + ". Commit and verify any accepted local edits before integration.");
+	}
 	if (deliver) {
 		ensure(item.section === "Now", file + " — move the item to Now and rerun verify");
 		const last = state.history.findLast(e => e.action === "verify" || e.action === "back");
@@ -152,9 +189,15 @@ function main([command = "status", ...args]) {
 	ensure(!args.length && ["status", "check", "next"].includes(command), "pnpm roadmap [status|check|next]");
 	const { items } = readRoadmap();
 	if (command === "check") return console.log(file, "✓", items.size);
+	const cache = new Map();
 	if (command === "status") {
-		for (const { id, title, section, waiting } of items.values()) {
+		for (const item of items.values()) {
+			const { id, title, section, waiting } = item;
 			let detail = waiting.length ? " · waiting for " + waiting.join(", ") : "";
+			if (section === "Next" || section === "Now") {
+				const blocked = integrationBlockers(item, items, cache);
+				if (blocked.length) detail += " · awaiting integration of " + blocked.join(", ");
+			}
 			if (section === "Next" && occupied(id)) detail += " · ID taken, check workflow status";
 			if (section === "Now" && occupied(id)) {
 				const state = loadTask(id);
@@ -163,7 +206,7 @@ function main([command = "status", ...args]) {
 			console.log(section, id, "—", title + detail);
 		}
 	}
-	const item = next(items);
+	const item = next(items, cache);
 	console.log(item ? "Next up · " + item.id + " — " + item.title : "No available goals in Next");
 }
 

@@ -51,6 +51,14 @@ export function verifyTask({ state, cwd, sha, revision, inDirectory, actor, forc
 	const plan = planFor(state, cwd, force);
 	const { level, reason, project, files } = plan;
 	console.log("Verification:", level, "·", reason);
+	if (plan.missingImplementation) {
+		delete state.focused;
+		const detail = "Missing implementation for " + state.scope.join(", ") +
+			". Only documentation, planning files or no changes found. Return to implement and check the task worktree.";
+		actor.verification = { level, reason: detail, durationMs: elapsed(start),
+			steps: [{ name: "Scope check", durationMs: elapsed(start), status: "failed" }] };
+		return { kind: "failed", detail };
+	}
 	ensure(!preview || level === "focused", "Full CI required. Use workflow verify at verification.");
 	const steps = [];
 	actor.roadmapDigest = verificationDigest(state);

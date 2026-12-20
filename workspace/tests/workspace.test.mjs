@@ -320,3 +320,24 @@ for (const readOnly of [false, true]) {
 		assert.equal(workers.length, 1);
 	});
 }
+
+test("a detached worker cannot lose a local managed prerequisite", async (t) => {
+	const { workers, get, send } = fixture(t);
+	const roadmap = readFileSync("ROADMAP.md", "utf8")
+		.replace("- `task-1` Goal 1\n", "")
+		.replace("## Done\n", "## Done\n\n- `task-1` Goal 1\n");
+	writeFileSync("ROADMAP.md", roadmap);
+	execFileSync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+		"-c", "commit.gpgsign=false", "commit", "-qm", "Accepted goal", "ROADMAP.md"]);
+	mkdirSync(".work", { recursive: true });
+	const revision = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim() + "+dirty.local";
+	writeFileSync(".work/task-1.yaml", JSON.stringify({
+		version: 1, change: "task-1", status: "done", worktree: { attempt: 1 }, revision,
+		history: [{ action: "verify", status: "active", revision }],
+	}));
+	await send("limit", { limit: 2 });
+	await send("start", { ids: [ids[32]] });
+	assert.equal(workers.length, 0);
+	assert.equal(get(32).state, "queued");
+	assert.deepEqual(get(32).waiting, ["task-1"]);
+});

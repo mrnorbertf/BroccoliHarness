@@ -58,6 +58,8 @@ pnpm broccoli create --config examples/reading-list.yaml --out ../reading-list-p
 
 ## Give an agent a task
 
+For a solo project, keep notes in any Markdown file. Put a short goal under **Ideas** or **Next** in `ROADMAP.md` when you want it in the backlog. You can edit it without starting an agent or opening the monitor.
+
 In the generated project, fill in `docs/project-profile.md` and run `pnpm roadmap next`. The first goal is a draft. Give the agent a concrete action and a way to tell whether it worked.
 
 > Use the Broccoli feature workflow. Replace the draft first scenario with `add-task`. A user can type a title and press Enter to add a task. Reject blank titles. If the response is lost, retrying must leave exactly one row. Show me the test that proves it.

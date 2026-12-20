@@ -46,6 +46,8 @@ The [agent workspace](monitor-workspace.md) extends the local task monitor with 
 
 ## Next steps
 
+Follow the [roadmap](../ROADMAP.md) for priority. First exercise incomplete implementation, stale evidence and missing dependencies in a generated project. Keep solo planning in Markdown and evaluate each optional coordination feature against the same tasks.
+
 1. **Adopt the process.** Follow the [adoption checklist](audit.md) to compare a clean start and a resumed task on two revisions. Preserve existing worktree rules and code indexes. Record the cost and outcome of each trial.
 2. **Run the first application path.** Test the [reading list pilot](architecture.md#first-application-pilot) with PostgreSQL, Rauthy, import, RAG, task creation and MCP. Capture access, search quality, retries, deletion, budget and recovery evidence.
 3. **Extract shared libraries.** With a second consumer, establish package boundaries, versioning and a compatibility test for both. Then add `module add`, `agent create`, `bot create` and `mcp expose` with previews, migrations, access checks and rollback.

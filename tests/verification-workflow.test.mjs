@@ -130,3 +130,46 @@ process.exitCode = failed ? 1 : 0;
 	assert.equal(git(project, "rev-parse", "HEAD"), tip);
 	assert.equal(existsSync(task), false);
 });
+
+test("a generated web feature cannot deliver a README as its implementation", t => {
+	const temp = mkdtempSync(join(tmpdir(), "broccoli-scope-"));
+	t.after(() => rmSync(temp, { recursive: true, force: true }));
+	const project = join(temp, "project");
+	const id = "add-task";
+	const run = (cwd, command, args, status = 0) => {
+		const result = spawnSync(command, args, { cwd, encoding: "utf8" });
+		assert.equal(result.status, status, result.stderr + result.stdout);
+		return result.stdout + result.stderr;
+	};
+	run(temp, process.execPath, [generator, "create", "project"]);
+	// A successful custom CI command must not excuse a missing implementation.
+	writeFileSync(join(project, "package.json"), JSON.stringify({
+		private: true, scripts: { "check:ci": "node --check .agents/scripts/workflow.mjs" },
+	}));
+	writeFileSync(join(project, "pnpm-workspace.yaml"), "verifyDepsBeforeRun: false\n");
+	rmSync(join(project, "pnpm-lock.yaml"));
+	const roadmap = join(project, "ROADMAP.md");
+	writeFileSync(roadmap, readFileSync(roadmap, "utf8").replace("first-scenario", id));
+	const git = (...args) => run(project, "git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+		"-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args]);
+	git("init", "-b", "main");
+	git("add", ".");
+	git("commit", "-m", "Baseline");
+	const task = join(project, ".work", "trees", id);
+	const command = (status, action, ...args) => run(project, process.execPath, [workflow, action, id, ...args], status);
+	command(0, "start", "feature", "Add a task on Enter", "--scope", "web,ui", "--size", "large");
+	for (const stage of ["discovery", "requirements", "design", "implement"])
+		command(0, "pass", "ok", ...(stage === "design" ? ["--ds", "ok"] : []));
+	writeFileSync(join(task, "README.md"), "Add a task on Enter.\n");
+	assert.match(command(1, "focused"), /Missing implementation/);
+	assert.match(command(1, "verify", "ok", "--ds", "ok"), /Missing implementation/);
+	command(0, "resume", "Check the same candidate with full CI");
+	assert.match(command(1, "verify", "ok", "--ds", "ok", "--full"), /Missing implementation/);
+	assert.match(readFileSync(join(project, ".work/reports", id, "report.md"), "utf8"), /Missing implementation/);
+	command(1, "pass", "ok");
+	assert.match(readFileSync(roadmap, "utf8"), /## Now\s+- `add-task`/);
+	command(0, "back", "implement", "Implement the missing change");
+	writeFileSync(join(task, "apps/web/src/task.ts"), "export const title = (text: string) => text.trim();\n");
+	command(0, "pass", "Candidate updated");
+	assert.match(command(0, "verify", "Retry", "--ds", "Test fixture"), /active deliver/);
+});

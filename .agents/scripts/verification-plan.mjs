@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 
-export function changedPaths(cwd, base) {
+function comparePaths(cwd, base) {
 	if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(base)) return null;
 	const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" });
 	try {
@@ -19,8 +19,17 @@ export function changedPaths(cwd, base) {
 		// Avoid truncation or passing ambiguous paths to subprocesses.
 		if (Buffer.byteLength(JSON.stringify(paths)) > 64000 || paths.some(name =>
 			name.includes("\uFFFD") || lstatSync(join(cwd, name), { throwIfNoEntry: false })?.isSymbolicLink())) return null;
-		return paths.sort();
+		// Check selection stays conservative across all layers. Scope evidence
+		// uses the final files, since a local edit can undo an earlier commit.
+		const candidate = changes[1] || changes[2]
+			? (git(...diff, base, "--") + changes[3]).split("\0").filter(Boolean)
+			: paths;
+		return { files: paths.sort(), candidate };
 	} catch { return null; }
+}
+
+export function changedPaths(cwd, base) {
+	return comparePaths(cwd, base)?.files ?? null;
 }
 
 const full = reason => ({ level: "full", reason, groups: [] });
@@ -45,13 +54,16 @@ export function selectChecks(project, files) {
 	return { level: "focused", reason: "Changed areas — " + selected.join(", "), groups: selected };
 }
 
+const implementationScopes = new Set(["backend", "api", "async", "web", "vite", "ui", "e2e", "ai", "mcp"]);
+
 export function planFor(state, cwd, force = false) {
 	const config = join(cwd, "package.json");
 	let pkg;
 	try { pkg = JSON.parse(readFileSync(config, "utf8")); }
 	catch { pkg = {}; }
 	const project = pkg?.name === "broccoli-harness" ? "harness" : "product";
-	const files = changedPaths(cwd, state.verificationBase);
+	const comparison = comparePaths(cwd, state.verificationBase);
+	const files = comparison?.files;
 	const runner = "node .agents/scripts/check-runner.mjs " + project;
 	let plan = selectChecks(project, files);
 	if (force || state.roles?.includes("release") || /^release(?:-|$)/.test(state.change))
@@ -62,5 +74,9 @@ export function planFor(state, cwd, force = false) {
 		plan = full("Legacy or custom check commands");
 	else if (state.scope?.some(scope => ["api", "mcp", "ai"].includes(scope)))
 		plan = full("Contract or product agent scope");
-	return { ...plan, project, files: files ?? [] };
+	// An unknown comparison still takes the legacy full-CI path. A known
+	// empty diff or planning-only change contradicts declared application work.
+	const missingImplementation = comparison && state.scope?.some(scope => implementationScopes.has(scope))
+		&& comparison.candidate.every(file => file.startsWith("openspec/") || /\.(md|mdx|rst|adoc)$/i.test(file));
+	return { ...plan, project, files: files ?? [], missingImplementation: Boolean(missingImplementation) };
 }

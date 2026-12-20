@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { join, resolve, dirname } from "node:path";
 import { parse } from "yaml";
-import { readRoadmap, saveRoadmap } from "../.agents/scripts/roadmap.mjs";
+import { integrationBlockers, readRoadmap, saveRoadmap } from "../.agents/scripts/roadmap.mjs";
 import { taskIds } from "../.agents/scripts/tasks.mjs";
 
 export function check(condition, reason) {
@@ -92,6 +92,12 @@ export function project() {
 		warning = "Use the root of a Git checkout with a commit to start work.";
 	}
 	if (existsSync(".work") && !lstatSync(".work").isDirectory()) warning = "Unsafe workflow directory.";
+	// Detached workers do not inherit the initiating checkout's local checkpoints.
+	const availability = new Map();
+	for (const row of items.values()) {
+		if (row.section === "Next" || row.section === "Now")
+			row.waiting.push(...integrationBlockers(row, items, availability));
+	}
 	const tree = warning ? "" : fingerprint(cwd);
 	const stamp = digest(JSON.stringify([text, [...checkpoints], tree]));
 	return { items, checkpoints, version, warning, stamp, tree };

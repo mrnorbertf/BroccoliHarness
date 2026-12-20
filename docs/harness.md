@@ -18,6 +18,10 @@ pnpm roadmap check
 
 The first command shows goals and local stages. The second recommends the first item in Next whose ID is free and whose dependencies, including transitive ones, are all in Done. Both are read-only. The third validates format, duplicate IDs, missing dependencies and cycles. It also runs in `pnpm workflow check`.
 
+For solo planning, keep free-form notes in ordinary Markdown and add one line to Ideas or Next when there is a goal. Editing the backlog requires no workflow, server or agent. Start a workflow when implementation begins.
+
+Done records acceptance. For local prerequisites with a managed worktree, `roadmap next`, workflow start and Workspace dispatch also check that the verified commit is an ancestor of HEAD. This applies to indirect prerequisites and to starts with `--worktree off`. If an accepted task has uncommitted changes, save them on its task branch, return to verification with `pnpm workflow back ID verify "Check the final commit"`, verify and deliver again. After an authorized merge, update the starting branch before retrying. For a squash or rebase, inspect the integrated changes and reconcile the dependency with the owner. Ancestry alone cannot identify equivalent commits or detect later reverts. Without a local managed checkpoint the roadmap remains usable and the lead confirms availability manually.
+
 Format v1 allows an introduction followed by five level-two headings in a fixed order. Use blank lines and one row per outcome. Put the workflow slug in backticks. An optional `(after id, id)` clause lists prerequisites. An evidence link at the end should work from a clean clone.
 
 ```md
@@ -184,6 +188,8 @@ Run workflow commands from the initiating checkout. Install dependencies once in
 | `pnpm workflow verify ID "Evidence"` | Required at verify. Select the minimum checks automatically and preserve the existing assignment and UI evidence requirements. |
 | `pnpm workflow verify ID "Evidence" --full` | Force a complete run. Put `--full` last, after any `--ds` evidence. Use for release and any risk outside the file rules. |
 | `pnpm check:ci` | Standalone full suite for CI, clean setup and integration. |
+
+For `web`, `ui`, `vite`, `backend`, `api`, `async`, `e2e`, `ai` or `mcp` scope, a reliable Git comparison showing no changes or only documentation and OpenSpec files blocks verification. This applies to focused checks and `--full`. Check the task worktree and use `pnpm workflow back ID implement "Missing implementation"` to correct the candidate. Use the route alone for ordinary documentation. If the comparison is unavailable, the legacy full CI fallback applies. Always verify the requested behavior separately. A changed source file alone cannot establish it.
 
 Selection uses the starting Git commit, later commits, the index, local edits and new non-ignored files. A rename counts both paths. The runner combines these groups.
 

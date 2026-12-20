@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 
 const generator = fileURLToPath(new URL("../scripts/broccoli.mjs", import.meta.url));
 const workflow = fileURLToPath(new URL("../.agents/scripts/workflow.mjs", import.meta.url));
+const roadmap = fileURLToPath(new URL("../.agents/scripts/roadmap.mjs", import.meta.url));
 
 function invoke(cwd, command, args) {
 	const result = spawnSync(command, args, { cwd, encoding: "utf8" });
@@ -57,11 +58,13 @@ strictEqual(existsSync("other.txt"), false);
 	};
 }
 
-function complete(f, id, checkStale = false) {
+function complete(f, id, { checkStale = false, commit = true } = {}) {
 	const target = f.tree(id);
 	writeFileSync(join(target, "task.txt"), "verified");
-	f.git(target, "add", "task.txt");
-	f.git(target, "commit", "-m", "Implement task");
+	if (commit) {
+		f.git(target, "add", "task.txt");
+		f.git(target, "commit", "-m", "Implement task");
+	}
 	for (const stage of ["diagnose", "design", "implement"]) f.run("pass", id, stage + " accepted");
 	if (checkStale) {
 		const stub = join(f.root, ".work", "pnpm");
@@ -100,7 +103,7 @@ test("named Git tasks use their own worktree through verify, delivery and merge"
 
 	const unrelated = join(f.root, "other.txt");
 	writeFileSync(unrelated, "other task in progress");
-	const tip = complete(f, "example", true);
+	const tip = complete(f, "example", { checkStale: true });
 	f.run("cleanup");
 	assert.ok(existsSync(target), "the unmerged worktree is still available after delivery and cleanup");
 	assert.equal(readFileSync(unrelated, "utf8"), "other task in progress");
@@ -169,4 +172,61 @@ test("a failed roadmap transition releases the fresh tree and allows retry", (t)
 	rmSync(lock);
 	f.run(...start);
 	assert.ok(existsSync(f.tree("first-scenario")));
+});
+
+const dependencyRoadmap = `# Roadmap
+
+## Now
+
+## Next
+
+- \`dependent\` (after prerequisite) Extend the first task.
+- \`indirect\` (after manual) Extend a transitive task.
+- \`prerequisite\` Create task.txt.
+
+## Later
+
+## Ideas
+
+## Done
+
+- \`manual\` (after prerequisite) Review the result.
+`;
+
+function pendingPrerequisite(f) {
+	assert.match(checked(f.root, process.execPath, [roadmap, "next"]), /No available goals in Next/);
+	assert.match(checked(f.root, process.execPath, [roadmap, "status"]), /awaiting integration.*prerequisite/);
+	for (const [id, flags] of [["dependent", []], ["indirect", ["--worktree", "off"]]]) {
+		const original = readFileSync(join(f.root, "ROADMAP.md"), "utf8");
+		const result = f.tryRun("start", id, "bugfix", "Extend task.txt", ...flags);
+		assert.equal(result.status, 1, result.stderr + result.stdout);
+		assert.match(result.stderr, /integrat.*prerequisite/i);
+		assert.equal(existsSync(join(f.root, ".work", id + ".yaml")), false);
+		assert.equal(existsSync(f.tree(id)), false);
+		assert.equal(readFileSync(join(f.root, "ROADMAP.md"), "utf8"), original);
+	}
+}
+
+test("accepted commit gates direct and indirect dependents until available in HEAD", (t) => {
+	const f = fixture(t);
+	writeFileSync(join(f.root, "ROADMAP.md"), dependencyRoadmap);
+	f.run("start", "prerequisite", "bugfix", "Create task.txt");
+	const tip = complete(f, "prerequisite");
+	pendingPrerequisite(f);
+
+	f.run("merge", "prerequisite");
+	assert.match(checked(f.root, process.execPath, [roadmap, "next"]), /Next up · dependent/);
+	f.run("start", "dependent", "bugfix", "Extend task.txt");
+	assert.equal(f.git(f.tree("dependent"), "rev-parse", "HEAD"), tip);
+	assert.equal(readFileSync(join(f.tree("dependent"), "task.txt"), "utf8"), "verified");
+	f.run("start", "indirect", "bugfix", "Extend task.txt", "--worktree", "off");
+	assert.equal(readFileSync(join(f.root, "task.txt"), "utf8"), "verified");
+});
+
+test("dirty acceptance does not unblock dependents even when its HEAD is integrated", (t) => {
+	const f = fixture(t);
+	writeFileSync(join(f.root, "ROADMAP.md"), dependencyRoadmap);
+	f.run("start", "prerequisite", "bugfix", "Create task.txt");
+	assert.equal(complete(f, "prerequisite", { commit: false }), f.git(f.root, "rev-parse", "HEAD"));
+	pendingPrerequisite(f);
 });
