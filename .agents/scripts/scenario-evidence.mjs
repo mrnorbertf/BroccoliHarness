@@ -40,7 +40,7 @@ export function readScenarios(cwd, id) {
 export function manualExceptions(values, names) {
 	const manual = [];
 	for (const value of values) {
-		const name = names.length ? names.find(title => value.startsWith(title + "=")) : null;
+		const name = names.length ? names.findLast(title => value.startsWith(title + "=")) : null;
 		const observation = (name ? value.slice(name.length + 1) : value).trim();
 		ensure((!names.length || name) && observation && !manual.some(row => row.name === name),
 			"Use one --manual 'Scenario=observation' per exact title, or --manual 'observation' without a delta");
@@ -68,8 +68,8 @@ export function matchScenarios(id, names, steps, manual) {
 			const slug = rustName(name);
 			return slug && leaf === slug && names.filter(other => rustName(other) === slug).length === 1;
 		});
-		if (match) return { name, ...match };
 		const exception = manual.find(row => row.name === name);
+		if (match) return { ...exception, name, ...match };
 		return exception ? { ...exception, status: "manual" } : { name, status: "missing" };
 	});
 }

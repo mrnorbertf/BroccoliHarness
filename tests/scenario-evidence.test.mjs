@@ -44,6 +44,10 @@ test("manual observations are explicit, scoped and never marked passed", () => {
 	const names = ["One", "Two"];
 	const manual = manualExceptions(["Two=Checked on device"], names);
 	assert.deepEqual(matchScenarios("demo", names, [], manual).map(row => row.status), ["missing", "manual"]);
+	const both = matchScenarios("demo", names, passed("[demo] Two"), manual)[1];
+	assert.equal(both.status, "passed");
+	assert.equal(both.observation, "Checked on device");
+	assert.equal(manualExceptions(["Filter=active=Selected"], ["Filter", "Filter=active"])[0].name, "Filter=active");
 	for (const invalid of [["Unknown=observed"], ["One= "], ["One=a", "One=b"], ["ok"]])
 		assert.throws(() => manualExceptions(invalid, names));
 });

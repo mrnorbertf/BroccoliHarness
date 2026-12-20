@@ -111,6 +111,8 @@ export function writeReport(state) {
 					: row.status === "missing" ? "Missing passing test"
 					: plain(row.status) + " · " + plain(row.suite) + " · " + plain(row.test);
 				lines.push("- **" + label + "** — " + result);
+				if (row.observation && row.status !== "manual")
+					lines.push("  - Manual observation — " + plain(row.observation));
 			}
 			lines.push("");
 		}
