@@ -76,6 +76,8 @@ export function writeReport(state) {
 		const outcome = event.status === "active" ? "Passed" : event.status === "blocked" ? "Blocked" : "Unknown";
 		lines.push("", `## Verification ${index + 1} · ${outcome}`, "",
 			plain(event.at), "", `**Revision** — ${plain(event.revision)}`, "", plain(event.result), "");
+		if (event.isolated !== undefined)
+			lines.push("**Checkout** — " + (event.isolated ? "Disposable worktree" : "In place"), "");
 		if (event.ds) lines.push(`**Interface checks** — ${plain(event.ds)}`, "");
 		lines.push(...screens(dir, event.evidence));
 	}

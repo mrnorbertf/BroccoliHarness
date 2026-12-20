@@ -115,7 +115,7 @@ Run `pnpm dashboard` in the project and open the [task monitor](http://127.0.0.1
 
 [![Local task monitor with sample data. Add-task is at implementation, three of six stages complete. A second research task is blocked.](docs/images/task-monitor.png)](docs/images/task-monitor.png)
 
-**Auto** lets the lead delegate independent work. Choose **Solo** for one agent or **Team** for a separate specialist at each non-lead stage. Set `--mode solo` or `--mode team` at start. The [nine roles](docs/harness.md#role-assignments) have [model and effort defaults](docs/agent-models.md).
+**Auto** delegates a substantive task by default. Choose `--size small` for a focused lead edit or `--size large` for split work and independent verification. Choose **Solo** for one agent or **Team** for a separate specialist at each non-lead stage. Set `--mode solo` or `--mode team` at start. The [nine roles](docs/harness.md#role-assignments) have [model and effort defaults](docs/agent-models.md).
 
 The stage and scope select relevant instructions. Preview them without starting a task.
 
@@ -127,6 +127,20 @@ pnpm workflow skills verify visualize
 ```
 
 Use `--roles explorer,contract` at start to require a call map and compatibility review. For open-ended writing or layout, use `creative`. For a scroll demo or interactive explanation, use `landing` or `visualize`. Both include `ui`. See the [skill catalog](docs/skills.md) and [scope guide](.agents/CONTEXT.md#task-scopes).
+
+## Run an agent from the backlog
+
+From a BroccoliHarness checkout with dependencies installed, start the [optional workspace](docs/monitor-workspace.md) for one trusted project.
+
+```sh
+pnpm workspace /absolute/path/to/project
+```
+
+Open the private URL printed in your terminal. Select goals, preview the queue and confirm the agent’s access. Use **Read-only inspection** for planning. The local Codex client needs a configured account for agent runs. The [regular monitor](#watch-the-work) remains read-only. Generated applications require no workspace installation.
+
+## Isolated tasks
+
+Run `pnpm preflight` to check Node, pnpm, Cargo and Rust. On a committed Git branch, `pnpm workflow start` gives implementation tasks a [worktree](docs/harness.md#task-worktrees) by default. Edit there and run workflow commands from the original checkout. Verification tests a temporary copy. A completed, clean worktree is removed automatically after the workflow confirms a merge. The branch and local report remain available.
 
 ## Verify a change
 

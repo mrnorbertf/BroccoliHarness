@@ -14,3 +14,5 @@ Run focused checks before check:ci. QA reports to the lead, who confirms and clo
 Record SHA, dirty state, commands, and specific failures. Verify VPS load, restore, and release readiness separately. Rerun checks when the candidate changes.
 
 Run `pnpm workflow status ID`. Obtain required contract and reviewer reports. Distinguish incompatible versions, defects, and missing evidence. For writes, verify retry after a committed write and read the service state to count objects.
+
+Check the task directory printed by status. Run `pnpm preflight` there to diagnose prerequisites. Start workflow verification from the initiating checkout. Resolve isolation failures before retrying. Record a [reusable lesson](../../CONTEXT.md#workflow-feedback) when a failure reveals a preventable issue.

@@ -1,3 +1,6 @@
+import { cleanupTree, createTree, sweepTrees, taskDirectory } from "./task-worktree.mjs";
+import { preflight } from "./preflight.mjs";
+import { verifyCandidate } from "./verify-candidate.mjs";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -14,13 +17,13 @@ import {
 import { checkDesign, uiRevision } from "./ui.mjs";
 import { startEvidence, writeReport } from "./report.mjs";
 import { recordFeedback } from "./feedback.mjs";
-import { readRoadmap, roadmapDigest, saveRoadmap, showRoadmap, transition } from "./roadmap.mjs";
+import { readRoadmap, verificationDigest, saveRoadmap, showRoadmap, transition } from "./roadmap.mjs";
 import { stringify } from "yaml";
 import { checkSkills, parseScopes, showSkills } from "./skills.mjs";
 import { checkRoles } from "./roles.mjs";
 import { checkAssignments, showRoles, validateRoles } from "./role-plan.mjs";
 
-import { ensure, route, routes, roleFor, currentCrew, loadTask, agentId, modeOf, sessionKey } from "./tasks.mjs";
+import { ensure, route, routes, roleFor, currentCrew, loadTask, agentId, modeOf, sessionKey, contextKey } from "./tasks.mjs";
 
 // New generated projects need a stable candidate even before git init.
 function projectFiles() {
@@ -39,16 +42,28 @@ function projectFiles() {
 	return files;
 }
 
-function revision() {
-	const git = (...args) =>
-		spawnSync("git", args, { encoding: "utf8" }).stdout?.trim();
+function inDirectory(cwd, action) {
+	const previous = process.cwd();
+	process.chdir(cwd);
+	try { return action(); }
+	finally { process.chdir(previous); }
+}
+
+function revision(cwd) {
+	if (cwd) return inDirectory(cwd, () => revision());
+	const git = (...args) => {
+		const result = spawnSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 ** 2 });
+		if (args[0] === "diff") ensure(result.status === 0, "Cannot read the staged candidate");
+		return result.stdout?.trim();
+	};
 	const sha = git("rev-parse", "--verify", "HEAD") || "uncommitted";
 	// HEAD alone misses staged, unstaged and new files on a working candidate.
 	const listing = spawnSync(
 		"git",
 		["ls-files", "--modified", "--others", "--exclude-standard", "-z"],
-		{ encoding: "utf8" },
+		{ encoding: "utf8", maxBuffer: 64 * 1024 ** 2 },
 	);
+	ensure(listing.status === 0 || sha === "uncommitted", "Cannot list the Git candidate");
 	const hasGit = listing.status === 0;
 	const staged = hasGit ? git(
 		"diff",
@@ -69,7 +84,32 @@ function revision() {
 	return `${sha}+dirty.${hash.digest("hex")}`;
 }
 
+function showPlan(state) {
+	const role = roleFor(state.stage);
+	if (state.mode !== "auto") {
+		const plan = state.mode === "solo" ? "lead only"
+			: role === "lead" ? "lead" : `start subagent broccoli_${role}`;
+		console.log(`${state.mode} · ${role} · ${plan}`);
+		return;
+	}
+	const size = state.size ?? "medium";
+	const accepted = new Set(state.history
+		.filter(e => e.action === "finish" && e.agent && e.agent !== "lead")
+		.map(e => e.agent));
+	const goal = size === "large" ? 2 : size === "medium" ? 1 : 0;
+	const next = role === "lead" ? "plan the next independent assignment"
+		: `delegate to broccoli_${role}`;
+	const guide = size === "small" ? "lead handles focused work"
+		: size === "large" ? "split work and reserve independent verification"
+		: "delegate a substantive task early";
+	console.log(`auto · ${size} · ${role} · ${guide}`);
+	if (goal > accepted.size) {
+		console.log(`Auto · ${accepted.size}/${goal} specialist results recorded · ${next}. Record why if unavailable.`);
+	}
+}
+
 function run([action, id, ...args]) {
+	if (action === "cleanup" && !id) return sweepTrees();
 	if (action === "check") {
 		console.log("ROADMAP.md", readRoadmap().items.size);
 		for (const name of routes) console.log(name, route(name).join(" → "));
@@ -95,19 +135,29 @@ function run([action, id, ...args]) {
 	const state = start
 		? { version: 1, change: id, route: args.shift(), history: [] }
 		: loadTask(id);
+	let isolate = true;
 	while (start && args.length > 1) {
 		const [flag, value] = args.splice(1, 2);
+		if (flag === "--worktree") {
+			ensure(isolate && value === "off", "Expected --worktree off once");
+			isolate = false;
+			continue;
+		}
 		ensure(
-			value && ["--mode", "--scope", "--roles"].includes(flag),
-			"Expected --mode, --scope or --roles with a value",
+			value && ["--mode", "--scope", "--roles", "--size"].includes(flag),
+			"Expected --mode, --scope, --roles or --size with a value",
 		);
 		const key = flag.slice(2);
 		ensure(!Object.hasOwn(state, key), "Duplicate option " + flag);
 		if (key === "scope") state.scope = parseScopes(value);
 		else if (key === "roles") state.roles = value.split(",");
-		else state.mode = value;
+		else state[key] = value;
 	}
 	state.mode = modeOf(state);
+	if (start && state.mode === "auto") state.size ??= "medium";
+	if (state.size !== undefined)
+		ensure(state.mode === "auto" && ["small", "medium", "large"].includes(state.size),
+			"Use --size small, medium or large with Auto");
 	const stages = route(state.route);
 	validateRoles(state, stages);
 	if (start) state.stage = stages[0];
@@ -121,11 +171,19 @@ function run([action, id, ...args]) {
 		ensure(!args.length, "workflow report ID");
 		return writeReport(state);
 	}
-	const sha = revision();
+	if (action === "cleanup" || action === "merge") {
+		ensure(!args.length, "workflow " + action + " ID");
+		return cleanupTree(state, action === "merge");
+	}
+	const closed = state.status === "done";
+	const cwd = closed ? process.cwd() : taskDirectory(state);
+	let sha = closed ? state.revision : revision(cwd);
 	if (action === "status") {
+		if (closed) cleanupTree(state);
 		console.log(stringify(state));
 		showRoadmap(id);
 		if (state.status !== "done") {
+			showPlan(state);
 			showRoles(state);
 			showSkills(stage, state.scope);
 		}
@@ -154,7 +212,7 @@ function run([action, id, ...args]) {
 		Object.assign(actor, { agent, role });
 	}
 	if (action === "pass" || action === "verify") {
-		const ds = checkDesign(state, args);
+		const ds = inDirectory(cwd, () => checkDesign(state, args));
 		if (ds) actor.ds = ds;
 	}
 	const target = action === "back" ? args.shift() : null;
@@ -183,7 +241,6 @@ function run([action, id, ...args]) {
 			break;
 		case "start":
 			state.goal = note;
-			if (!state.scope?.includes("ui")) state.uiBaseline = uiRevision();
 			break;
 		case "block":
 			status = "blocked";
@@ -219,21 +276,25 @@ function run([action, id, ...args]) {
 			);
 			checkAssignments(state, sha);
 			if (action === "verify") {
-				actor.roadmapDigest = roadmapDigest();
-				const evidence = startEvidence(id);
-				if (evidence) actor.evidence = evidence.name;
-				const check = spawnSync("pnpm", ["check:ci"], {
-					stdio: "inherit",
-					env: { ...process.env, BROCCOLI_EVIDENCE_DIR: evidence?.path },
-				});
-				verification = check.status === 0 ? "verify.passed" : "verify.failed";
-				result =
-					"pnpm check:ci (" +
-					(check.status ?? check.error?.message ?? check.signal) +
-					") — " +
-					note;
-				if (check.status !== 0 || revision() !== sha || actor.roadmapDigest !== roadmapDigest()) {
-					if (check.status === 0) verification = "verify.changed";
+				actor.roadmapDigest = verificationDigest(state);
+				const { env, problems } = preflight({ cwd });
+				let check;
+				if (problems.length) {
+					check = { kind: "preflight", detail: problems.join(" ") };
+				} else {
+					const evidence = startEvidence(id);
+					if (evidence) actor.evidence = evidence.name;
+					if (evidence) env.BROCCOLI_EVIDENCE_DIR = evidence.path;
+					check = inDirectory(cwd, () => verifyCandidate({ env, revision, sha }));
+					actor.isolated = check.isolated;
+				}
+				if (check.kind === "passed" && (revision(cwd) !== sha ||
+					actor.roadmapDigest !== verificationDigest(state))) check.kind = "changed";
+				verification = "verify." + check.kind;
+				result = problems.length ? "Preflight failed — " + note :
+					"pnpm check:ci (" + (check.status ?? check.kind) + ") — " + note;
+				if (check.detail) result += ". " + check.detail;
+				if (check.kind !== "passed") {
 					status = "blocked";
 					process.exitCode = 1;
 					result +=
@@ -256,33 +317,45 @@ function run([action, id, ...args]) {
 			throw new Error("See commands in .agents/CONTEXT.md");
 	}
 	const movement = transition(state, action, stage);
-	if (process.env.CODEX_THREAD_ID)
+	if (process.env.CODEX_THREAD_ID) {
 		state.session = sessionKey(process.env.CODEX_THREAD_ID);
-	state.status = status;
-	if (!assignment) state.revision = sha;
-	state.next =
-		status === "done"
-			? "—"
-			: status === "blocked"
-				? result
-				: `.agents/stages/${state.stage}/CONTEXT.md`;
-	state.history.push({
-		at: new Date().toISOString(),
-		stage,
-		action,
-		...actor,
-		status,
-		revision: sha,
-		result,
-	});
+		if (assignment) actor.context = contextKey(id, state.session);
+	}
 	mkdirSync(".work", { recursive: true });
 	const tmp = `${file}.${process.pid}`;
-	writeFileSync(tmp, stringify(state), { flag: "wx" });
+	let rollback;
 	try {
+		if (start || closed) {
+			if (start) sweepTrees();
+			if (start ? isolate : state.worktree && !existsSync(".work/trees/" + id)) rollback = createTree(state);
+			const directory = taskDirectory(state);
+			if (start && !state.scope?.includes("ui")) state.uiBaseline = inDirectory(directory, uiRevision);
+			sha = revision(directory);
+		}
+		state.status = status;
+		if (!assignment) state.revision = sha;
+		state.next =
+			status === "done"
+				? "—"
+				: status === "blocked"
+					? result
+					: `.agents/stages/${state.stage}/CONTEXT.md`;
+		state.history.push({
+			at: new Date().toISOString(),
+			stage,
+			action,
+			...actor,
+			status,
+			revision: sha,
+			result,
+		});
+		writeFileSync(tmp, stringify(state), { flag: "wx" });
 		if (movement) saveRoadmap(movement);
 		renameSync(tmp, file);
 	} catch (error) {
 		rmSync(tmp, { force: true });
+		try { rollback?.(); }
+		catch (failure) { console.warn("Check task worktree before retrying.", failure.message); }
 		throw error;
 	}
 	recordFeedback(state, verification);
@@ -295,12 +368,12 @@ function run([action, id, ...args]) {
 	}
 	console.log(file, state.status, state.stage, state.next);
 	if (start || movement || ["findings", "deliver"].includes(state.stage)) showRoadmap(id);
+	if (status === "done" && state.worktree) {
+		try { cleanupTree(state); }
+		catch (error) { console.warn("Task complete. Retry workflow cleanup " + id, error.message); }
+	}
 	if (status === "active") {
-		const role = roleFor(state.stage);
-		const plan = state.mode === "solo" ? "lead only"
-			: state.mode === "auto" ? "lead delegates independent work as needed"
-			: role === "lead" ? "lead" : `start subagent broccoli_${role}`;
-		console.log(`${state.mode} · ${role} · ${plan}`);
+		showPlan(state);
 		showRoles(state);
 		showSkills(state.stage, state.scope);
 	}

@@ -42,7 +42,7 @@ Design selection leaves `ai.enabled` and app styles as they are and requires no 
 
 ## Optional developer tooling
 
-The [agent workspace plan](monitor-workspace.md) extends the local task monitor with backlog dispatch, discussion and review. It has its own installation and lifecycle. A product can use the CLI and read-only monitor without enabling it. Follow the `monitor-*` goals in the [harness roadmap](../ROADMAP.md) for delivery order.
+The [agent workspace](monitor-workspace.md) extends the local task monitor with backlog dispatch, discussion and review. It has its own installation and lifecycle. A product can use the CLI and read-only monitor without enabling it. See the [acceptance rehearsal](monitor-workspace.md#acceptance-rehearsal) for coverage and limits.
 
 ## Next steps
 

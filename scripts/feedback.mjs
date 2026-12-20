@@ -1,7 +1,7 @@
 // Harness-only connections. Never load code or start a process in a project.
 import { lstatSync, mkdirSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { projectEvents, runFeedback, showImported } from "../.agents/scripts/feedback.mjs";
+import { feedbackUsage, projectEvents, runFeedback, showImported } from "../.agents/scripts/feedback.mjs";
 import { buildSnapshot, savePrivateJson, slotFile, storeSnapshot } from "../.agents/scripts/feedback-snapshot.mjs";
 import { ensure, read } from "../.agents/scripts/tasks.mjs";
 
@@ -114,7 +114,7 @@ function collect(slots) {
 function main([command, ...args]) {
 	if (!command || command === "--help") {
 		console.log(usage);
-		console.log('pnpm feedback report | review | export | import FILE --slot N | add TASK CATEGORY PATTERN "Summary"');
+		console.log(feedbackUsage);
 		return;
 	}
 	if (!["connect", "list", "disconnect", "collect", "import"].includes(command))

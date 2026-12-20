@@ -1,3 +1,4 @@
+import { stageExecution } from "./execution.mjs";
 import { createServer } from "node:http";
 import { lstatSync, readFileSync } from "node:fs";
 import {
@@ -5,6 +6,7 @@ import {
 	ensure,
 	loadTask,
 	modeOf,
+	modelSlug,
 	roleFor,
 	route,
 	taskIds,
@@ -39,17 +41,14 @@ function snapshot(id) {
 		"Invalid state",
 	);
 	const attemptIndex = attempt(task);
-	const events = task.history.map(
-		({ at, stage, action, result, agent, role }, index) => ({
-			at,
-			stage,
-			action,
-			result,
-			agent,
-			role,
-			current: index > attemptIndex,
-		}),
-	);
+	let visit = -1;
+	const events = task.history.map(({ at, stage, action, result, agent, role, context }, index) => {
+		if (!["work", "finish", "cancel"].includes(action)) visit = index;
+		return {
+			at, stage, action, result, agent, role, context, attempt: visit,
+			current: status === "active" && index > attemptIndex && stage === task.stage,
+		};
+	});
 	const file = `.work/${id}.events`;
 	if (lstatSync(file, { throwIfNoEntry: false })?.isFile()) {
 		for (const line of readFileSync(file, "utf8").split("\n")) {
@@ -66,7 +65,10 @@ function snapshot(id) {
 					agent,
 					role,
 					codex: true,
-					current: attempt === attemptIndex && stage === task.stage,
+					attempt: Number.isInteger(attempt) ? attempt : undefined,
+					model: modelSlug(event.model),
+					context: event.context,
+					current: status === "active" && attempt === attemptIndex && stage === task.stage,
 				});
 			} catch {
 				/* A partial write is retried on the next refresh. */
@@ -74,34 +76,16 @@ function snapshot(id) {
 		}
 	}
 	events.sort((a, b) => a.at.localeCompare(b.at));
-	const crew = new Map();
-	for (const event of events) {
-		if (!event.current || !event.agent || status !== "active") continue;
-		const job = crew.get(event.agent) ?? { agent: event.agent };
-		job.at = event.at;
-		if (event.codex) {
-			job.tool = event.result;
-			job.role ??= event.role;
-			if (!["finish", "cancel"].includes(job.action)) job.action = event.action;
-		} else {
-			Object.assign(job, {
-				role: event.role,
-				result: event.result,
-				action: event.action,
-			});
-			if (event.action !== "work") delete job.tool;
-		}
-		crew.set(job.agent, job);
-	}
 	return {
 		id,
 		goal,
 		stage,
 		status,
 		mode: modeOf(task),
+		size: ["small", "medium", "large"].includes(task.size) ? task.size : undefined,
 		route: task.route,
 		stages,
-		crew: [...crew.values()],
+		...stageExecution(stages, events),
 		events: events.slice(-100).reverse(),
 	};
 }

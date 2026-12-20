@@ -5,7 +5,7 @@ async function record(input) {
 	const { session_id, hook_event_name, agent_id, agent_type, tool_name } =
 		input;
 	if (!session_id) return;
-	const { agentId, attempt, loadTask, sessionKey, taskIds } =
+	const { agentId, attempt, contextKey, modelSlug, loadTask, sessionKey, taskIds } =
 		await import("./tasks.mjs");
 	const session = sessionKey(session_id);
 	const tasks = [];
@@ -20,6 +20,8 @@ async function record(input) {
 	}
 	if (tasks.length !== 1) return;
 	const [task] = tasks;
+	if ((hook_event_name === "SubagentStart" || hook_event_name === "SubagentStop") &&
+		(!agent_id || agent_id === "lead")) return;
 	const agent = agent_id || "lead";
 	if (typeof agent !== "string" || !agentId.test(agent)) return;
 	const role = agent_type?.replace(/^broccoli_/, "");
@@ -49,6 +51,8 @@ async function record(input) {
 		agent,
 		stage: task.stage,
 		attempt: attempt(task),
+		context: contextKey(task.change, session),
+		model: modelSlug(input.model),
 		role: role && /^[a-z_]{1,40}$/.test(role) ? role : undefined,
 		action,
 		result,

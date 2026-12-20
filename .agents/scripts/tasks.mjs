@@ -53,6 +53,11 @@ export function roleFor(stage) {
 export const agentId = /^(?:[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}|\/root(?:\/[a-zA-Z0-9][a-zA-Z0-9_-]{0,99})+)$/;
 export const sessionKey = (id) => createHash("sha256").update(id).digest("hex");
 
+// A task-local parent tag, never the raw thread ID or its global fingerprint.
+export const contextKey = (task, session) => sessionKey(task + ":" + session).slice(0, 16);
+export const modelSlug = (name) =>
+	typeof name === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/.test(name) ? name : undefined;
+
 export function modeOf(state) {
 	const mode = state.mode ?? "auto";
 	ensure(["solo", "auto", "team"].includes(mode), "Modes: solo, auto, team");

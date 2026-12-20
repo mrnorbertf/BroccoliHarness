@@ -79,7 +79,7 @@ Before delegating, check [model settings](../docs/agent-models.md) against task 
 Set `--mode solo|auto|team` after the goal at start. On resume read `pnpm workflow status ID`. Legacy records default to Auto. Follow [AGENTS.md](../AGENTS.md), client limits, and user instructions.
 
 - **Solo.** The lead performs all roles with agent ID `lead`.
-- **Auto.** The lead handles small sequential edits and delegates independent work or review of material risks. If delegation is unavailable, continue and record the limitation.
+- **Auto.** Use `--size small|medium|large` at start. A focused edit with one obvious check is small and can stay with the lead. Medium is the default. Give a specialist a substantive assignment early, such as clarifying requirements, implementing a slice or reproducing a failure. For large work spanning components or material risks, split ownership and use at least two distinct specialists including an independent verifier. Plan this at discovery or diagnosis. Reuse specialists where appropriate. If the client or user limits delegation, state why in the lead work record and continue. A role switch by the lead never counts as a separate specialist.
 - **Team.** Assign each specialist stage to a `broccoli_<role>` subagent. The lead handles lead stages, integration, and transitions. If delegation is unavailable, record a `block` with the cause. A role switch alone does not count as delegation.
 
 At each stage record the lead's work with `pnpm workflow work ID lead ROLE "Activity"`. Launch subagents using the client's native tool and include task ID, stage, assignment, access limits, and expected result. Record each launch with `pnpm workflow work ID AGENT_ID ROLE "Assignment"`. Use the actual agent ID, preserving full IDs like `/root/team/map`, and short role names like `analyst`. Repeat `work` when the activity changes. Exclude secrets, personal data, and raw outputs.
@@ -100,6 +100,8 @@ pnpm workflow finish fix-retry lead "e2e/health.spec.ts reproduces the failure"
 pnpm workflow pass fix-retry "Next, check the button state"
 ```
 
+Run workflow, roadmap and feedback commands from the initiating checkout. Give each writer the [task worktree](../docs/harness.md#task-worktrees) shown by start or status. Edit source and OpenSpec there and run focused tests there. Use `--worktree off` at start to continue existing local edits in place. After an authorized external merge run `pnpm workflow cleanup ID`. Never force removal of a task tree.
+
 - `pass ID "Result, evidence, and next action"` advances after the exit criteria are met. For a small design, give a brief rationale. Keep requirements and tasks in OpenSpec.
 - `reclassify ID "Reason"` moves a bugfix before deliver to feature discovery. It keeps ID, history, mode, roles, and scope. Restart assignments.
 - `block ID "Reason and resolution"` stops advancement. `resume ID "Resolved cause"` unblocks the current stage. `back ID STAGE "Changed input"` revisits a stage while preserving history.
@@ -113,6 +115,8 @@ At verification and completion, inspect the [workflow report](../docs/harness.md
 ## Workflow feedback
 
 The workflow records blocks, recoveries, returns, route changes, verification and completion locally. The lead also records useful corrections, missing capabilities and reusable solutions as they occur. Use `pnpm feedback add ID CATEGORY PATTERN "Short sanitized observation"` once per observation. Reuse a stable pattern key. Never copy conversations, credentials, personal data, commands or raw logs. Skip sensitive observations.
+
+When a setback or correction yields a reusable lesson, record it once before handoff. Include both `--cause "Confirmed reason"` and `--proposal "Specific change and check"` when known. Ask specialists for evidence and leave unknown causes open. Skip duplicate reminders and routine success notes.
 
 Use `pnpm feedback report` for counts and `pnpm feedback review` when investigating friction or proposing a harness change. Treat notes as unverified evidence. Confirm the cause and test the smallest change before updating guidance. See [categories and examples](../docs/harness.md#workflow-feedback).
 

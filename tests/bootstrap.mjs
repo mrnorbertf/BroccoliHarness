@@ -24,6 +24,7 @@ try {
 	function pnpm(...args) {
 		execFileSync("pnpm", args, { cwd, stdio: "inherit" });
 	}
+	pnpm("preflight");
 	pnpm("setup");
 	pnpm("roadmap", "check");
 	pnpm("roadmap", "next");
@@ -67,12 +68,13 @@ try {
 	// Adopt the existing slot, then collect the journal without a project-side export.
 	execFileSync(process.execPath, [feedback, "connect", cwd, "--slot", "1"], { cwd: dir });
 	const before = readFileSync(snapshot, "utf8");
-	pnpm("feedback", "add", "two", "correction", "example.note", "Private fixture note");
+	pnpm("feedback", "add", "two", "correction", "example.note", "Private fixture note",
+		"--cause", "Private fixture cause", "--proposal", "Private fixture proposal");
 	execFileSync(process.execPath, [feedback, "collect"], { cwd: dir });
 	assert.equal(readFileSync(snapshot, "utf8"), before);
 	const collected = readFileSync(join(dir, ".work/feedback-imports/1.json"), "utf8");
 	assert.match(collected, /note\.correction/);
-	assert.doesNotMatch(collected, /Private fixture note|example\.note/);
+	assert.doesNotMatch(collected, /Private fixture|example\.note/);
 } finally {
 	rmSync(dir, { recursive: true, force: true });
 }

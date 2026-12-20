@@ -86,11 +86,15 @@ test("project hooks and local server isolate tasks and omit private payloads", a
 	run("start", "demo", "feature", "goal");
 	emit("SubagentStart", { session_id: "another" });
 	assert.equal(existsSync(".work/demo.events"), false);
-	emit("SubagentStart");
+	emit("SubagentStart", { model: "gpt-6-luna" });
 	run("work", "demo", "worker", "analyst", "check A");
 	emit("PreToolUse");
 	let task = (await get()).tasks[0];
 	assert.equal(task.crew.length, 1);
+	assert.equal(task.crew[0].confirmed, true);
+	assert.deepEqual(task.crew[0].models, ["gpt-6-luna"]);
+	assert.equal(task.crew[0].chat, 1);
+	emit("PreToolUse", { model: "private name with spaces" });
 	assert.equal(task.crew[0].result, "check A");
 	assert.match(task.crew[0].tool, /Terminal/);
 	emit("PostToolUse");
@@ -117,6 +121,23 @@ test("project hooks and local server isolate tasks and omit private payloads", a
 	});
 	run("pass", "demo", "done");
 	assert.deepEqual((await get()).tasks[0].crew, []);
+	run("work", "demo", "lead", "analyst", "check");
+	emit("PreToolUse", { agent_id: null, agent_type: null, model: "gpt-6" });
+	run("finish", "demo", "lead", "checked");
+	run("back", "demo", "discovery", "revise");
+	run("work", "demo", "worker", "analyst", "recheck");
+	emit("SubagentStart", { agent_id: null });
+	emit("PreToolUse", { tool_name: "spawn_agent" });
+	const revisited = (await get()).tasks[0];
+	assert.equal(revisited.crew.length, 1);
+	assert.equal(revisited.crew[0].confirmed, false);
+	assert.deepEqual(revisited.crew[0].models, []);
+	const previous = revisited.stages[0].participants.find(j => j.agent === "worker");
+	assert.equal(previous.confirmed, true);
+	assert.deepEqual(previous.models, ["gpt-6-luna"]);
+	assert.equal(previous.chat, revisited.stages[1].participants[0].chat);
+	assert.deepEqual(revisited.stages[1].participants[0].models, ["gpt-6"]);
+	assert.doesNotMatch(JSON.stringify(revisited) + readFileSync(".work/demo.events","utf8"), /private[- ]/);
 	run("start", "second", "feature", "another task");
 	emit("SubagentStart");
 	assert.equal(existsSync(".work/second.events"), false);
@@ -152,4 +173,51 @@ test("project hooks and local server isolate tasks and omit private payloads", a
 		writeFileSync(".work/demo.yaml", original);
 		assert.equal((await get()).tasks.length, 2);
 	});
+});
+
+test("completed stages retain independent chat and launch evidence beyond the activity window", async () => {
+	const { stageExecution } = await import("../.agents/scripts/execution.mjs");
+	const stages = [{ name: "design" }, { name: "implement" }];
+	const base = {
+		agent: "lead", role: "architect", stage: "design", attempt: 1,
+		context: "abcdabcdabcdabcd", action: "work", current: false,
+	};
+	const child = { ...base, agent: "/root/a" };
+	const events = [
+		{ ...base },
+		{ ...base, role: "reviewer" },
+		{ ...child, codex: true, action: "spawn", model: "first" },
+		{ ...child, codex: true, action: "tool", model: "second" },
+		...Array.from({ length: 110 }, () => ({ ...child, codex: true, action: "tool" })),
+		{ ...child, context: "1111222233334444" },
+		{ ...base, stage: "implement", role: "implementer", attempt: 2 },
+		{ ...child, stage: "implement", context: undefined, attempt: 2 },
+	];
+	const result = stageExecution(stages, events);
+	assert.deepEqual(result.crew, []);
+	assert.equal(result.execution.chats, 2);
+	assert.equal(result.execution.confirmed, 1);
+	const [lead, first, other] = stages[0].participants;
+	assert.deepEqual(lead.roles, ["architect", "reviewer"]);
+	assert.equal(lead.chat, stages[1].participants[0].chat);
+	assert.deepEqual(first.models, ["first", "second"]);
+	assert.equal(first.confirmed, true);
+	assert.notEqual(first.chat, other.chat);
+	assert.equal(other.confirmed, false);
+	assert.equal(stages[1].participants[1].chat, undefined);
+	assert.doesNotMatch(JSON.stringify({ stages, events, result }), /abcdabcd|11112222/);
+});
+
+test("closing an assignment from another chat does not create a second worker", async () => {
+	const { stageExecution } = await import("../.agents/scripts/execution.mjs");
+	const stages = [{ name: "verify" }];
+	const base = { stage: "verify", agent: "review", attempt: 1, current: true };
+	const { crew } = stageExecution(stages, [
+		{ ...base, action: "work" },
+		{ ...base, action: "finish", context: "abcdabcdabcdabcd", result: "Accepted" },
+	]);
+	assert.equal(crew.length, 1);
+	assert.equal(crew[0].chat, undefined);
+	assert.equal(crew[0].result, "Accepted");
+	assert.equal(crew[0].confirmed, false);
 });

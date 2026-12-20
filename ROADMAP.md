@@ -9,27 +9,20 @@ Create standalone projects reliably and verify changes from request to acceptanc
 ## Next
 
 - `pilot-workflow` Try the workflow in a pilot. Compare cold starts and resumption with the original process.
-- `monitor-opt-in` Open the [optional agent workspace](docs/monitor-workspace.md) for one selected checkout. Prove the default monitor stays read-only and a clean generated project works without the extension.
 
 ## Later
 
 - `pilot-reading-list` (after pilot-workflow) Test the [first application scenario](docs/architecture.md#first-application-pilot) including permissions, retries and deletion.
 - `shared-libraries` Extract shared libraries once a second consumer and a compatibility test are confirmed.
 - `delivery-rehearsal` Measure the standard profile in a temporary environment and test recovery and rollback.
-- `monitor-backlog` (after monitor-opt-in) Show unstarted roadmap items alongside active workflows. Explain eligibility and dependencies without modifying files or starting agents.
-- `monitor-dispatch` (after monitor-backlog) Launch one real agent from a ready card. Bind it to one workflow and recover the same run after a lost reply or restart without duplicating work.
-- `monitor-thread` (after monitor-dispatch) Ask a running agent a question and receive its reply on the card. Preserve the thread across reconnects and show when live delivery is unavailable.
-- `monitor-revise` (after monitor-thread) Preview and apply a requirement change during work. Record the new version, revisit the affected stage and reject stale results.
-- `monitor-review` (after monitor-revise) Review a verified change, request revisions or accept the current version once. Unlock dependents only after successful delivery.
-- `monitor-inbox` (after monitor-review) Answer a blocking question, recover a failed run and open a pending review from one attention list without losing task context.
-- `monitor-batch` (after monitor-review) Preview and queue 40 tasks with one writer. Check ordering, pause, cancellation, dependency changes and restart without duplicate runs.
-- `monitor-parallel` (after monitor-batch) Run independent tasks in isolated worktrees up to a configured limit. Integrate one at a time and recheck conflicts and stale results.
-- `monitor-pilot` (after monitor-inbox, monitor-parallel) Rehearse the [40-task scenario](docs/monitor-workspace.md#acceptance-rehearsal), record a live exchange and verify return to the standalone CLI.
 
 ## Ideas
 
 ## Done
 
+- `monitor-opt-in` Deliver the [optional agent workspace](docs/monitor-workspace.md#acceptance-rehearsal) from backlog launch through live discussion, revision, verified acceptance and isolated queues. Rehearse 40 goals, test a live project and keep generated projects independent. · pnpm check:ci ✓ 2026-12-20
+- `workflow-reliability` Isolate tasks and verification in Git worktrees, remove clean merged task trees, check the toolchain early and capture actionable agent feedback in the harness and generated projects. · pnpm check:ci ✓ 2026-12-20
+- `monitor-execution` Show stage participants, context, observed models and launch evidence in the [monitor](docs/harness.md#task-monitor). Guide Auto toward delegation for medium and large tasks. · pnpm check:ci ✓ 2026-12-20
 - `release-0-4-0` Verify and package [BroccoliHarness 0.4.0](CHANGELOG.md) for publication with a clean generated project. · pnpm check:ci ✓ 2026-12-20
 - `monitor-plan` Document the [optional monitor architecture](docs/monitor-workspace.md) for backlog dispatch and live discussion with testable milestones and unchanged project defaults. · pnpm check:ci ✓ 2026-12-20
 - `monitor-workflow-view` Show each agent update once under the current stage, keep history in Activity and verify keyboard navigation in the generated monitor. · pnpm check:ci ✓ 2026-12-20

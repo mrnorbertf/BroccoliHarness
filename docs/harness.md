@@ -69,9 +69,21 @@ pnpm workflow finish map-health lead "Call and test map checked against source"
 pnpm workflow status map-health
 ```
 
-At collect, the lead also accepts the analyst's result. After advancing to compare, record contract work and findings in the same way. In Solo, the lead records each role sequentially using the ID `lead`. Auto allows self-checking and delegation based on risk. Team requires a distinct specialist for each stage owner other than lead and each mandatory additional assignment. The CLI records submitted IDs and results. The lead starts and identifies agents in the client.
+At collect, the lead also accepts the analyst's result. After advancing to compare, record contract work and findings in the same way. In Solo, the lead records each role sequentially using the ID `lead`. Auto defaults to medium work and delegates early. The lead can still self-check when the client or the user limits delegation. Team requires a distinct specialist for each stage owner other than lead and each mandatory additional assignment. The CLI records submitted IDs and results. The lead starts and identifies agents in the client.
 
 Without `--roles`, additional checks are suggestions. A required assignment needs `work` and `finish` at the same revision as the transition. In Team, the primary role must also finish at that revision. At verify in Team, QA's work, finish and transition must all share one revision even without extra roles. Repeat checks after `back`, `resume`, cancellation or revision changes. Without Git, check file contents manually. If a report finds a defect, fix it or block. The lead evaluates whether the report's claims hold. Publishing requires separate authorization.
+
+### Auto delegation
+
+Choose the size at discovery or diagnosis. The default is medium. Start a large change with `pnpm workflow start change-search feature "Improve search" --size large --roles reviewer`. The lead launches agents in the client and records their actual IDs.
+
+| Auto size | Choose it for | Expected work |
+| --- | --- | --- |
+| `small` | One focused change with an obvious check | The lead can work alone |
+| `medium` | A change with a substantial independent question or implementation slice | Delegate one such assignment early |
+| `large` | Several components, competing designs or material risk | Split the work and reserve an independent check. Use at least two distinct specialists |
+
+The CLI reports distinct non-lead IDs with finished assignments across the task. These counts guide scheduling only. They cannot prove that a model ran or that the work passed review. If delegation is unavailable, record the limitation in the lead assignment and continue. Solo and Team keep their existing rules.
 
 ### Role sources
 
@@ -161,6 +173,20 @@ Pin Graphify and its dependencies when adopting it. The adapter must support `bu
 
 Start a separate research task with `pnpm workflow start compare-retry research "Compare recovery after a lost connection" --scope search,analogs`. Use `pnpm workflow skills collect search,analogs` to preview both skills. [Agent Reach](../.agents/skills/broccoli-agent-reach/SKILL.md) guides source discovery. [REA](../.agents/skills/broccoli-rea/SKILL.md) guides comparison of product behavior and authorized artifacts. The workflow selects instructions and leaves external tools, accounts and browser sessions unchanged. Record source links, versions, direct observations and gaps in the findings.
 
+## Task worktrees
+
+Start from the project root on a local Git branch with at least one commit. For feature, improvement and bugfix routes, `pnpm workflow start ID ROUTE "Goal"` creates `.work/trees/ID` on `codex/ID` from HEAD. Existing local edits stay in the initiating checkout. Use `--worktree off` at start when they belong to this task. Research, existing checkpoints without a managed tree, detached HEAD and projects before the first commit keep their current checkout.
+
+Run workflow, feedback and roadmap commands in the initiating checkout. Run edits, OpenSpec, dependency installation and focused tests in the printed task directory. Use `pnpm workflow status ID` to locate it again. The initiating checkout owns the checkpoint, shared roadmap, report and feedback. For managed tasks, unrelated roadmap rows can change while CI runs. The task and its dependencies must still match.
+
+Use `pnpm preflight` or `node .agents/scripts/preflight.mjs` before installing dependencies to diagnose Node, pnpm, Cargo and rustc. The check can find Cargo in the user installation directory and adjusts PATH for its children only. Resolve the reported prerequisite and resume a blocked task before retrying.
+
+At verify, a committed Git root gets a second, disposable worktree. CI mirrors staged, unstaged, deleted and non-ignored untracked files, installs dependencies from the frozen lockfile and runs `pnpm check:ci`. Keep secrets out of tracked and untracked inputs. Ignored local files stay behind. Unsupported submodules, index conflicts and links outside the tree block isolation. A changed candidate requires another verification. Disposable trees are removed on success and failure. Without a committed Git root, verification runs in place.
+
+Delivery never commits, merges or pushes automatically. When authorized, commit the final candidate before verification and use `pnpm workflow merge ID` after delivery for a local fast-forward on the original base branch. This checks the verified commit and removes the clean task worktree. For an external merge, update the local base and run `pnpm workflow cleanup ID`. Delivery, status for a completed ID and the next workflow start also check for merged tasks. `pnpm workflow cleanup` checks all managed tasks. No Git hook is installed.
+
+Cleanup requires a completed task, matching worktree and branch, a clean checkout and a tip reachable from the recorded base. It keeps the branch and report. It preserves ignored private files such as `.env` and local evidence. Dependency and build directories such as `node_modules` and `target` are disposable. A squash merge may require manual review because Git cannot prove ancestry. Resolve the reported issue and retry cleanup. Never force removal of a worktree with unsaved data.
+
 ## Workflow reports
 
 Open `.work/reports/ID/report.md` in a Markdown preview. The workflow writes it after each verification attempt, including failures, and after the final pass. Refresh the report at any stage with `pnpm workflow report ID`. This reads the local checkpoint without changing the task or running checks. The report shows the goal, stage and agent results, revisions, check outcomes and screenshot evidence. Research and older tasks can have text only.
@@ -187,6 +213,10 @@ pnpm feedback report
 pnpm feedback review
 pnpm feedback add retry-order correction setup.order "Show the setup step before the first check."
 ```
+
+For a reusable lesson, add `--cause "The first check ran before dependency setup"` and `--proposal "Run preflight before setup and test a missing tool"` together. Each field accepts one line up to 240 characters. Review shows these details locally. After a setback or recovery the workflow reminds the lead to record useful lessons. Confirm the cause or leave both fields out. Avoid duplicate entries.
+
+Local reports distinguish `verify.preflight` and `verify.isolation`. Version 1 exports count both under `verify.failed` so older collectors can read them. Observation text, causes, proposals and custom keys stay local.
 
 After a checkpoint is saved, the workflow records blocks, resumes, returns to an earlier or current stage, reclassifications, verification and task completion. Records include time, task ID, stage, harness version, category and pattern. A failed check produces `verify.failed`. A successful check that changed the candidate or roadmap produces `verify.changed`. A resume records the transition alone. Workflow notes, command output and conversations stay out of automatic records.
 
@@ -247,8 +277,12 @@ Both commands operate on local files. Import rejects unknown fields, labels, ver
 Run `pnpm dashboard` from the root and open [127.0.0.1:4317](http://127.0.0.1:4317) to see that directory's tasks. Use a different port for another project, such as `pnpm dashboard 4318`. Stop the server with Ctrl+C. The server is read-only, unauthenticated and available to local processes. Keep the port local.
 
 1. The lead creates a checkpoint or resumes an ID from chat. The [mode](../.agents/CONTEXT.md#mode-and-agents) determines who runs each stage. The CLI validates assignment records and transitions. The client handles starting and stopping models and accounting for costs.
-2. Select a task or open a link such as `/#add-search`. The route identifies the planned role. Workflow shows agents and their latest updates under the current stage. After five minutes without events, an active assignment shows No updates. Activity shows the last 100 events with a source filter. Press `/` to search by title or ID. On phones, use Escape to close the list. The screen polls every second and retains the last snapshot when disconnected.
+2. Select a task or open a link such as `/#add-search`. The route identifies the planned role. Workflow labels the planned owner separately, shows current assignments once, and retains participants under completed and blocked stages. Expand Earlier work to inspect previous attempts. After five minutes without events, an active assignment shows No updates. Activity shows the last 100 events with a source filter. Press `/` to search by title or ID. On phones, use Escape to close the list. The screen polls every second and retains the last snapshot when disconnected.
 3. The Workflow source reads lead records in `.work/ID.yaml` and works without Codex. Before pass, verify or reclassify, finish or cancel all assignments including lead. The CLI and events accept short IDs and full client paths like `/root/team/map`. Store the full ID as supplied. A damaged checkpoint appears as an isolated read error. Record brief, sanitized results since tasks are visible locally.
 4. For automatic Codex events, open the project root after installing dependencies. Inspect the [project hooks](../.codex/hooks.json) and [handler](../.agents/scripts/codex-hook.mjs). Trust only reviewed definitions in the client. Codex CLI offers `/hooks`. The generator preserves permissions and global settings. [Codex hook guide](https://learn.chatgpt.com/docs/hooks#review-and-trust-hooks)
 5. Workflow writes from Codex store a hash of `CODEX_THREAD_ID`. When exactly one active task matches the parent session, the handler appends time, stage, available ID and role, turn start and finish, and tool category to `.work/ID.events`. Commands, output and messages stay out of the event log. Use the Codex filter to check events. Use Workflow records when session IDs are missing, hooks are disabled or task matching is ambiguous. The lead still accepts results after a turn ends.
+
+   **Reading execution evidence.** The [Codex hook fields](https://learn.chatgpt.com/docs/hooks) include a parent session, an optional agent ID and an active model. New records use a task-local tag derived from the parent session. The monitor labels these chats by number and keeps the raw session ID out of the UI. The main chat can cover multiple roles. A child is identified by its full agent ID within its parent chat. An assignment alone shows Launch unconfirmed. Only a matching Codex SubagentStart for that stage and attempt confirms launch. A tool call, role change or prior attempt cannot confirm it. The summary counts distinct reported child IDs per chat and those with at least one confirmed launch across the task. An unknown context cannot distinguish reused IDs.
+
+   Model labels come from observed events. Multiple model slugs mean the client reported more than one during the assignment. Missing fields stay unknown, including for old records. Profile settings are defaults only. If all entries say Workflow only or Launch unconfirmed, check Activity → Codex and the hook settings. Restart the monitor after upgrading its scripts.
 6. To upgrade an existing project, compare its AGENTS.md, hooks, scripts and template. Apply needed changes manually and preserve other handlers. Disable project hooks in the client to stop telemetry. Deleting the local event log leaves the checkpoint intact.

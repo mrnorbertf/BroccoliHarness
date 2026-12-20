@@ -14,3 +14,5 @@ Record ID, stage, status, requirement paths, owner decisions, checks and results
 Link the local [report](../../../docs/harness.md#workflow-reports) after delivery. Rebuild it with `pnpm workflow report ID` if needed. Verify image links and remove sensitive material before any approved sharing.
 
 Include required roles from the checkpoint. After back or resume, repeat current stage assignments. Check revisions before relying on reports.
+
+Include the task branch and any pending merge. After an authorized external merge run `pnpm workflow cleanup ID`. Check the reported reason if cleanup retains the worktree. Keep local data safe. Record a useful [lesson](../../CONTEXT.md#workflow-feedback) once when appropriate.

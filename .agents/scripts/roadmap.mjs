@@ -17,6 +17,20 @@ export function roadmapDigest(text = source()) {
 	return createHash("sha256").update(text).digest("hex");
 }
 
+// A managed task shares the planning file with other tasks in the initiating checkout.
+export function verificationDigest(state, roadmap = readRoadmap()) {
+	if (!state.worktree) return roadmapDigest(roadmap.text);
+	const rows = new Map();
+	function collect(id) {
+		const item = roadmap.items.get(id);
+		if (!item || rows.has(id)) return;
+		rows.set(id, [id, item.section, item.title, item.after]);
+		item.after.forEach(collect);
+	}
+	collect(state.change);
+	return roadmapDigest(JSON.stringify([...rows.values()]));
+}
+
 export function readRoadmap() {
 	const text = source();
 	const lines = text.split(/\r?\n/);
@@ -104,7 +118,7 @@ export function transition(state, action, stage) {
 		ensure(item.section === "Now", file + " — move the item to Now and rerun verify");
 		const last = state.history.findLast(e => e.action === "verify" || e.action === "back");
 		ensure(last?.action === "verify" && last.status === "active", "Rerun verify");
-		ensure(last.roadmapDigest === roadmapDigest(text), file + " changed. Rerun verify");
+		ensure(last.roadmapDigest === verificationDigest(state, { text, items }), file + " changed. Rerun verify");
 	}
 	const target = deliver ? "Done" : "Now";
 	if (item.section === target) return;

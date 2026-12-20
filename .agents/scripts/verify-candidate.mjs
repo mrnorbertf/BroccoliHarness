@@ -1,0 +1,134 @@
+import { spawnSync } from "node:child_process";
+import {
+	chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
+	readlinkSync, realpathSync, rmSync, symlinkSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+
+const paths = (output) => output.toString("utf8").split("\0").filter(Boolean);
+
+function within(path, root) {
+	const rel = relative(root, path);
+	return !isAbsolute(rel) && rel !== ".." && !rel.startsWith(".." + sep);
+}
+
+function gitEnv(env) {
+	const local = [
+		"GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE",
+		"GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE",
+		"GIT_PREFIX", "GIT_QUARANTINE_PATH",
+	];
+	const clean = { ...env };
+	for (const key of local) delete clean[key];
+	return clean;
+}
+
+function executeGit(cwd, env, args, input) {
+	return spawnSync("git", ["-c", "core.hooksPath=/dev/null", ...args], {
+		cwd, env, input, maxBuffer: 64 * 1024 ** 2,
+	});
+}
+
+function requiredGit(cwd, env, args, input) {
+	const result = executeGit(cwd, env, args, input);
+	if (result.status !== 0) throw new Error("Git could not " + args.join(" ").split(" ")[0] + " the candidate");
+	return result.stdout;
+}
+
+function copyCandidate(source, target, env) {
+	const index = requiredGit(source, env, ["ls-files", "--stage", "-z"]);
+	for (const entry of paths(index)) {
+		const [mode, , stage] = entry.slice(0, entry.indexOf("\t")).split(" ");
+		if (mode === "160000") throw new Error("Isolated verification does not support Git submodules");
+		if (stage !== "0") throw new Error("Resolve Git index conflicts before verification");
+	}
+	requiredGit(target, env, ["read-tree", "--empty"]);
+	requiredGit(target, env, ["update-index", "-z", "--index-info"], index);
+	const files = requiredGit(source, env, ["ls-files", "--cached", "--others", "--exclude-standard", "-z"]);
+	const links = [];
+	const parents = new Map([[source, true]]);
+	function hasDirectoryParents(path) {
+		if (!parents.has(path)) {
+			const ok = hasDirectoryParents(dirname(path)) &&
+				!!lstatSync(path, { throwIfNoEntry: false })?.isDirectory();
+			parents.set(path, ok);
+		}
+		return parents.get(path);
+	}
+	for (const file of new Set(paths(files))) {
+		const from = join(source, file);
+		const to = join(target, file);
+		if (!within(from, source) || !within(to, target))
+			throw new Error("Git returned a path outside the candidate");
+		// A tracked directory replaced with a file or symlink represents deleted descendants.
+		if (!hasDirectoryParents(dirname(from))) continue;
+		const info = lstatSync(from, { throwIfNoEntry: false });
+		if (!info || info.isDirectory()) continue;
+		mkdirSync(dirname(to), { recursive: true });
+		if (info.isSymbolicLink()) {
+			const link = readlinkSync(from);
+			if (isAbsolute(link) || !within(resolve(dirname(to), link), target))
+				throw new Error("Candidate contains a symlink outside its worktree");
+			symlinkSync(link, to);
+			links.push(to);
+		} else if (info.isFile()) {
+			copyFileSync(from, to);
+			chmodSync(to, info.mode & 0o7777);
+		} else throw new Error("Candidate contains an unsupported file type");
+	}
+	for (const link of links) {
+		if (existsSync(link) && !within(realpathSync(link), target))
+			throw new Error("Candidate contains a symlink outside its worktree");
+	}
+	// Populate stat data for unchanged files. Git returns 1 for ordinary unstaged edits.
+	const refreshed = executeGit(target, env, ["update-index", "--refresh"]);
+	if (![0, 1].includes(refreshed.status)) throw new Error("Git could not refresh the candidate index");
+}
+
+function runCheck(cwd, env, revision, sha, isolated) {
+	const result = spawnSync("pnpm", ["check:ci"], { cwd, env, stdio: "inherit" });
+	if (result.status !== 0)
+		return { isolated, status: result.status, kind: "failed", ...(result.signal ? { detail: result.signal } : {}) };
+	return { isolated, status: 0, kind: revision(cwd) === sha ? "passed" : "changed" };
+}
+
+export function verifyCandidate({ env, revision, sha }) {
+	const source = realpathSync(process.cwd());
+	const cleanEnv = gitEnv(env);
+	const root = executeGit(source, cleanEnv, ["rev-parse", "--show-toplevel"]);
+	const head = executeGit(source, cleanEnv, ["rev-parse", "--verify", "HEAD"]);
+	if (root.status !== 0 || head.status !== 0 || realpathSync(root.stdout.toString("utf8").trimEnd()) !== source)
+		return runCheck(source, cleanEnv, revision, sha, false);
+
+	const parent = realpathSync(mkdtempSync(join(tmpdir(), "broccoli-verify-")));
+	const target = join(parent, "candidate");
+	let added = false;
+	try {
+		requiredGit(source, cleanEnv, ["worktree", "add", "--detach", "--no-checkout", target, head.stdout.toString("utf8").trim()]);
+		added = true;
+		copyCandidate(source, target, cleanEnv);
+		if (revision(target) !== sha)
+			return { isolated: true, status: null, kind: "changed", detail: "Candidate changed while preparing the worktree" };
+		const checkEnv = { ...cleanEnv };
+		delete checkEnv.INIT_CWD;
+		if (checkEnv.PATH) checkEnv.PATH = checkEnv.PATH.split(delimiter)
+			.filter(path => !within(resolve(source, path), join(source, "node_modules"))).join(delimiter);
+		if (existsSync(join(target, "pnpm-lock.yaml"))) {
+			const install = spawnSync("pnpm", ["install", "--frozen-lockfile"], {
+				cwd: target, env: checkEnv, stdio: "inherit",
+			});
+			if (install.status !== 0)
+				return { isolated: true, status: install.status, kind: "isolation", detail: "Frozen dependency install failed" };
+		}
+		if (revision(target) !== sha)
+			return { isolated: true, status: null, kind: "changed", detail: "Dependency setup changed the candidate" };
+		return runCheck(target, checkEnv, revision, sha, true);
+	} catch (error) {
+		return { isolated: true, status: null, kind: "isolation", detail: error.message };
+	} finally {
+		if (added && executeGit(source, cleanEnv, ["worktree", "remove", "--force", target]).status !== 0)
+			return { isolated: true, status: null, kind: "isolation", detail: "Could not remove temporary worktree at " + target };
+		rmSync(parent, { recursive: true, force: true });
+	}
+}

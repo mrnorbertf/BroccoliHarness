@@ -15,6 +15,10 @@ pnpm check:ci
 
 On a clean Linux system, add `--with-deps` to install browser dependencies. For local development, run `pnpm api` and `pnpm dev` in separate terminals. Open the [web client](http://127.0.0.1:5173) or [API schema](http://127.0.0.1:3100/api/openapi.json). Stop your dev processes before `pnpm check:ci` so Playwright can bind ports 3100 and 5173.
 
+## Isolated tasks
+
+Run `pnpm preflight` to check Node, pnpm, Cargo and Rust. On a committed Git branch, `pnpm workflow start` gives implementation tasks a [worktree](docs/harness.md#task-worktrees) by default. Edit there and run workflow commands from the original checkout. Verification tests a temporary copy. A completed, clean worktree is removed automatically after the workflow confirms a merge. The branch and local report remain available.
+
 ## Roadmap
 
 Refine the draft first scenario in [ROADMAP.md](ROADMAP.md) with your agent. Describe what the user should achieve. Run `pnpm roadmap` for current work and history, or `pnpm roadmap next` for the next available goal. Agents use [broccoli-roadmap](.agents/skills/broccoli-roadmap/SKILL.md) by default. See the [dependency example and acceptance rules](docs/harness.md#roadmap).
@@ -67,7 +71,7 @@ Run `pnpm dashboard`, then open the [local monitor](http://127.0.0.1:4317). The 
 pnpm workflow start add-search feature "Search by title" --mode team --scope web,ui
 ```
 
-In chat, ask the agent to use Team or Solo. Auto is the default. For work started in a terminal, give the agent its task ID. Solo uses one agent. Auto delegates independent work as needed. Team uses a separate specialist for each specialist-led stage. The agent client launches subagents. The start command records the task. See [monitor events and limits](docs/harness.md#task-monitor).
+In chat, ask the agent to use Team or Solo. Auto is the default. For work started in a terminal, give the agent its task ID. Solo uses one agent. Auto delegates a substantive task by default. Use `--size small` for a focused edit or `--size large` for split work and independent verification. Team uses a separate specialist for each specialist-led stage. The agent client launches subagents. The start command records the task. See [monitor events and limits](docs/harness.md#task-monitor).
 
 ## Stack skills
 

@@ -7,7 +7,7 @@ Read AGENTS.md and .agents/CONTEXT.md. Find the active task and confirm goal, mo
 
 Set --scope, include ui for UI, and record design and verification with --ds. Declare required additional roles with --roles at start. Use explorer at discovery or diagnose, contract and reviewer at verify, and release at deliver. Research supports explorer at collect and contract at compare. Additional roles supplement the stage owner.
 
-In Solo, cover roles and record self-checks. In Auto, delegate independent work and significant risks. In Team, launch specialists per AGENTS.md and stage assignments. Only the lead writes checkpoints, records work, finish, and cancel, saves agreed OpenSpec artifacts, and runs workflow verify. Repeat affected assignments after back or resume.
+In Solo, cover roles and record self-checks. In Auto, choose --size small, medium or large. Delegate a substantive assignment early for medium work. Split large work across specialists and reserve an independent check. Keep small changes local. Record constraints when delegation is unavailable. In Team, launch specialists per AGENTS.md and stage assignments. Only the lead writes checkpoints, records work, finish, and cancel, saves agreed OpenSpec artifacts, and runs workflow verify. Repeat affected assignments after back or resume.
 
 Compare evidence to criteria and revision. Report mandatory gaps as blockers with a recovery path. Deliver results, limits, and next action. Research includes sources and a minimal experiment. Obtain separate permission to publish.
 """

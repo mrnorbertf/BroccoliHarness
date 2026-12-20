@@ -26,8 +26,10 @@
 .agents/role-sources.yaml
 .agents/scripts/codex-hook.mjs
 .agents/scripts/dashboard.mjs
+.agents/scripts/execution.mjs
 .agents/scripts/feedback-snapshot.mjs
 .agents/scripts/feedback.mjs
+.agents/scripts/preflight.mjs
 .agents/scripts/profile.mjs
 .agents/scripts/report.mjs
 .agents/scripts/roadmap.mjs
@@ -36,9 +38,11 @@
 .agents/scripts/roles.mjs
 .agents/scripts/skill-updates.mjs
 .agents/scripts/skills.mjs
+.agents/scripts/task-worktree.mjs
 .agents/scripts/tasks.mjs
 .agents/scripts/ui.mjs
 .agents/scripts/upstream.mjs
+.agents/scripts/verify-candidate.mjs
 .agents/scripts/workflow.mjs
 .agents/skill-sources.yaml
 .agents/skills/broccoli-agent-reach/SKILL.md

@@ -397,6 +397,22 @@ test("feature captures requirements, improvement captures baseline", (t) => {
 	}
 });
 
+test("Auto recommends substantive delegation on start and resume without changing Team or Solo", (t) => {
+	const { run, reject } = fixture(t);
+	reject("start", "demo", "feature", "goal", "--size", "huge");
+	reject("start", "demo", "feature", "goal", "--mode", "solo", "--size", "large");
+	assert.match(run("start", "demo", "feature", "goal").stdout, /auto · medium.*delegate a substantive task/);
+	assert.match(run("pass", "demo", "scope").stdout, /delegate to broccoli_analyst/);
+	assert.match(run("start", "wide", "feature", "goal", "--size", "large").stdout, /independent verification/);
+	run("work", "wide", "lead", "analyst", "local");
+	run("finish", "wide", "lead", "done");
+	assert.match(run("status", "wide").stdout, /0\/2 specialist results/);
+	run("work", "wide", "specialist", "analyst", "independent");
+	run("finish", "wide", "specialist", "done");
+	assert.match(run("status", "wide").stdout, /1\/2 specialist results/);
+	assert.match(run("start", "tiny", "feature", "goal", "--size", "small").stdout, /lead handles focused work/);
+});
+
 test("Auto supports concurrent assignments and legacy tasks, Solo stays on lead", (t) => {
 	const { cwd, run, reject, state } = fixture(t);
 	reject("start", "demo", "feature", "goal", "--mode", "other");

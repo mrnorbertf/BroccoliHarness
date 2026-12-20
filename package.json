@@ -1,7 +1,7 @@
 {
   "name": "broccoli-harness",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.4.1",
   "type": "module",
   "packageManager": "pnpm@11.25.0",
   "engines": {
@@ -9,6 +9,9 @@
   },
   "scripts": {
     "broccoli": "node scripts/broccoli.mjs",
+    "workspace": "pnpm workspace:build && node workspace/server.mjs",
+    "workspace:build": "vite build workspace/src",
+    "workspace:test": "node --test workspace/tests/*.test.mjs",
     "dashboard": "pnpm dashboard:build && node .agents/scripts/dashboard.mjs",
     "dashboard:build": "vite build .agents/dashboard/src",
     "workflow": "node .agents/scripts/workflow.mjs",
@@ -19,8 +22,11 @@
     "skills:check": "node .agents/scripts/skills.mjs --originals",
     "skills:updates": "node .agents/scripts/skill-updates.mjs",
     "spec:validate": "openspec validate --all --strict --no-interactive",
-    "check": "pnpm spec:validate && node --test tests/*.test.mjs",
-    "check:ci": "pnpm check && node tests/bootstrap.mjs"
+    "preflight": "node .agents/scripts/preflight.mjs",
+    "check": "node .agents/scripts/preflight.mjs --run check:project",
+    "check:project": "pnpm spec:validate && node --test tests/*.test.mjs",
+    "check:ci": "node .agents/scripts/preflight.mjs --run check:ci:project",
+    "check:ci:project": "pnpm check:project && node tests/bootstrap.mjs"
   },
   "dependencies": {
     "smol-toml": "1.9.1",

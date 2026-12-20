@@ -313,7 +313,7 @@
 		height: 20px;
 	}
 	.row {
-		height: 45px;
+		min-height: 45px;
 		justify-content: space-between;
 		gap: 15px;
 		color: var(--color-text);
@@ -375,6 +375,38 @@
 		font-variant-numeric: tabular-nums;
 		font-size: 12px;
 	}
+	.evidence, .prior {
+		color: var(--color-sub);
+		font-size: 12.5px;
+		line-height: 1.55;
+	}
+	.evidence {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 2px 0;
+		padding-bottom: 6px;
+	}
+	.evidence > * { min-width: 0; }
+	.evidence > * + *::before {
+		content: "·";
+		margin: 0 7px;
+		color: var(--color-sub);
+	}
+	.evidence code { color: var(--color-ink); }
+	.evidence .confirmed { color: var(--color-accent); }
+	.evidence .unconfirmed { color: var(--color-warn); }
+	.job { row-gap: 4px; }
+	.job .evidence {
+		grid-column: 1/-1;
+		grid-row: 3;
+		padding-bottom: 0;
+	}
+	.prior summary {
+		cursor: pointer;
+		padding: 3px 0 6px;
+		width: fit-content;
+	}
+	.prior summary:hover { color: var(--color-ink); }
 	#events li {
 		display: grid;
 		grid-template-columns: 76px minmax(0, 1fr);
@@ -476,7 +508,7 @@
 			gap: 8px;
 		}
 		.row {
-			height: 43px;
+			min-height: 43px;
 		}
 		.step {
 			padding-left: 30px;

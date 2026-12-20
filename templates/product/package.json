@@ -8,7 +8,8 @@
     "node": ">=24.18"
   },
   "scripts": {
-    "setup": "pnpm install --frozen-lockfile && cargo fetch --locked",
+    "setup": "node .agents/scripts/preflight.mjs --run setup:project",
+    "setup:project": "pnpm install --frozen-lockfile && cargo fetch --locked",
     "dev": "pnpm --filter web dev",
     "api": "cargo run --locked",
     "dashboard": "pnpm dashboard:build && node .agents/scripts/dashboard.mjs",
@@ -22,8 +23,11 @@
     "skills:updates": "node .agents/scripts/skill-updates.mjs",
     "plan": "node .agents/scripts/profile.mjs broccoli.yaml",
     "spec:validate": "openspec validate --all --strict --no-interactive",
-    "check": "pnpm plan && pnpm workflow check && pnpm spec:validate && cargo fmt --all -- --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked && pnpm --filter web check",
-    "check:ci": "pnpm check && pnpm dashboard:build && pnpm --filter web build && playwright test"
+    "preflight": "node .agents/scripts/preflight.mjs",
+    "check": "node .agents/scripts/preflight.mjs --run check:project",
+    "check:project": "pnpm plan && pnpm workflow check && pnpm spec:validate && cargo fmt --all -- --check && cargo clippy --workspace --all-targets --locked -- -D warnings && cargo test --workspace --locked && pnpm --filter web check",
+    "check:ci": "node .agents/scripts/preflight.mjs --run check:ci:project",
+    "check:ci:project": "pnpm check:project && pnpm dashboard:build && pnpm --filter web build && playwright test"
   },
   "dependencies": {
     "smol-toml": "1.9.1",

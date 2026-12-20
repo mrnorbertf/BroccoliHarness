@@ -81,6 +81,9 @@ test("harness and product run the same pinned strict OpenSpec check", () => {
 	assert.equal(version, product.devDependencies["@fission-ai/openspec"]);
 	for (const pkg of [root, product]) {
 		assert.equal(pkg.scripts["spec:validate"], "openspec validate --all --strict --no-interactive");
-		assert.ok(pkg.scripts.check.split(" && ").includes("pnpm spec:validate"));
+		assert.equal(pkg.scripts.check, "node .agents/scripts/preflight.mjs --run check:project");
+		assert.equal(pkg.scripts["check:ci"], "node .agents/scripts/preflight.mjs --run check:ci:project");
+		assert.ok(pkg.scripts["check:ci:project"].split(" && ").includes("pnpm check:project"));
+		assert.ok(pkg.scripts["check:project"].split(" && ").includes("pnpm spec:validate"));
 	}
 });

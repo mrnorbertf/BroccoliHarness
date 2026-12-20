@@ -339,7 +339,59 @@ function EmptySearch({ reset }) {
 	);
 }
 
-function Crew({ crew, now, owner }) {
+function Evidence({ job, past = false, showVisit = false }) {
+	const main = job.agent === "lead";
+	if (!job.roles) return <div className="evidence">{label(job.role)}</div>;
+	const roles = job.roles.filter(role => role !== job.agent);
+	const context = main
+		? job.chat ? "Main chat " + job.chat : "Main chat · context unknown"
+		: job.chat ? "Parent chat " + job.chat : "Context unknown";
+	return (
+		<div className="evidence">
+			{showVisit && <span>Attempt {job.visit}</span>}
+			{past && <code>{job.agent}</code>}
+			{roles.length > 0 && <span>{roles.map(label).join(" / ")}</span>}
+			<span>{context}</span>
+			<span>{job.models.join(" / ") || "Model unknown"}</span>
+			{main ? (
+				<span>{job.observed ? "Codex observed" : "Workflow only"}</span>
+			) : (
+				<span className={job.confirmed ? "confirmed" : "unconfirmed"}>
+					{job.confirmed ? "Subagent · Launch confirmed by Codex" : "Subagent · Launch unconfirmed"}
+				</span>
+			)}
+			{past && job.action === "cancel" && <span>Canceled</span>}
+		</div>
+	);
+}
+
+const participantKey = (job) => JSON.stringify([job.visit, job.chat, job.agent]);
+
+function PastWork({ participants, state }) {
+	const past = participants.filter(job => !job.current);
+	const latest = past.at(-1)?.visit;
+	const visible = state === "active" || state === "wait" ? [] :
+		past.filter(job => job.visit === latest);
+	const previous = past.filter(job => !visible.includes(job));
+	const hadSubagent = previous.some(job => job.agent !== "lead");
+	return (
+		<>
+			{visible.map(job => <Evidence key={participantKey(job)} job={job} past showVisit={latest > 1} />)}
+			{!past.length && state === "done" && <div className="evidence">No participant recorded</div>}
+			{previous.length > 0 && (
+				<details className="prior">
+					<summary>
+						Earlier work · {previous.length} {previous.length === 1 ? "record" : "records"}
+						{hadSubagent && " · Includes subagent assignments"}
+					</summary>
+					{previous.map(job => <Evidence key={participantKey(job)} job={job} past showVisit />)}
+				</details>
+			)}
+		</>
+	);
+}
+
+function Crew({ crew, now }) {
 	if (!crew.length)
 		return <p className="hint">Waiting for the first stage event</p>;
 	return (
@@ -357,7 +409,7 @@ function Crew({ crew, now, owner }) {
 					const status = closed(job) ? actions[job.action] : statusNames[state];
 					return (
 						<article
-							key={job.agent}
+							key={participantKey(job)}
 							className={job.agent.length > 10 ? "job long-id" : "job"}
 						>
 							<div className="who" title={status + " · " + label(job.role)}>
@@ -369,16 +421,14 @@ function Crew({ crew, now, owner }) {
 								<code>{job.agent}</code>
 							</div>
 							<p key={job.at}>
-								{job.role && job.role !== owner && (
-									<span className="muted">{label(job.role)} · </span>
-								)}
 								{state === "idle" && <span className="muted">{status} · </span>}
 								{job.result || job.tool}
-								{job.result && job.tool && (
+								{job.result && job.tool && job.tool !== "Subagent started" && (
 									<small className="block muted">Codex · {job.tool}</small>
 								)}
 							</p>
 							<time dateTime={job.at}>{time(job.at)}</time>
+							<Evidence job={job} />
 						</article>
 					);
 				})}
@@ -393,7 +443,7 @@ function Workflow({ task, now }) {
 			: task.stages.findIndex((s) => s.name === task.stage);
 	return (
 		<ol aria-label="Stages">
-			{task.stages.map(({ name, role }, i) => {
+			{task.stages.map(({ name, role, participants }, i) => {
 				const state = i < active ? "done" : i > active ? "wait" : task.status;
 				return (
 					<li
@@ -407,13 +457,14 @@ function Workflow({ task, now }) {
 						<div className="row">
 							<div>
 								<span className="sr-only">{statusNames[state]} </span>
-								{stages[name]}
+								{stages[name] ?? name}
 							</div>
-							<span>{label(role)}</span>
+							<span>Planned · {label(role)}</span>
 						</div>
 						{state === "active" && (
-							<Crew crew={task.crew} now={now} owner={role} />
+							<Crew crew={task.crew} now={now} />
 						)}
+						{participants && <PastWork participants={participants} state={state} />}
 						{state === "blocked" && (
 							<p className="hint hold">
 								{task.events.find((e) => !e.codex)?.result}
@@ -440,7 +491,17 @@ function Detail({ task, now }) {
 				<i>·</i>
 				{routes[task.route]}
 				<i>·</i>
-				{label(task.mode)}
+				{label(task.mode)}{task.size && " · " + label(task.size)}
+				<i>·</i>
+				{!task.execution ? "Restart the monitor for execution details" : (
+					<span>
+						{task.execution.chats > 0 && (task.execution.chats === 1
+							? "1 chat · " : task.execution.chats + " chats · ")}
+						{task.execution.reported
+							? task.execution.confirmed + " of " + task.execution.reported + " subagent IDs confirmed"
+							: "No subagents recorded"}
+					</span>
+				)}
 			</div>
 			<div className="titlebar">
 				<Button aria-pressed={!activity} onClick={() => setActivity(false)}>
@@ -473,6 +534,12 @@ function Events({ task, source, setSource }) {
 				onChange={setSource}
 			/>
 			{!events.length && <p className="hint">No events yet</p>}
+			{!events.length && source === "codex" && (
+				<p className="hint">
+					No Codex events in the last 100 entries. Check project hooks and the
+					active session. Workflow assignments alone cannot confirm a launch.
+				</p>
+			)}
 			<ol id="events">
 				{events.map((e) => (
 					<li key={[e.at, e.agent, e.action, e.stage, e.codex].join("-")}>
@@ -493,6 +560,8 @@ function Events({ task, source, setSource }) {
 									Object.hasOwn(stages, e.stage) ? stages[e.stage] : e.stage,
 									e.role && label(e.role),
 									e.agent,
+									e.chat && "Chat " + e.chat,
+									e.model,
 									e.codex && "Codex",
 								]
 									.filter(Boolean)

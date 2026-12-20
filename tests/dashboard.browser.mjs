@@ -16,6 +16,12 @@ export async function verifyDashboard(cwd) {
 	const run = (...args) =>
 		execFileSync(process.execPath, [".agents/scripts/workflow.mjs", ...args], {
 			cwd,
+			env: { ...process.env, CODEX_THREAD_ID: "synthetic-chat" },
+		});
+	const observe = (event) =>
+		execFileSync(process.execPath, [".agents/scripts/codex-hook.mjs"], {
+			cwd,
+			input: JSON.stringify({ session_id: "synthetic-chat", ...event }),
 		});
 	const prev = process.cwd();
 	process.chdir(cwd);
@@ -58,9 +64,16 @@ export async function verifyDashboard(cwd) {
 		assert.equal(await background(), initial);
 		run("start", "one", "feature", "First project");
 		await expect(page.locator("#summary h1")).toHaveText("First project");
+		run("work", "one", "lead", "lead", "Read the request");
+		observe({ hook_event_name: "PreToolUse", tool_name: "Bash", model: "gpt-6" });
+		run("finish", "one", "lead", "Checked scope");
 		run("pass", "one", "Scope confirmed");
 		run("pass", "one", "Requirements confirmed");
 		run("pass", "one", "Layout ready");
+		observe({
+			hook_event_name: "SubagentStart", agent_id: "api",
+			agent_type: "broccoli_implementer", model: "gpt-6-luna",
+		});
 		run("work", "one", "api", "implementer", "Verify retry behavior");
 		run("work", "one", "web", "implementer", "Check focus recovery");
 		await page.setViewportSize({ width: 1280, height: 800 });
@@ -72,6 +85,14 @@ export async function verifyDashboard(cwd) {
 		await expect(
 			page.locator('[aria-current="step"] #crew article').last(),
 		).toBeInViewport({ ratio: 1 });
+		const firstStage = page.locator(".step").first();
+		await expect(firstStage).toContainText("Main chat 1");
+		await expect(firstStage).toContainText("gpt-6");
+		await expect(page.locator("#crew")).toContainText("Launch confirmed by Codex");
+		await expect(page.locator("#crew")).toContainText("Launch unconfirmed");
+		await expect(page.locator("#crew")).toContainText("Model unknown");
+		await expect(page.locator("#crew")).toContainText("gpt-6-luna");
+		await expect(page.locator("#summary")).toContainText("1 of 2 subagent IDs confirmed");
 		const activity = page.getByRole("button", {
 			name: "Activity",
 			exact: true,
@@ -151,6 +172,7 @@ export async function verifyDashboard(cwd) {
 		run("block", "two", "Waiting for data");
 		await page.unroute("**/api/tasks");
 		await expect(page.locator("#summary")).toContainText("Waiting for data");
+		await expect(page.locator(".step.blocked")).toContainText("Launch unconfirmed");
 		assert.ok(
 			await page.evaluate(
 				() => document.documentElement.scrollWidth <= innerWidth,

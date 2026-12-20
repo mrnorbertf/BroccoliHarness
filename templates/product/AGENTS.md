@@ -12,6 +12,8 @@ Read the [route guide](.agents/CONTEXT.md) and current stage contract. Use OpenS
 
 Read [ROADMAP.md](ROADMAP.md) at session start. The lead uses [broccoli-roadmap](.agents/skills/broccoli-roadmap/SKILL.md) for planning, resuming, and handoff. Use the same ID for each significant goal and workflow. Confirm priority changes with the owner.
 
+Keep workflow commands and the roadmap in the initiating checkout. Edit and test in the [task worktree](docs/harness.md#task-worktrees) printed by the workflow. After an authorized external merge run `pnpm workflow cleanup ID`. Leave unfinished or dirty trees intact.
+
 ## Agent browser
 
 Use a separate headless Chromium via Playwright by default. Give each agent a clean context. For a live demonstration, open a separate Chromium window. Use the user's Chrome only on explicit request for the current task. If Chromium fails, keep the user's browser untouched. See [session selection and test sign-in](.agents/CONTEXT.md#agent-browser).
@@ -24,4 +26,4 @@ For all UI work, including tools, templates, and the harness monitor, apply the 
 
 Set [required supporting roles](docs/harness.md#role-assignments) with `--roles` when the task needs a call map, compatibility check, review, or release assessment. Check assignments with `pnpm workflow status ID`.
 
-The lead starts or resumes one workflow per [routed task](.agents/CONTEXT.md) and follows the selected mode. **Auto** is the default. Delegate independent work when it saves time or gives an independent check of a material risk. In **Solo**, the lead handles every role. In **Team**, launch a separate specialist for each stage owned by a role other than lead. The lead records `work`, `finish`, and `cancel`. Subagents report to the lead without further delegation or workflow writes.
+The lead starts or resumes one workflow per [routed task](.agents/CONTEXT.md) and follows the selected mode. **Auto** is the default. Delegate a substantive assignment early for medium work. Split large work across specialists and reserve an independent check. Keep small changes local. Record constraints when delegation is unavailable. In **Solo**, the lead handles every role. In **Team**, launch a separate specialist for each stage owned by a role other than lead. The lead records `work`, `finish`, and `cancel`. Subagents report to the lead without further delegation or workflow writes.
