@@ -42,6 +42,7 @@ test("[real-world-baseline] Aggregate workflow timing and evidence without priva
 		event(63, "verify", "active", { revision: "private-revision" }),
 		event(70, "pass", "done", { revision: "private-revision" }),
 	]);
+	writeFileSync(path, readFileSync(path, "utf8") + "legacy: !private secret-value\n");
 	const feedback = join(root, ".work/feedback.jsonl");
 	writeFileSync(feedback, JSON.stringify({
 		source: "explicit", task: "private-task", stage: "verify", pattern: "private-pattern",
@@ -53,6 +54,7 @@ test("[real-world-baseline] Aggregate workflow timing and evidence without priva
 	const result = run(root, "--usage", usage);
 	assert.equal(result.status, 0, result.stderr);
 	assert.doesNotMatch(result.stdout, /private|secret|1970/);
+	assert.equal(result.stderr, "");
 	const [row] = JSON.parse(result.stdout).cohorts;
 	assert.deepEqual(row.time, { elapsedMs: 70000, blockedMs: 20000, verificationMs: 2000, otherMs: 48000,
 		timedTasks: 1, reportedVerificationMs: 2000, timedVerificationRuns: 1, unallocatedVerificationMs: 0 });

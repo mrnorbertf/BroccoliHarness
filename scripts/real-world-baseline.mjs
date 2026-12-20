@@ -176,7 +176,8 @@ function summarize(work, root, file, cohort) {
 		if (!/^[a-z][a-z0-9-]{0,62}\.yaml$/.test(name)) continue;
 		let state;
 		try {
-			state = parse(readRegular(join(work, name)));
+			// YAML warnings can quote the private source line.
+			state = parse(readRegular(join(work, name)), { logLevel: "error" });
 		} catch {
 			// Continue across independent checkpoints even if one is unreadable.
 		}
