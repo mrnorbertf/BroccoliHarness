@@ -33,3 +33,7 @@ Use a disposable checkout to compare the existing workflow with a proposed chang
 The baseline is **2/5 false acceptances** by the CLI and **0/5 missed faults** by the independent checks. Both valid Solo controls reach Done, including recovery in a new session after restoring missing coverage. CI fails on a changed outcome, unexpected error, missed fault or failed control. When a guard improves, update its expected rejection and this baseline together.
 
 These are fixed regression cases. The counts do not estimate live agent failure rates or authenticate reviewers in real projects.
+
+## Solo workflow pilot
+
+The [paired reading-list trials](pilot-workflow.md) compare a plain task note with the generated Solo workflow. The report includes first submissions, interrupted work, timings and token usage. Only the offline controls run in harness CI.
