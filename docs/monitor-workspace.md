@@ -57,6 +57,14 @@ Stop the service with Ctrl+C. After a restart the queue stays paused if work was
 
 History and retained worker trees live under `~/.broccoli/workspaces/<checkout-hash>/`. Treat that directory as private. Before deleting local history, stop the service, inspect `git worktree list`, preserve needed edits and retire the corresponding workers with Git. Removing the journal loses discussion and replay protection. The standalone CLI uses the project files independently.
 
+## Workflow planning
+
+Workspace uses the same read-only planner as the workflow CLI and passes the selected route, relevant guidance paths and gate requirements to the agent. It honors the owner's route and uses the installed named route for older projects. Source excerpts stay out of the launch prompt.
+
+The current Codex adapter supports one agent per task. Workspace launches in Solo and preserves required review gates. Read-only planning stays read-only, and the owner still authorizes verification and acceptance. Model recommendations are advisory when the adapter has no runtime catalog. Codex uses its default model or the locally configured `BROCCOLI_CODEX_MODEL`.
+
+When independent review is required, use a separate reviewer to record review on the candidate revision at the verify stage, then authorize verification. For a detached worker, integrate and inspect its changes before recording review on the resulting candidate. If an older runner cannot record independent review, upgrade it or use a manual workflow with a separate reviewer.
+
 ## Acceptance rehearsal
 
 The [roadmap](../ROADMAP.md) groups the original ten milestones into the single integrated change `monitor-opt-in`. Run `pnpm workspace:test`, then `pnpm workspace:build` and `node workspace/tests/ui.browser.mjs /absolute/path/to/project-with-playwright` with Chromium installed. The harness's `pnpm check:ci` separately exercises clean generation and the standalone dashboard.
