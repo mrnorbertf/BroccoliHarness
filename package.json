@@ -1,7 +1,7 @@
 {
   "name": "broccoli-harness",
   "private": true,
-  "version": "0.3.1",
+  "version": "0.4.0",
   "type": "module",
   "packageManager": "pnpm@11.25.0",
   "engines": {
@@ -12,6 +12,7 @@
     "dashboard": "pnpm dashboard:build && node .agents/scripts/dashboard.mjs",
     "dashboard:build": "vite build .agents/dashboard/src",
     "workflow": "node .agents/scripts/workflow.mjs",
+    "feedback": "node scripts/feedback.mjs",
     "roadmap": "node .agents/scripts/roadmap.mjs",
     "roles:check": "node .agents/scripts/roles.mjs --originals",
     "roles:updates": "node .agents/scripts/role-updates.mjs",

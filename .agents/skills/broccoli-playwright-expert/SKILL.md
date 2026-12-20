@@ -19,6 +19,8 @@ Read `playwright.config.ts` and the closest `e2e/` test. The starter launches Vi
 
 Run `pnpm exec playwright test e2e/health.spec.ts` or the changed test from the product root. Use `--trace on` to diagnose. Keep private traces out of reports. Record steps, results, commands, and which requests were stubbed or real.
 
+For the [workflow report](../../../docs/harness.md#workflow-reports), call `captureStep` from the generated `e2e/evidence.ts` after each material assertion on a synthetic page. Use an ordered, unique key per scenario, viewport and step. Record the action, expected outcome and observation, including whether the service was simulated. Check the rendered PNGs before handoff.
+
 ## Provenance
 
 Adapted for Broccoli from [playwright-expert](https://github.com/Jeffallan/claude-skills/blob/3ec73623cbee63121b9d5717ada358ca2d50889c/plugin/skills/playwright-expert/SKILL.md) · Jeffallan · [MIT](../../licenses/Jeffallan.md).

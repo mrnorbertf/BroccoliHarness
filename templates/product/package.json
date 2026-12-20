@@ -14,6 +14,7 @@
     "dashboard": "pnpm dashboard:build && node .agents/scripts/dashboard.mjs",
     "dashboard:build": "vite build .agents/dashboard/src",
     "workflow": "node .agents/scripts/workflow.mjs",
+    "feedback": "node .agents/scripts/feedback.mjs",
     "roadmap": "node .agents/scripts/roadmap.mjs",
     "roles:check": "node .agents/scripts/roles.mjs",
     "roles:updates": "node .agents/scripts/role-updates.mjs",

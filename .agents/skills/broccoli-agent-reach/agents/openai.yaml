@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · Public source research"
+  short_description: "Find and verify public information across sources"
+  default_prompt: "Use $broccoli-agent-reach to search and read public sources, cite primary evidence, and report gaps."

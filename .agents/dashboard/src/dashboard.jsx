@@ -10,6 +10,8 @@ const statusNames = {
 	active: "In progress",
 	blocked: "Blocked",
 	done: "Completed",
+	wait: "Pending",
+	idle: "No updates",
 };
 const stages = {
 	discovery: "Discovery",
@@ -52,30 +54,70 @@ const label = (role) =>
 	role === "qa" ? "QA" : role ? role[0].toUpperCase() + role.slice(1) : "Agent";
 
 const icons = {
-	search: "M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0Zm-2 6 6 6",
-	check: "M5 12l4 4L19 6",
-	pause: "M9 6v12m6-12v12",
-	progress: "M12 3a9 9 0 1 0 9 9M12 3v9h9",
-	team: "M15 20v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12 7a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0Zm4-3a3.5 3.5 0 0 1 0 7m1 3q5 .5 5 6",
-	activity: "M2 12h5l3-8 4 16 3-8h5",
-	layers: "M2 7l10-5 10 5-10 5L2 7Zm0 5 10 5 10-5M2 17l10 5 10-5",
-	clock: "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 7v5l4 2",
-	chevron: "M5 9l7 7 7-7",
+	search: (
+		<>
+			<circle cx="10.5" cy="10.5" r="7.5" />
+			<path d="m16 16 5 5" />
+		</>
+	),
+	pane: (
+		<>
+			<rect x="2.5" y="4" width="19" height="16" rx="3" />
+			<path d="M9 4v16" />
+		</>
+	),
+	moon: <path d="M20.8 13a9 9 0 1 1-9.8-9.8 7.8 7.8 0 0 0 9.8 9.8Z" />,
+	sun: (
+		<>
+			<circle cx="12" cy="12" r="4" />
+			<path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
+		</>
+	),
+	done: (
+		<>
+			<circle cx="12" cy="12" r="9" />
+			<path d="m8 12 2.7 2.7L16 9.5" />
+		</>
+	),
+	active: (
+		<>
+			<circle cx="12" cy="12" r="9" />
+			<path fill="currentColor" stroke="none" d="M12 6a6 6 0 0 1 0 12Z" />
+		</>
+	),
+	wait: <circle cx="12" cy="12" r="8.7" strokeDasharray="2 3" opacity=".75" />,
+	blocked: (
+		<>
+			<circle cx="12" cy="12" r="9" />
+			<path d="M10 9v6m4-6v6" />
+		</>
+	),
+	tick: <path d="m5 12 4.5 4.5L19 7" />,
+
+	filter: (
+		<path d="M3 6h10m4 0h4M3 17h4m4 0h10M13 4v4M11 15v4M7 15v4M17 4v4M13 4h4v4h-4zM7 15h4v4H7z" />
+	),
+	close: <path d="M6 6l12 12M6 18 18 6" />,
+	idle: (
+		<>
+			<circle cx="12" cy="12" r="9" />
+			<path d="M12 7v5l3 2" />
+		</>
+	),
 };
-function Icon({ name, size = 18 }) {
+function Icon({ name, className }) {
 	return (
 		<svg
-			width={size}
-			height={size}
+			className={className}
 			viewBox="0 0 24 24"
 			fill="none"
 			stroke="currentColor"
-			strokeWidth="1.8"
+			strokeWidth="1.7"
 			strokeLinecap="round"
 			strokeLinejoin="round"
 			aria-hidden="true"
 		>
-			<path d={icons[name]} />
+			{icons[name]}
 		</svg>
 	);
 }
@@ -121,54 +163,36 @@ function useMonitor() {
 	return { snapshot, online, now };
 }
 
-function Header({ online }) {
+function ThemeSwitch({ light, setLight }) {
+	const next = light ? "dark" : "light";
+	const title = "Switch to " + next + " theme";
+	function toggle() {
+		setLight(!light);
+		try {
+			localStorage.setItem("broccoli.monitor.theme", next);
+		} catch {
+			// Storage can be disabled. The current tab still supports both themes.
+		}
+	}
 	return (
-		<header>
-			<div className="shell flex items-center gap-3">
-				<div className="brand flex items-center gap-2">
-					<svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
-						<rect width="36" height="36" rx="11" fill="currentColor" />
-						<path
-							d="M10 17l8 8 8-8M18 15v13"
-							fill="none"
-							stroke="var(--color-sprout)"
-							strokeWidth="3.5"
-							strokeLinecap="round"
-						/>
-						<g fill="var(--color-sprout)">
-							<circle cx="11" cy="15" r="5.4" />
-							<circle cx="18" cy="11" r="6" />
-							<circle cx="25" cy="15" r="5.4" />
-						</g>
-					</svg>
-					<strong>
-						Broccoli<span>Harness</span>
-					</strong>
-				</div>
-				<h1>Task monitor</h1>
-				<span
-					role="status"
-					id="connection"
-					className={online ? "online" : "offline"}
-				>
-					{online === null
-						? "Connecting…"
-						: online
-							? "Connected"
-							: "Disconnected · retrying…"}
-				</span>
-			</div>
-		</header>
+		<Button
+			className="theme-switch"
+			title={title}
+			aria-label={title}
+			onClick={toggle}
+		>
+			<Icon name={light ? "moon" : "sun"} />
+		</Button>
 	);
 }
-function Segments({ name, options, value, onChange, disabled }) {
+
+function Segments({ name, options, value, onChange }) {
 	return (
 		<RadioGroup
 			aria-label={name}
 			className="segments"
 			value={value}
 			onValueChange={onChange}
-			disabled={disabled}
 		>
 			{Object.entries(options).map(([key, title]) => (
 				<Radio.Root key={key} value={key} className="segment">
@@ -179,140 +203,150 @@ function Segments({ name, options, value, onChange, disabled }) {
 	);
 }
 
-function Badge({ state, children }) {
-	return (
-		<span className={"badge " + state}>
-			<Icon
-				size={14}
-				name={
-					state === "done"
-						? "check"
-						: state === "blocked"
-							? "pause"
-							: state === "idle"
-								? "clock"
-								: "progress"
-				}
-			/>
-			{children ?? statusNames[state]}
-		</span>
-	);
-}
-
 const closed = (job) =>
 	["cancel", "stop", "finish", "interrupt"].includes(job.action);
 const stale = (job, now) => now - Date.parse(job.at) > 300000;
-function TaskLink({ task, selected, choose, now }) {
-	const { id, goal, stage, mode, crew, status } = task;
-	const current = crew.filter((job) => !closed(job) && !stale(job, now));
-	return (
-		<a
-			className="task"
-			href={"#" + id}
-			onClick={(event) => {
-				if (
-					!event.metaKey &&
-					!event.ctrlKey &&
-					!event.shiftKey &&
-					!event.altKey
-				)
-					choose(id);
-			}}
-			aria-current={selected ? "true" : undefined}
-		>
-			<div className="flex items-center justify-between gap-2">
-				<Badge state={status} />
-				<span className="minor">{label(mode)}</span>
-			</div>
-			<strong className="line-clamp-3" title={goal}>
-				{goal}
-			</strong>
-			<div className="flex items-center gap-2 text-muted text-xs">
-				<span className="truncate font-mono">{id}</span>
-				<span className="shrink-0">· {stages[stage]}</span>
-			</div>
-			{current.map((job) => (
-				<p key={job.agent} className="truncate text-leaf text-xs mt-2">
-					{label(job.role)} · {job.result || job.tool}
-				</p>
-			))}
-		</a>
-	);
-}
 
-function Summary({ task }) {
-	const { stage, status, mode, route, id, goal, events } = task;
-	const index = task.stages.findIndex((item) => item.name === stage);
-	const passed = status === "done" ? task.stages.length : index;
+function TaskRail({
+	tasks,
+	selected,
+	pick,
+	search,
+	setSearch,
+	filter,
+	setFilter,
+	input,
+	close,
+	errors,
+	reset,
+	noMatch,
+}) {
+	const [showFilters, setShowFilters] = useState(false);
 	return (
-		<section id="summary" className="panel">
-			<div className="meta flex flex-wrap items-center gap-x-3 gap-y-2 text-muted text-sm">
-				<Badge state={status} />
-				<span>{routes[route]}</span>
-				<span className="mode">{label(mode)}</span>
-				<code className="text-xs">{id}</code>
+		<aside id="rail" aria-label="Task list">
+			<div className="brand">
+				<svg viewBox="0 0 28 30" fill="currentColor" aria-hidden="true">
+					<path d="M14 1a7 7 0 0 0-6.8 5.5A6.6 6.6 0 1 0 9 19.4l2.4 3.4V29h5.2v-6.2l2.4-3.4a6.6 6.6 0 1 0 1.8-12.9A7 7 0 0 0 14 1Z" />
+					<path
+						d="M14 23v-9m0 8-6-8m6 8 6-8"
+						fill="none"
+						stroke="var(--color-rail)"
+						strokeWidth="1.8"
+						strokeLinecap="round"
+					/>
+				</svg>
+				<div>
+					Broccoli<span>Harness</span>
+				</div>
+				<Button id="dismiss" aria-label="Close tasks" onClick={close}>
+					<Icon name="close" />
+				</Button>
 			</div>
-			<h2>{goal}</h2>
-			<div className="route-title">
-				Stages{" "}
-				<span>
-					Passed · {passed} of {task.stages.length}
-				</span>
+			<div className="find">
+				<label>
+					<Icon name="search" />
+					<Input
+						type="search"
+						aria-label="Search tasks"
+						aria-keyshortcuts="/"
+						ref={input}
+						placeholder="Search tasks"
+						value={search}
+						onChange={(e) => setSearch(e.target.value)}
+					/>
+					<kbd aria-hidden="true">/</kbd>
+				</label>
+				<Button
+					aria-label="Filter tasks"
+					title="Filter tasks"
+					aria-expanded={showFilters}
+					className={filter === "all" ? "" : "filtered"}
+					onClick={() => setShowFilters(!showFilters)}
+				>
+					<Icon name="filter" />
+				</Button>
 			</div>
-			<ol className="track">
-				{task.stages.map(({ name, role }, i) => {
-					const current = i === index && status !== "done";
-					const state = i < passed ? "passed" : current ? status : "waiting";
+			{showFilters && (
+				<Segments
+					name="Task status"
+					options={{
+						all: "All",
+						active: "In progress",
+						blocked: "Blocked",
+						done: "Done",
+					}}
+					value={filter}
+					onChange={setFilter}
+				/>
+			)}
+			<ReadErrors errors={errors} />
+			{noMatch && <EmptySearch reset={reset} />}
+			<nav aria-label="Tasks">
+				{["Open", "Completed"].map((group) => {
+					const rows = tasks.filter(
+						(task) => (task.status === "done") === (group === "Completed"),
+					);
+					if (!rows.length) return null;
 					return (
-						<li
-							key={name}
-							className={state}
-							aria-current={current ? "step" : undefined}
-						>
-							<span key={state} className="step">
-								{i < passed ? (
-									<Icon name="check" />
-								) : state === "blocked" ? (
-									<Icon name="pause" />
-								) : (
-									i + 1
-								)}
-							</span>
-							<b>{stages[name]}</b>
-							<small>{label(role)}</small>
-						</li>
+						<div className="group" key={group}>
+							<h2>{group}</h2>
+							{rows.map(({ id, status, goal }) => (
+								<a
+									key={id}
+									className={"link " + status}
+									href={"#" + id}
+									title={statusNames[status] + " · " + id}
+									aria-current={selected === id ? "page" : undefined}
+									onClick={(event) => {
+										if (
+											!event.metaKey &&
+											!event.ctrlKey &&
+											!event.shiftKey &&
+											!event.altKey
+										)
+											pick(id);
+									}}
+								>
+									<Icon name={status} />
+									<span>
+										<span className="sr-only">{statusNames[status]} </span>
+										{goal}
+									</span>
+								</a>
+							))}
+						</div>
 					);
 				})}
-			</ol>
-			{status === "blocked" && (
-				<div className="reason">
-					<Icon name="pause" />
-					{events.find((e) => !e.codex)?.result}
-				</div>
-			)}
-		</section>
+			</nav>
+		</aside>
 	);
 }
 
-function Crew({ task, now }) {
+function ReadErrors({ errors }) {
+	return errors?.length ? (
+		<p className="hold" role="alert">
+			Read error · {errors.join(", ")}
+		</p>
+	) : null;
+}
+
+function EmptySearch({ reset }) {
 	return (
-		<section className="panel">
-			<h2 className="section-title">
-				<Icon name="team" size={21} />
-				Agents <span>{task.crew.length}</span>
-			</h2>
-			<div id="crew">
-				{!task.crew.length && (
-					<p className="hint">
-						{task.status === "blocked"
-							? "Work paused"
-							: task.status === "done"
-								? "All stages complete"
-								: "Waiting for the first stage event"}
-					</p>
-				)}
-				{task.crew.map((job) => {
-					const name = label(job.role);
+		<div className="no-match">
+			<p role="status">No matching tasks</p>
+			<Button onClick={reset}>Reset filters</Button>
+		</div>
+	);
+}
+
+function Crew({ crew, now, owner }) {
+	if (!crew.length)
+		return <p className="hint">Waiting for the first stage event</p>;
+	return (
+		<div id="crew" aria-label="Agents" role="group">
+			{crew
+				.toSorted((a, b) => Number(closed(a)) - Number(closed(b)))
+				.map((job) => {
 					const state = closed(job)
 						? job.action === "finish"
 							? "done"
@@ -320,35 +354,107 @@ function Crew({ task, now }) {
 						: stale(job, now)
 							? "idle"
 							: "active";
+					const status = closed(job) ? actions[job.action] : statusNames[state];
 					return (
-						<article key={job.agent}>
-							<div className="identity flex items-center gap-3">
-								<span className="avatar" aria-hidden="true">
-									{name.slice(0, 2)}
-								</span>
-								<div>
-									<b>{name}</b>
-									<code>{job.agent}</code>
-								</div>
+						<article
+							key={job.agent}
+							className={job.agent.length > 10 ? "job long-id" : "job"}
+						>
+							<div className="who" title={status + " · " + label(job.role)}>
+								<Icon
+									name={state === "done" ? "tick" : state}
+									className={state}
+								/>
+								<span className="sr-only">{status} </span>
+								<code>{job.agent}</code>
 							</div>
-							<div className="assignment" key={job.at}>
+							<p key={job.at}>
+								{job.role && job.role !== owner && (
+									<span className="muted">{label(job.role)} · </span>
+								)}
+								{state === "idle" && <span className="muted">{status} · </span>}
 								{job.result || job.tool}
-								{job.result && job.tool && <small>Codex · {job.tool}</small>}
-							</div>
-							<div className="job">
-								<Badge state={state}>
-									{closed(job)
-										? actions[job.action]
-										: state === "idle"
-											? "No updates"
-											: "In progress"}
-								</Badge>
-								<small>{time(job.at)}</small>
-							</div>
+								{job.result && job.tool && (
+									<small className="block muted">Codex · {job.tool}</small>
+								)}
+							</p>
+							<time dateTime={job.at}>{time(job.at)}</time>
 						</article>
 					);
 				})}
+		</div>
+	);
+}
+
+function Workflow({ task, now }) {
+	const active =
+		task.status === "done"
+			? task.stages.length
+			: task.stages.findIndex((s) => s.name === task.stage);
+	return (
+		<ol aria-label="Stages">
+			{task.stages.map(({ name, role }, i) => {
+				const state = i < active ? "done" : i > active ? "wait" : task.status;
+				return (
+					<li
+						className={"step " + state}
+						key={name}
+						aria-current={i === active ? "step" : undefined}
+					>
+						<div className="pin" key={state}>
+							<Icon name={state} />
+						</div>
+						<div className="row">
+							<div>
+								<span className="sr-only">{statusNames[state]} </span>
+								{stages[name]}
+							</div>
+							<span>{label(role)}</span>
+						</div>
+						{state === "active" && (
+							<Crew crew={task.crew} now={now} owner={role} />
+						)}
+						{state === "blocked" && (
+							<p className="hint hold">
+								{task.events.find((e) => !e.codex)?.result}
+							</p>
+						)}
+					</li>
+				);
+			})}
+		</ol>
+	);
+}
+
+function Detail({ task, now }) {
+	const [activity, setActivity] = useState(false);
+	const [source, setSource] = useState("all");
+	return (
+		<section id="summary">
+			<h1>{task.goal}</h1>
+			<div className="byline">
+				<span className={task.status}>
+					<Icon name={task.status} />
+					{statusNames[task.status]}
+				</span>
+				<i>·</i>
+				{routes[task.route]}
+				<i>·</i>
+				{label(task.mode)}
 			</div>
+			<div className="titlebar">
+				<Button aria-pressed={!activity} onClick={() => setActivity(false)}>
+					Workflow
+				</Button>
+				<Button aria-pressed={activity} onClick={() => setActivity(true)}>
+					Activity
+				</Button>
+			</div>
+			{activity ? (
+				<Events task={task} source={source} setSource={setSource} />
+			) : (
+				<Workflow task={task} now={now} />
+			)}
 		</section>
 	);
 }
@@ -359,19 +465,13 @@ function Events({ task, source, setSource }) {
 			source === "all" || (event.codex ? "codex" : "workflow") === source,
 	);
 	return (
-		<section className="panel">
-			<div className="flex flex-wrap items-center justify-between gap-3">
-				<h2 className="section-title">
-					<Icon name="activity" size={21} />
-					Event log
-				</h2>
-				<Segments
-					name="Event source"
-					options={{ all: "All", workflow: "Workflow", codex: "Codex" }}
-					value={source}
-					onChange={setSource}
-				/>
-			</div>
+		<section aria-label="Activity">
+			<Segments
+				name="Event source"
+				options={{ all: "All", workflow: "Workflow", codex: "Codex" }}
+				value={source}
+				onChange={setSource}
+			/>
 			{!events.length && <p className="hint">No events yet</p>}
 			<ol id="events">
 				{events.map((e) => (
@@ -384,7 +484,11 @@ function Events({ task, source, setSource }) {
 						</time>
 						<div>
 							<div className="event-title">
-								<b>{Object.hasOwn(actions, e.action) ? actions[e.action] : e.action}</b>
+								<b>
+									{Object.hasOwn(actions, e.action)
+										? actions[e.action]
+										: e.action}
+								</b>
 								{[
 									Object.hasOwn(stages, e.stage) ? stages[e.stage] : e.stage,
 									e.role && label(e.role),
@@ -405,33 +509,81 @@ function Events({ task, source, setSource }) {
 	);
 }
 
+const mobile = window.matchMedia("(max-width: 860px)");
+
 function App() {
+	const [light, setLight] = useState(() => {
+		try {
+			return localStorage.getItem("broccoli.monitor.theme") !== "dark";
+		} catch {
+			return true;
+		}
+	});
 	const { snapshot, online, now } = useMonitor();
 	const [selection, choose] = useState(location.hash.slice(1));
 	const [search, setSearch] = useState("");
 	const [filter, setFilter] = useState("all");
-	const [source, setSource] = useState("all");
 	const input = useRef(null);
 	const picker = useRef(null);
-	const [expanded, setExpanded] = useState(false);
-	function selectTask(id) {
-		choose(id);
-		if (expanded) {
-			setExpanded(false);
-			picker.current?.focus();
+	const [open, setOpen] = useState(() => !mobile.matches);
+	const focusAfterToggle = useRef(false);
+	function showSearch() {
+		if (open) input.current?.focus();
+		else {
+			focusAfterToggle.current = true;
+			setOpen(true);
 		}
 	}
+	function dismiss() {
+		focusAfterToggle.current = true;
+		setOpen(false);
+	}
 	useEffect(() => {
-		const sync = () => choose(location.hash.slice(1));
+		if (focusAfterToggle.current) (open ? input : picker).current?.focus();
+		focusAfterToggle.current = false;
+	}, [open]);
+	useEffect(() => {
+		function resize() {
+			setOpen(!mobile.matches);
+		}
+		function sync() {
+			choose(location.hash.slice(1));
+		}
+		mobile.addEventListener("change", resize);
 		window.addEventListener("hashchange", sync);
-		return () => window.removeEventListener("hashchange", sync);
+		return () => {
+			mobile.removeEventListener("change", resize);
+			window.removeEventListener("hashchange", sync);
+		};
 	}, []);
+	useEffect(() => {
+		function key(event) {
+			if (event.key === "Escape" && open && mobile.matches) {
+				dismiss();
+			}
+			if (
+				event.key === "/" &&
+				event.target !== input.current &&
+				!event.ctrlKey &&
+				!event.metaKey &&
+				!event.altKey
+			) {
+				event.preventDefault();
+				showSearch();
+			}
+		}
+		window.addEventListener("keydown", key);
+		return () => window.removeEventListener("keydown", key);
+	}, [open]);
+	function selectTask(id) {
+		choose(id);
+		if (mobile.matches) dismiss();
+	}
+	const query = search.toLowerCase().trim();
 	const tasks = (snapshot?.tasks ?? []).filter(
 		(task) =>
 			(filter === "all" || task.status === filter) &&
-			(task.id + " " + task.goal)
-				.toLowerCase()
-				.includes(search.toLowerCase().trim()),
+			(task.id + " " + task.goal).toLowerCase().includes(query),
 	);
 	const current = tasks.find((task) => task.id === selection) ?? tasks[0];
 	useEffect(() => {
@@ -441,100 +593,91 @@ function App() {
 	function reset() {
 		setFilter("all");
 		setSearch("");
-		input.current.focus();
+		showSearch();
 	}
 	return (
-		<>
-			<Header online={online} />
-			<div className="shell layout">
-				<aside>
-					<h2 className="section-title">
-						<Icon name="layers" size={21} />
-						Tasks <span>{tasks.length}</span>
-					</h2>
-					<label className="search">
-						<Icon name="search" />
-						<Input
-							type="search"
-							ref={input}
-							aria-label="Search tasks"
-							placeholder="Task title or ID"
-							value={search}
-							onChange={(event) => setSearch(event.target.value)}
-						/>
-					</label>
-					<Segments
-						name="Task status"
-						options={{
-							all: "All",
-							active: "In progress",
-							blocked: "Blocked",
-							done: "Done",
-						}}
-						value={filter}
-						onChange={setFilter}
-						disabled={!snapshot}
-					/>
-					{snapshot?.errors.length > 0 && (
-						<p className="reason" role="alert">
-							Read error · {snapshot.errors.join(", ")}
-						</p>
-					)}
-					{tasks.length > 1 && (
+		<div
+			className="monitor"
+			data-theme={light ? "light" : "dark"}
+			data-open={open}
+		>
+			<TaskRail
+				tasks={tasks}
+				selected={current?.id}
+				pick={selectTask}
+				search={search}
+				setSearch={setSearch}
+				filter={filter}
+				setFilter={setFilter}
+				input={input}
+				close={dismiss}
+				errors={snapshot?.errors}
+				reset={reset}
+				noMatch={noMatch && open}
+			/>
+			<main>
+				<header>
+					<div className="left">
 						<Button
 							ref={picker}
-							className="picker"
-							aria-controls="tasks"
-							aria-expanded={expanded}
-							onClick={() => setExpanded(!expanded)}
+							aria-label="Toggle tasks"
+							title="Toggle tasks"
+							aria-controls="rail"
+							aria-expanded={open}
+							onClick={() => (open ? dismiss() : showSearch())}
 						>
-							{expanded ? "Hide list" : "Select task"}
-							<Icon name="chevron" />
+							<Icon name="pane" />
 						</Button>
-					)}
-					<nav aria-label="Tasks" id="tasks" data-expanded={expanded}>
-						{tasks.map((task) => (
-							<TaskLink
-								key={task.id}
-								task={task}
-								selected={current === task}
-								choose={selectTask}
-								now={now}
-							/>
-						))}
-					</nav>
-				</aside>
-				<main>
-					{current ? (
-						<div id="detail" key={current.id}>
-							<Summary task={current} />
-							<Crew task={current} now={now} />
-							<Events task={current} source={source} setSource={setSource} />
-						</div>
-					) : (
-						<section className="panel" id="empty">
-							<Icon name="layers" size={32} />
-							<h2>
-								{!snapshot
-									? online === false
-										? "Waiting for connection"
-										: "Loading tasks…"
-									: noMatch
-										? "No matching tasks"
+						Tasks
+						{current && (
+							<>
+								<span className="divider">/</span>
+								<code title={current.id}>{current.id}</code>
+							</>
+						)}
+					</div>
+					<div className="right">
+						<span
+							id="connection"
+							role="status"
+							className={
+								online === null ? "pending" : online ? "online" : "offline"
+							}
+						>
+							{online === null
+								? "Connecting…"
+								: online
+									? "Connected"
+									: "Disconnected · retrying…"}
+						</span>
+						<ThemeSwitch light={light} setLight={setLight} />
+					</div>
+				</header>
+				{!open && <ReadErrors errors={snapshot?.errors} />}
+				{current ? (
+					<Detail key={current.id} task={current} now={now} />
+				) : (
+					<section id="empty">
+						{noMatch ? (
+							!open && <EmptySearch reset={reset} />
+						) : (
+							<>
+								<h1>
+									{!snapshot
+										? online === false
+											? "Waiting for connection"
+											: "Loading tasks…"
 										: "No tasks yet"}
-							</h2>
-							{noMatch ? (
-								<Button onClick={reset}>Reset filters</Button>
-							) : (
-								snapshot && (
+								</h1>
+								{snapshot && (
 									<code>pnpm workflow start demo feature "My task"</code>
-								)
-							)}
-						</section>
-					)}
-				</main>
-			</div>
-		</>
+								)}
+							</>
+						)}
+					</section>
+				)}
+			</main>
+		</div>
 	);
 }
 createRoot(document.getElementById("root")).render(<App />);

@@ -1,14 +1,29 @@
 # Broccoli task monitor
 
-Show the current task, stage and agent activity first. On wide screens, keep the task list on the left. On narrow screens, expand the list in the page flow and keep the selected title in the main panel.
+A task has one workflow. Show its agents where they work, under the current stage. Keep the history in Activity. This guide covers the local and generated monitor. Product interfaces have their own DESIGN.md.
 
-## Components
+## Layout
 
-- Use the [Tailwind theme](src/dashboard.css). Use leaf for actions, paper for the background, surface for panels, ink and muted for text, rule for dividers and focus for keyboard focus. A blocked state pairs an icon and text with alert and alert-bg.
-- Use the system font with Cyrillic support for user input. Use monospaced text or tabular figures for IDs, times and counters.
-- The [React components](src/dashboard.jsx) use Base UI Input, Button and RadioGroup. Arrow keys change status and source. Long controls wrap onto two lines on small screens. Mark the active stage with aria-current. Render user input as text.
-- Distinguish loading, no tasks, no matches and connection loss. Resetting filters returns focus to search. Keep the last snapshot when disconnected.
+- Use the neutral surfaces of [Vercel](https://vercel.com/geist) and the compact task navigation of [Linear](https://linear.app/docs/display-options). Keep a monochrome Broccoli mark. Use space and type to group content. Reserve lines for the stage connections and view selector.
+- Group task links under Open and Completed. Show the title and status glyph once per row. Search by title or ID and put the status filter next to search. Highlight the selected row with a neutral fill.
+- Keep the ID in the header, then show the full task title, status, route and mode. Limit the reading column to 740 px. Use 32 px for the main title, 26 px on phones, 14–15 px for text and 12–13 px for metadata. Use system fonts with Cyrillic support and monospace for IDs and times.
+- In Workflow, align each stage with its owner. Under the current stage show ongoing work first, then finished assignments. Include the agent ID, latest result, time and any role that differs from the stage owner. Show the reason for a block at that stage. With six stages and two short assignments at 1280 × 800, keep both assignments in view.
+- Use Activity for the event history with All, Workflow and Codex source filters. Keep the selected task when switching views.
 
-## Motion
+## Theme and tokens
 
-When switching tasks or receiving an event, fade content in over 320 ms with a 7 px offset. Highlight a new stage for 380 ms and fill the progress bar over 400 ms. Pulse the connection indicator twice on connect. Identical polling results must not restart animations. Show final states immediately with reduced motion.
+Start with the light theme and respect a saved choice. The header button switches themes even if storage is unavailable. Use the [Tailwind tokens](src/dashboard.css) in both themes.
+
+| Tokens | Use |
+| --- | --- |
+| page, rail, select | Reading area, task navigation and selected rows |
+| ink, text, sub | Titles, body and secondary text |
+| line | Stage connections and the rule under the view selector |
+| accent, warn | Current work and connection, blocked work and errors |
+| focus | Visible keyboard outline |
+
+## Interaction
+
+Use [Base UI Input, Button and RadioGroup](src/dashboard.jsx). Press / to search. Arrow keys change filters. At 860 px and below, the task list replaces the detail view. Selection and Escape return focus to the task button. Reset filters returns focus to search.
+
+Use labelled status glyphs, aria-current for the selected task and stage, and aria-pressed for the two views. Render input as text. Distinguish loading, no tasks, no matches and connection loss. Keep the last snapshot while retrying. Fade changed results and settle stage glyphs over 140 ms. Skip motion for identical polls and reduced motion.

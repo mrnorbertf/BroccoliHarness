@@ -7,7 +7,7 @@ const registry = parse(read(".agents/skill-sources.yaml"));
 ensure(registry.version === 1, "Unknown version of skill-sources.yaml");
 export const skills = registry.skills;
 const uiScopes = ["landing", "visualize"];
-const scopes = ["backend", "api", "async", "web", "vite", "ui", "e2e", "ai", "mcp", "creative", ...uiScopes];
+const scopes = ["backend", "api", "async", "web", "vite", "ui", "e2e", "ai", "mcp", "search", "analogs", "creative", ...uiScopes];
 const stageNames = () => new Set(routes.flatMap(route));
 const local = (id) => `.agents/skills/${id}/SKILL.md`;
 
@@ -68,7 +68,7 @@ export function checkSkills({ originals = false } = {}) {
 		);
 		check(
 			/^[\w.-]+\/[\w.-]+$/.test(s.repo) &&
-				(s.path === "." || /^[\w-]+(?:\/[\w-]+)*$/.test(s.path)),
+				(s.path === "." || /^(?:\.agents\/)?[\w-]+(?:\/[\w-]+)*$/.test(s.path)),
 			"parent URL",
 		);
 		check(

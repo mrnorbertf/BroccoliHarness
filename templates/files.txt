@@ -8,12 +8,14 @@
 .agents/licenses/Aaryan1524.md
 .agents/licenses/EveryInc.md
 .agents/licenses/Jeffallan.md
+.agents/licenses/Panniantong.md
 .agents/licenses/VoltAgent.md
 .agents/licenses/Yeachan-Heo.md
 .agents/licenses/affaan-m.md
 .agents/licenses/github.md
 .agents/licenses/jakubkrehel.md
 .agents/licenses/mankidev.md
+.agents/licenses/morluto.md
 .agents/licenses/msitarzewski.md
 .agents/licenses/obra.md
 .agents/licenses/scrolltide.md
@@ -24,7 +26,10 @@
 .agents/role-sources.yaml
 .agents/scripts/codex-hook.mjs
 .agents/scripts/dashboard.mjs
+.agents/scripts/feedback-snapshot.mjs
+.agents/scripts/feedback.mjs
 .agents/scripts/profile.mjs
+.agents/scripts/report.mjs
 .agents/scripts/roadmap.mjs
 .agents/scripts/role-plan.mjs
 .agents/scripts/role-updates.mjs
@@ -36,6 +41,8 @@
 .agents/scripts/upstream.mjs
 .agents/scripts/workflow.mjs
 .agents/skill-sources.yaml
+.agents/skills/broccoli-agent-reach/SKILL.md
+.agents/skills/broccoli-agent-reach/agents/openai.yaml
 .agents/skills/broccoli-ai/SKILL.md
 .agents/skills/broccoli-ai/agents/openai.yaml
 .agents/skills/broccoli-antialgorithm/SKILL.md
@@ -52,6 +59,8 @@
 .agents/skills/broccoli-module/agents/openai.yaml
 .agents/skills/broccoli-playwright-expert/SKILL.md
 .agents/skills/broccoli-playwright-expert/agents/openai.yaml
+.agents/skills/broccoli-rea/SKILL.md
+.agents/skills/broccoli-rea/agents/openai.yaml
 .agents/skills/broccoli-react-testing/SKILL.md
 .agents/skills/broccoli-react-testing/agents/openai.yaml
 .agents/skills/broccoli-release/SKILL.md
@@ -134,6 +143,7 @@ docs/product-agent-experience.md
 docs/product-agents.md
 docs/project-profile.md
 e2e/browser-isolation.spec.ts
+e2e/evidence.ts
 e2e/health.spec.ts
 openapi.json
 openspec/config.yaml

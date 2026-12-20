@@ -157,6 +157,84 @@ Use the project's OpenSpec via `pnpm exec openspec`. Run `pnpm spec:validate` be
 
 Pin Graphify and its dependencies when adopting it. The adapter must support `build`, `status` and scoped search. Start with tracked source from authorized paths. Tie the index to its revision and configuration, and check freshness after a branch change. A project may index its tracked working tree if its fingerprint includes local edits. Exclude environment data, keys, customer data, copyrighted originals, binaries, generated output, evidence and symlinks. Default to deterministic local indexing. Qualify semantic processing, a shared graph artifact, MCP and hooks separately according to permissions. The upstream `graphify` CLI ships in `graphifyy`. Check that the adapter leaves global skills and configuration untouched. [Graphify privacy](https://github.com/Graphify-Labs/graphify#privacy)
 
+## Research tools
+
+Start a separate research task with `pnpm workflow start compare-retry research "Compare recovery after a lost connection" --scope search,analogs`. Use `pnpm workflow skills collect search,analogs` to preview both skills. [Agent Reach](../.agents/skills/broccoli-agent-reach/SKILL.md) guides source discovery. [REA](../.agents/skills/broccoli-rea/SKILL.md) guides comparison of product behavior and authorized artifacts. The workflow selects instructions and leaves external tools, accounts and browser sessions unchanged. Record source links, versions, direct observations and gaps in the findings.
+
+## Workflow reports
+
+Open `.work/reports/ID/report.md` in a Markdown preview. The workflow writes it after each verification attempt, including failures, and after the final pass. Refresh the report at any stage with `pnpm workflow report ID`. This reads the local checkpoint without changing the task or running checks. The report shows the goal, stage and agent results, revisions, check outcomes and screenshot evidence. Research and older tasks can have text only.
+
+During `pnpm workflow verify ID "Evidence"`, the CLI gives `pnpm check:ci` a fresh absolute `BROCCOLI_EVIDENCE_DIR`. In the harness, the temporary product writes to the same directory before cleanup. Each attempt keeps its own images. The starter checks focus, pending state, an intercepted failure and recovery against the local backend at 390 and 1440 pixels.
+
+In a generated project, import `captureStep` from `./evidence` in an E2E test. After asserting a state on a synthetic page, describe what the action achieved. For example, after asserting that the retry button has focus and is enabled, record the step.
+
+```ts
+await captureStep(page, "retry-390-3", "Disconnect the test service",
+  "Allow keyboard retry.", "The retry button is enabled and focused.");
+```
+
+Use a unique lowercase slug with a step number per viewport and scenario. Without a capture directory the helper skips the screenshot. It writes a PNG and matching JSON with `action`, `expected` and `observed`. Only these annotated steps appear. A failed assertion can stop a scenario before the next capture. A missing image is flagged when the annotation survives. Check the latest attempt and inspect every frame. Describe uncovered states in the handoff.
+
+Keep the ignored folder private. Use synthetic data and sanitized workflow notes, since the report includes results and full viewport images. Exclude credentials, private pages and traces. Review the Markdown and images before any authorized sharing. Keep relative image paths intact. A report write failure leaves the checkpoint intact. Fix storage and regenerate the report. Deleted screenshots require another verification run.
+
+## Workflow feedback
+
+Every checkout has its own ignored `.work/feedback.jsonl`. The first recorded event creates the file. No hook, model, network connection or extra configuration is required. The generator copies the commands and starts with an empty history.
+
+```sh
+pnpm feedback report
+pnpm feedback review
+pnpm feedback add retry-order correction setup.order "Show the setup step before the first check."
+```
+
+After a checkpoint is saved, the workflow records blocks, resumes, returns to an earlier or current stage, reclassifications, verification and task completion. Records include time, task ID, stage, harness version, category and pattern. A failed check produces `verify.failed`. A successful check that changed the candidate or roadmap produces `verify.changed`. A resume records the transition alone. Workflow notes, command output and conversations stay out of automatic records.
+
+For context the workflow cannot infer, use `add` with an existing task ID, a category, a reusable lowercase key and one sanitized line of up to 240 characters. Choose `correction`, `friction`, `failure`, `missing_capability`, `success` or `suggestion`. Each invocation records an observation. Keep secrets and private data out of the arguments and the local file.
+
+- `report` counts events and distinct tasks by category and pattern. Automatic events also distinguish stages and return destinations. Multiple attempts on one task count as one affected task.
+- `review` lists recurring patterns first, with task IDs, explicit observations and suggested checks. It omits routine success events. Inspect the relevant checkpoints to establish whether the causes match. Compare a proposed fix against a control case before changing the harness.
+
+Both commands are read-only. They ignore duplicate copies and synthetic examples, and warn about malformed lines. They never apply suggestions or send data upstream. If an append fails, the workflow warns and keeps the saved checkpoint. Counts cover recorded events only. There is no backfill. Delete the local log to clear feedback without changing task history.
+
+### Collect from connected projects
+
+Run these commands in BroccoliHarness. Connect each local checkout once, then use `pnpm feedback collect` for every refresh.
+
+```sh
+pnpm feedback connect ../garden
+pnpm feedback connect "../reading list"
+pnpm feedback collect
+pnpm feedback review
+```
+
+Only explicitly connected roots participate. The harness reads each local `.work/feedback.jsonl` into memory and builds the same anonymous counts as [manual export](#transfer-anonymous-feedback). It runs no project scripts, writes nothing in the projects and never reads their imports. Older projects with this journal work without an upgrade. Newly generated projects can connect before their first event.
+
+- `connect PATH` reuses an existing connection or assigns a free slot, skipping manual imports. If you already imported that project into slot 3, use `pnpm feedback connect ../garden --slot 3` to put that slot under collector control. Automatic collection will replace its contents. Manual imports into managed slots are blocked.
+- `collect` refreshes each slot independently and displays imported totals. Repeated runs replace counts. A new project without events waits. If a project is unavailable, its journal is damaged, or a nonempty journal disappears, the previous snapshot remains in the totals. The command identifies the affected slot, continues and exits nonzero. Fix the source and rerun the same command.
+- `pnpm feedback list` shows the private mapping between slots and absolute paths. Keep this output and `.work/feedback-projects.json` local. Neither is included in reports or exports.
+- `pnpm feedback disconnect 3` stops collection for slot 3 and removes its local aggregate, including a manual snapshot placed under collector control. The source journal stays intact.
+
+Connections and snapshots are local to the harness checkout. The ignored `.work/feedback-projects.lock` prevents simultaneous updates. If a process was interrupted, check that no writer is active before removing a stale lock.
+
+### Transfer anonymous feedback
+
+1. In a generated project, run `pnpm feedback export`. Inspect the new or refreshed `.work/feedback-export.json` before sharing it. For an older checkout that already has a feedback log, run `node ../BroccoliHarness/.agents/scripts/feedback.mjs export` from the project root with the updated harness installed alongside it.
+2. In BroccoliHarness, give each project one local slot from 1 to 9999. Use the same number for every update from that project. For example, with two sibling projects run the following commands.
+
+```sh
+pnpm feedback import ../garden/.work/feedback-export.json --slot 1
+pnpm feedback import ../library/.work/feedback-export.json --slot 2
+pnpm feedback report
+pnpm feedback review
+```
+
+Each file is a complete snapshot. A valid import replaces that slot atomically, including when the file is empty of events. Repeating the same import leaves totals unchanged. A different slot counts as another project even if its numbers match. Use the latest snapshot. There is no timestamp or project identifier to detect an older file or a slot mix-up. Remove `.work/feedback-imports/1.json` locally to forget slot 1.
+
+The version 1 file contains a distinct task count and groups with a signal, stage, event count and affected task count. A task can appear in several groups. Only standard workflow labels are included. Custom stages become `other`. Manual notes contribute only their category, such as `note.correction`, across all stages. Task IDs, project names, versions of the installed harness, paths, timestamps, text, custom keys and screenshots stay local. Rare events can still reveal activity in a small sample. Share only the reviewed export, never the log or the whole work directory.
+
+Both commands operate on local files. Import rejects unknown fields, labels, versions, duplicate groups, inconsistent counts and files over 64 KiB before replacing a slot. Reports keep imported data separate and rank groups by the number of slots affected. Review skips routine successes. Imported data never enters the local log or subsequent exports.
+
 ## Walk Test and harness evolution
 
 - In a fresh session, find the route and stage contract from the root entry point and two additional reads. Check transitions, links and resume at discovery, accepted design, partial implementation, failed check and changed specification. Each stage must expose its current input, evidence and next action.
@@ -169,7 +247,7 @@ Pin Graphify and its dependencies when adopting it. The adapter must support `bu
 Run `pnpm dashboard` from the root and open [127.0.0.1:4317](http://127.0.0.1:4317) to see that directory's tasks. Use a different port for another project, such as `pnpm dashboard 4318`. Stop the server with Ctrl+C. The server is read-only, unauthenticated and available to local processes. Keep the port local.
 
 1. The lead creates a checkpoint or resumes an ID from chat. The [mode](../.agents/CONTEXT.md#mode-and-agents) determines who runs each stage. The CLI validates assignment records and transitions. The client handles starting and stopping models and accounting for costs.
-2. Select a task or open a link such as `/#add-search`. The route identifies the planned role. The agent section shows current participants, latest assignment, event and time. After five minutes without events it shows a stale indicator. The log shows the last 100 events with a source filter. The screen polls every second and retains the last snapshot when disconnected.
+2. Select a task or open a link such as `/#add-search`. The route identifies the planned role. Workflow shows agents and their latest updates under the current stage. After five minutes without events, an active assignment shows No updates. Activity shows the last 100 events with a source filter. Press `/` to search by title or ID. On phones, use Escape to close the list. The screen polls every second and retains the last snapshot when disconnected.
 3. The Workflow source reads lead records in `.work/ID.yaml` and works without Codex. Before pass, verify or reclassify, finish or cancel all assignments including lead. The CLI and events accept short IDs and full client paths like `/root/team/map`. Store the full ID as supplied. A damaged checkpoint appears as an isolated read error. Record brief, sanitized results since tasks are visible locally.
 4. For automatic Codex events, open the project root after installing dependencies. Inspect the [project hooks](../.codex/hooks.json) and [handler](../.agents/scripts/codex-hook.mjs). Trust only reviewed definitions in the client. Codex CLI offers `/hooks`. The generator preserves permissions and global settings. [Codex hook guide](https://learn.chatgpt.com/docs/hooks#review-and-trust-hooks)
 5. Workflow writes from Codex store a hash of `CODEX_THREAD_ID`. When exactly one active task matches the parent session, the handler appends time, stage, available ID and role, turn start and finish, and tool category to `.work/ID.events`. Commands, output and messages stay out of the event log. Use the Codex filter to check events. Use Workflow records when session IDs are missing, hooks are disabled or task matching is ambiguous. The lead still accepts results after a turn ends.

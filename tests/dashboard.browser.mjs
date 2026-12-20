@@ -41,8 +41,52 @@ export async function verifyDashboard(cwd) {
 		await page.goto("http://127.0.0.1:" + server.address().port);
 		await expect(page).toHaveTitle(/BroccoliHarness/);
 		await expect(page.locator("#empty")).toContainText("No tasks yet");
+		const theme = (name) =>
+			page.getByRole("button", { name: "Switch to " + name + " theme" });
+		const background = () =>
+			page
+				.locator(".monitor")
+				.evaluate((el) => getComputedStyle(el).backgroundColor);
+		await expect(theme("dark")).toBeVisible();
+		const initial = await background();
+		await theme("dark").press("Enter");
+		await expect(theme("light")).toBeFocused();
+		assert.notEqual(await background(), initial);
+		await page.reload();
+		await expect(theme("light")).toBeVisible();
+		await theme("light").press("Space");
+		assert.equal(await background(), initial);
 		run("start", "one", "feature", "First project");
-		await expect(page.locator("#summary h2")).toHaveText("First project");
+		await expect(page.locator("#summary h1")).toHaveText("First project");
+		run("pass", "one", "Scope confirmed");
+		run("pass", "one", "Requirements confirmed");
+		run("pass", "one", "Layout ready");
+		run("work", "one", "api", "implementer", "Verify retry behavior");
+		run("work", "one", "web", "implementer", "Check focus recovery");
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await expect(page.locator("#crew article")).toHaveCount(2);
+		await expect(page.locator('[aria-current="step"]')).toBeInViewport();
+		await expect(
+			page.getByText("Check focus recovery", { exact: false }),
+		).toHaveCount(1);
+		await expect(
+			page.locator('[aria-current="step"] #crew article').last(),
+		).toBeInViewport({ ratio: 1 });
+		const activity = page.getByRole("button", {
+			name: "Activity",
+			exact: true,
+		});
+		const workflow = page.getByRole("button", {
+			name: "Workflow",
+			exact: true,
+		});
+		await activity.press("Enter");
+		await expect(page.locator("#events li").first()).toContainText(
+			"Check focus recovery",
+		);
+		await expect(page.locator("#events li").first()).toBeInViewport({
+			ratio: 1,
+		});
 		run("start", "two", "research", "Second project", "--mode", "team");
 		run("pass", "two", "scope");
 		run("work", "two", "ann", "analyst", "Collecting data");
@@ -64,6 +108,7 @@ export async function verifyDashboard(cwd) {
 		const status = page.getByRole("radiogroup", { name: "Task status" });
 		const all = status.getByRole("radio", { name: "All" });
 		const active = status.getByRole("radio", { name: "In progress" });
+		await activity.press("Space");
 		const source = page.getByRole("radiogroup", { name: "Event source" });
 		await source.getByRole("radio", { name: "Codex" }).click();
 		await expect(page.getByText("No events yet")).toBeVisible();
@@ -76,50 +121,76 @@ export async function verifyDashboard(cwd) {
 		await page.evaluate(() => {
 			window.motion = [];
 		});
-		for (const width of [1440, 1280, 1024, 865, 768, 390, 320]) {
-			await page.setViewportSize({ width, height: 844 });
-			await status.scrollIntoViewIfNeeded();
+		const picker = page.getByRole("button", { name: "Toggle tasks" });
+		const search = page.getByRole("searchbox");
+		const filter = page.getByRole("button", { name: "Filter tasks" });
+		const fits = async (width) =>
 			assert.ok(
 				await page.evaluate(
 					() => document.documentElement.scrollWidth <= innerWidth,
 				),
 				"overflow at " + width,
 			);
-			const segments = await status.getByRole("radio").all();
-			for (const segment of segments) await expect(segment).toBeInViewport();
-			assert.ok(
-				await status.evaluate(
-					(group) =>
-						group.getBoundingClientRect().bottom <=
-							document.querySelector("main").getBoundingClientRect().top ||
-						group.getBoundingClientRect().right <=
-							document.querySelector("main").getBoundingClientRect().left,
-				),
-			);
+		for (const width of [1440, 1280, 1024, 865, 768, 390, 320]) {
+			await page.setViewportSize({ width, height: 844 });
+			await fits(width);
+			await workflow.press("Enter");
+			await expect(page.locator("#crew article")).toHaveCount(2);
+			await fits(width);
+			await activity.press("Enter");
 		}
-		const picker = page.getByRole("button", { name: "Select task" });
+		await workflow.press("Enter");
 		await picker.press("Enter");
+		await expect(search).toBeFocused();
 		await expect(link).toBeVisible();
 		await link.press("Enter");
 		await expect(picker).toBeFocused();
-		await all.focus();
 		await page.route("**/api/tasks", (route) => route.abort());
 		await expect(page.locator("#connection")).toContainText("Disconnected");
 		await expect(page.locator("#crew article")).toHaveCount(2);
 		run("block", "two", "Waiting for data");
 		await page.unroute("**/api/tasks");
 		await expect(page.locator("#summary")).toContainText("Waiting for data");
-		await expect(all).toBeFocused();
+		assert.ok(
+			await page.evaluate(
+				() => document.documentElement.scrollWidth <= innerWidth,
+			),
+		);
+		await expect(picker).toBeFocused();
+		await page.keyboard.press("/");
+		await expect(search).toBeFocused();
+		await filter.press("Enter");
+		await all.focus();
 		await page.keyboard.press("ArrowRight");
 		await expect(active).toBeChecked();
 		await expect(active).toBeFocused();
-		await expect(page.locator("#summary h2")).toHaveText("First project");
-		await page.getByRole("searchbox").fill("no-such-task");
-		await expect(page.locator("#empty")).toContainText("No matching tasks");
+		await expect(link).toHaveCount(0);
+		await fits(320);
+		await page.keyboard.press("Escape");
+		await expect(picker).toBeFocused();
+		await expect(page.locator("#summary h1")).toHaveText("First project");
+		await picker.press("Enter");
+		await search.fill("no-such-task");
+		await expect(page.getByText("No matching tasks")).toBeVisible();
 		await page.getByRole("button", { name: "Reset filters" }).press("Enter");
-		await expect(page.getByRole("searchbox")).toBeFocused();
+		await expect(search).toBeFocused();
 		await expect(all).toBeChecked();
+		await expect(link).toBeVisible();
+		await link.press("Enter");
+		await expect(page.locator("#summary h1")).toHaveText("Second project");
 		assert.deepEqual(await page.evaluate(() => window.motion), []);
+		await page.addInitScript(() => {
+			Object.defineProperty(window, "localStorage", {
+				get() {
+					throw new DOMException("Storage unavailable", "SecurityError");
+				},
+			});
+		});
+		await page.reload();
+		await expect(page.locator("#summary h1")).toBeVisible();
+		await theme("dark").press("Enter");
+		await expect(theme("light")).toBeFocused();
+		await expect(page.locator("#summary h1")).toBeVisible();
 		assert.deepEqual(errors, []);
 		console.log("Dashboard OK · live updates, keyboard, mobile, recovery");
 	} finally {

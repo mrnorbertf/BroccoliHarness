@@ -165,3 +165,25 @@ skills:
     notice: Aaryan1524.md
     scopes: [visualize]
     stages: [discovery, requirements, design, implement, verify, collect, compare]
+  broccoli-agent-reach:
+    parent: agent-reach
+    repo: Panniantong/Agent-Reach
+    commit: 3bf3f00078d32d023b3ee150906e7cd006312e8a
+    path: agent_reach/skill
+    tree: f3f8bb1134b8d906128e6f60aa2f49b496d0d96b
+    sha256: c1ca4791098e4c4f93006639ef10aa5c4180e1b143229baf598a1b8ad1b0c794
+    license: MIT
+    notice: Panniantong.md
+    scopes: [search]
+    stages: [discovery, collect, compare]
+  broccoli-rea:
+    parent: reverse-engineer-anything
+    repo: morluto/rea
+    commit: 4f792580986929039cd2a0bb7ab11c8ef9a26849
+    path: .agents/skills/reverse-engineer-anything
+    tree: 999f52a9ac61039c26c47419320196630a4a3f38
+    sha256: c1fa2280856f1fe61c3b2c06069b1073fa7567b052c94694141eefba711b8aa6
+    license: MIT
+    notice: morluto.md
+    scopes: [analogs]
+    stages: [discovery, collect, compare]

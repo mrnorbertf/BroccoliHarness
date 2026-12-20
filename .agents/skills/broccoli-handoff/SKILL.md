@@ -11,4 +11,6 @@ Run `pnpm workflow status ID` per the [router](../../CONTEXT.md). Compare branch
 
 Record ID, stage, status, requirement paths, owner decisions, checks and results, limitations, and one next action. Keep the task list in tasks.md. For another machine, attach an approved anonymized .work record to the change. Exclude tokens, dumps, and private documents.
 
+Link the local [report](../../../docs/harness.md#workflow-reports) after delivery. Rebuild it with `pnpm workflow report ID` if needed. Verify image links and remove sensitive material before any approved sharing.
+
 Include required roles from the checkpoint. After back or resume, repeat current stage assignments. Check revisions before relying on reports.

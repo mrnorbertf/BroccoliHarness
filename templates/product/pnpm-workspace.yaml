@@ -1,2 +1,6 @@
 packages:
   - apps/web
+
+# OpenSpec 2.4.1 pins skills 1.9.1, which still requests tar 7.
+overrides:
+  "skills@1.9.1>tar": 8.1.10

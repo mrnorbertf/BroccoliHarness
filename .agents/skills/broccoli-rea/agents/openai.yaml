@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · Product analogs"
+  short_description: "Compare existing products using verifiable evidence"
+  default_prompt: "Use $broccoli-rea to compare the same user scenario across candidate products and cite evidence for each finding."

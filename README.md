@@ -2,7 +2,7 @@
 
 Generate a standalone **React + Rust** project and give your coding agent a way to carry a change from a request to a verified handoff. The app, instructions, tests and task history live in the project. You can close this repository after generation.
 
-[Run the starter](#run-the-starter) · [Give an agent a task](#give-an-agent-a-task) · [Watch the work](#watch-the-work) · [Verify a change](#verify-a-change)
+[Run the starter](#run-the-starter) · [Give an agent a task](#give-an-agent-a-task) · [Watch the work](#watch-the-work) · [Verify a change](#verify-a-change) · [Changelog](CHANGELOG.md)
 
 <picture>
   <source media="(prefers-reduced-motion: no-preference)" srcset="docs/images/generate.svg">
@@ -83,6 +83,26 @@ pnpm workflow status add-task
 | [Improvement](.agents/workflows/improvement.yaml) | Measure a baseline | Comparison against the baseline |
 | [Research](.agents/workflows/research.yaml) | Gather sources and compare options | Findings and an experiment |
 
+## Research and verification reports
+
+Use `--scope search,analogs` on a research task to [find sources and compare products](docs/harness.md#research-tools) with Agent Reach and REA. Run `pnpm workflow skills collect search,analogs` to preview the skills.
+
+After verification or completion, open [the Markdown report](docs/harness.md#workflow-reports) at `.work/reports/ID/report.md` for agent results and annotated product screenshots. Run `pnpm workflow report ID` to refresh it.
+
+## Learn from repeated problems
+
+In this repository or a new project, run `pnpm feedback report` to see which workflow events recur and how many tasks they affect. Use `pnpm feedback review` for examples and suggested checks. [Feedback](docs/harness.md#workflow-feedback) stays in the local checkout.
+
+From BroccoliHarness, connect each local project once. Then run `pnpm feedback collect` whenever you want to refresh anonymous counts for all connected projects.
+
+```sh
+pnpm feedback connect ../garden
+pnpm feedback connect ../library
+pnpm feedback collect
+```
+
+Use `pnpm feedback list` to inspect connections. See [local collection](docs/harness.md#collect-from-connected-projects) for existing slots and [file transfer](docs/harness.md#transfer-anonymous-feedback) for projects on other machines.
+
 ## Build an agent into your application
 
 Use the [product agent standard](docs/product-agents.md) to specify what an application agent may read, change and remember. The [interaction guide](docs/product-agent-experience.md) covers conversation, approvals, voice and editable results. Both travel with every generated project. The starter runs without a model or provider credentials.
@@ -91,7 +111,7 @@ Run `pnpm workflow skills design ai,ui` to inspect the guidance. Include `ai` in
 
 ## Watch the work
 
-Run `pnpm dashboard` in the project and open the [task monitor](http://127.0.0.1:4317). Select a task to see the active stage, assignments and event log. In this example the API retry test passed and the web agent is still working on focus recovery.
+Run `pnpm dashboard` in the project and open the [task monitor](http://127.0.0.1:4317). Select a task to see agent updates under the current stage in **Workflow**. Open **Activity** for the event log. Press `/` to search. In this example the API retry test passed and the web agent is still working on focus recovery.
 
 [![Local task monitor with sample data. Add-task is at implementation, three of six stages complete. A second research task is blocked.](docs/images/task-monitor.png)](docs/images/task-monitor.png)
 

@@ -40,6 +40,10 @@ Enabling rag adds content_ingestion and search, which require storage and jobs. 
 
 Design selection leaves `ai.enabled` and app styles as they are and requires no provider registration. Allowed IDs live in [.agents/design.yaml](../.agents/design.yaml). Skipped categories get no provider. If you edit YAML after generation, update the brief manually.
 
+## Optional developer tooling
+
+The [agent workspace plan](monitor-workspace.md) extends the local task monitor with backlog dispatch, discussion and review. It has its own installation and lifecycle. A product can use the CLI and read-only monitor without enabling it. Follow the `monitor-*` goals in the [harness roadmap](../ROADMAP.md) for delivery order.
+
 ## Next steps
 
 1. **Adopt the process.** Follow the [adoption checklist](audit.md) to compare a clean start and a resumed task on two revisions. Preserve existing worktree rules and code indexes. Record the cost and outcome of each trial.

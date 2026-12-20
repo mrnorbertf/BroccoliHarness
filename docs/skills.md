@@ -20,7 +20,7 @@ The first two skills run in BroccoliHarness. The rest are copied into the produc
 
 ## Stack adaptations
 
-BroccoliHarness and generated products contain 15 adaptations. Twelve cover the development stack and three support [ideas and presentation](#documentation-landing-pages-and-dashboards). The BroccoliHarness maintainer owns updates. The [source registry](../.agents/skill-sources.yaml) records scopes, stages, parent ID, repository, directory, commit, tree SHA, original SHA-256 and license. Each skill links to the original. [Original snapshots](../vendor/skills/) are retained in the harness as `.orig` files for comparison. Products receive the adaptations, registry and [license notices](../.agents/licenses/).
+BroccoliHarness and generated products contain 17 adaptations. Twelve cover the development stack, three support [ideas and presentation](#documentation-landing-pages-and-dashboards), and two support [product research](#product-research). The BroccoliHarness maintainer owns updates. The [source registry](../.agents/skill-sources.yaml) records scopes, stages, parent ID, repository, directory, commit, tree SHA, original SHA-256 and license. Each skill links to the original. [Original snapshots](../vendor/skills/) are retained in the harness as `.orig` files for comparison. Products receive the adaptations, registry and [license notices](../.agents/licenses/).
 
 | Broccoli skill | Parent | Stack-specific changes |
 | --- | --- | --- |
@@ -84,6 +84,22 @@ The pilot ran in a disposable product on macOS arm64 with Node 24.18.0, pnpm 11.
 2. Download the pinned SKILL.md into a temporary directory. Compare it with `vendor/skills/<local-id>.md.orig` and the local skill separately. Adapt relevant changes and preserve Broccoli commands, restrictions and attribution. If only references changed, record the review outcome.
 3. Replace the original snapshot byte-for-byte. Update commit, tree and SHA-256 using `shasum -a 256`, and update path, parent and notice if needed. Fix links in SKILL.md and this table. Keep the original audit as a historical snapshot.
 4. Run `pnpm skills:check`, `pnpm skills:updates`, a task in the affected scope and `pnpm check:ci`. Record evidence and harness version. Use [broccoli-adopt](../.agents/skills/broccoli-adopt/SKILL.md) for existing products. Roll back registry, snapshots, notices and adaptation together.
+
+## Product research
+
+Use one or both scopes at discovery, collect and compare. Each skill also works when opened directly. The Broccoli adaptations work with public sources available in the current client. Optional external runtimes require separate installation and authorization. The release checks cover workflow routing and packaging with no external runtime required.
+
+| Scope and local skill | Use | Parent |
+| --- | --- | --- |
+| `search` · [broccoli-agent-reach](../.agents/skills/broccoli-agent-reach/SKILL.md) | Find and read public sources, including project docs, posts, public comments, captions, transcripts and public listings. Use an authorized public connector to fill coverage gaps. | [agent-reach](https://github.com/Panniantong/Agent-Reach/blob/3bf3f00078d32d023b3ee150906e7cd006312e8a/agent_reach/skill/SKILL.md) · [MIT](../.agents/licenses/Panniantong.md) |
+| `analogs` · [broccoli-rea](../.agents/skills/broccoli-rea/SKILL.md) | Compare products for a common user scenario. Combine public sources and observed behavior with optional read-only inspection of authorized local artifacts. | [reverse-engineer-anything](https://github.com/morluto/rea/blob/4f792580986929039cd2a0bb7ab11c8ef9a26849/.agents/skills/reverse-engineer-anything/SKILL.md) · [MIT](../.agents/licenses/morluto.md) |
+
+```sh
+pnpm workflow start compare-readers research "Compare how readers recover an interrupted import" --scope search,analogs
+pnpm workflow skills collect search,analogs
+```
+
+Use the search results to identify candidates. For each candidate, document the scenario, observed outcome, version, source and any missing evidence. Keep shared reports free of credentials, private data and raw session captures.
 
 ## External skills and candidates
 

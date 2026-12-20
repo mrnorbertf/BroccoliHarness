@@ -127,11 +127,11 @@ test("a parent cannot silently disappear from update checks", (t) => {
 	assert.match(check.stderr, /broccoli-rust-patterns.*skill-sources.yaml/);
 });
 
-test("all 15 reviewed snapshots are pinned and routed", () => {
-	assert.equal(checkSkills({ originals: true }), 15);
+test("all 17 reviewed snapshots are pinned and routed", () => {
+	assert.equal(checkSkills({ originals: true }), 17);
 	const names = new Set();
-	for (const stage of ["design", "implement", "verify"]) {
-		const r = run(".", "skills", stage, "api,web,ui,async,vite,e2e,creative,landing,visualize");
+	for (const stage of ["design", "implement", "verify", "collect"]) {
+		const r = run(".", "skills", stage, "api,web,ui,async,vite,e2e,creative,landing,visualize,search,analogs");
 		assert.equal(r.status, 0, r.stderr);
 		for (const m of r.stdout.matchAll(/skills\/(broccoli-[a-z-]+)\/SKILL.md/g))
 			names.add(m[1]);
@@ -141,9 +141,38 @@ test("all 15 reviewed snapshots are pinned and routed", () => {
 	const pilot = read("docs/skills-github.md").split("## Sources")[0];
 	for (const item of Object.values(skills)) {
 		assert.ok(catalog.includes(`[${item.parent}](https://github.com/${item.repo}/blob/${item.commit}/`));
-		if (!item.scopes.some((s) => ["creative", "landing", "visualize"].includes(s)))
+		if (!item.scopes.some((s) => ["creative", "landing", "visualize", "search", "analogs"].includes(s)))
 			assert.ok(pilot.includes(`[${item.parent}](`));
 	}
+});
+
+test("research scopes independently select the matching skills in the harness and product", (t) => {
+	const cwd = product(t);
+	symlinkSync(resolve("node_modules"), join(cwd, "node_modules"), "dir");
+	const rea = ".agents/skills/broccoli-rea/SKILL.md";
+	const reach = ".agents/skills/broccoli-agent-reach/SKILL.md";
+	for (const dir of [".", cwd]) {
+		for (const stage of ["discovery", "collect", "compare"]) {
+			for (const [scope, expected] of [
+				["search", [reach]],
+				["analogs", [rea]],
+				["search,analogs,search", [reach, rea]],
+			]) {
+				const result = run(dir, "skills", stage, scope);
+				assert.equal(result.status, 0, result.stderr);
+				assert.deepEqual(result.stdout.trim().split("\n").sort(), expected.sort());
+			}
+		}
+		assert.doesNotMatch(run(dir, "skills", "collect", "web").stdout, /broccoli-(rea|agent-reach)/);
+	}
+	const start = run(cwd, "start", "survey", "research", "Compare options", "--scope", "search,analogs");
+	assert.equal(start.status, 0, start.stderr);
+	const collect = run(cwd, "pass", "survey", "Compare equivalent public scenarios");
+	assert.equal(collect.status, 0, collect.stderr);
+	assert.ok(collect.stdout.includes(rea));
+	assert.ok(collect.stdout.includes(reach));
+	const check = run(cwd, "check");
+	assert.equal(check.status, 0, check.stderr);
 });
 
 test("a corrupt original fails the offline check without affecting the product", (t) => {

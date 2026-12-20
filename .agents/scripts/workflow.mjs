@@ -12,6 +12,8 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { checkDesign, uiRevision } from "./ui.mjs";
+import { startEvidence, writeReport } from "./report.mjs";
+import { recordFeedback } from "./feedback.mjs";
 import { readRoadmap, roadmapDigest, saveRoadmap, showRoadmap, transition } from "./roadmap.mjs";
 import { stringify } from "yaml";
 import { checkSkills, parseScopes, showSkills } from "./skills.mjs";
@@ -115,6 +117,10 @@ function run([action, id, ...args]) {
 		state.version === 1 && state.change === id && index >= 0,
 		"Check the checkpoint and route version",
 	);
+	if (action === "report") {
+		ensure(!args.length, "workflow report ID");
+		return writeReport(state);
+	}
 	const sha = revision();
 	if (action === "status") {
 		console.log(stringify(state));
@@ -158,6 +164,7 @@ function run([action, id, ...args]) {
 		"Pass the goal, evidence or reason and next action as one argument",
 	);
 	let status = "active";
+	let verification;
 	let result = note;
 	if (["pass", "verify", "reclassify"].includes(action)) {
 		ensure(
@@ -213,13 +220,20 @@ function run([action, id, ...args]) {
 			checkAssignments(state, sha);
 			if (action === "verify") {
 				actor.roadmapDigest = roadmapDigest();
-				const check = spawnSync("pnpm", ["check:ci"], { stdio: "inherit" });
+				const evidence = startEvidence(id);
+				if (evidence) actor.evidence = evidence.name;
+				const check = spawnSync("pnpm", ["check:ci"], {
+					stdio: "inherit",
+					env: { ...process.env, BROCCOLI_EVIDENCE_DIR: evidence?.path },
+				});
+				verification = check.status === 0 ? "verify.passed" : "verify.failed";
 				result =
 					"pnpm check:ci (" +
 					(check.status ?? check.error?.message ?? check.signal) +
 					") — " +
 					note;
 				if (check.status !== 0 || revision() !== sha || actor.roadmapDigest !== roadmapDigest()) {
+					if (check.status === 0) verification = "verify.changed";
 					status = "blocked";
 					process.exitCode = 1;
 					result +=
@@ -270,6 +284,14 @@ function run([action, id, ...args]) {
 	} catch (error) {
 		rmSync(tmp, { force: true });
 		throw error;
+	}
+	recordFeedback(state, verification);
+	if (verification || status === "done" || action === "back") {
+		try {
+			writeReport(state);
+		} catch {
+			console.warn("Checkpoint saved. Retry with pnpm workflow report " + id);
+		}
 	}
 	console.log(file, state.status, state.stage, state.next);
 	if (start || movement || ["findings", "deliver"].includes(state.stage)) showRoadmap(id);

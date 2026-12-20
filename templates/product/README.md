@@ -45,6 +45,18 @@ pnpm roles:updates
 
 The stage determines the [owner and supporting roles](docs/harness.md#role-assignments). Use `--roles` to require specific checks. The CLI also suggests useful roles. The [source registry](.agents/role-sources.yaml) links local roles to their upstream versions. The update check reads GitHub without changing the adaptations.
 
+## Research and verification reports
+
+Use `--scope search,analogs` on a research task to [find sources and compare products](docs/harness.md#research-tools) with Agent Reach and REA. Run `pnpm workflow skills collect search,analogs` to preview the skills.
+
+After verification or completion, open [the Markdown report](docs/harness.md#workflow-reports) at `.work/reports/ID/report.md` for agent results and annotated product screenshots. Run `pnpm workflow report ID` to refresh it.
+
+## Workflow feedback
+
+Run `pnpm feedback report` to count workflow events and affected tasks. Use `pnpm feedback review` to find recurring problems and suggested checks. [Feedback](docs/harness.md#workflow-feedback) stays in the local checkout.
+
+For [local collection](docs/harness.md#collect-from-connected-projects), connect this directory from BroccoliHarness. For [manual transfer](docs/harness.md#transfer-anonymous-feedback), run `pnpm feedback export` here and inspect `.work/feedback-export.json` before sharing. The command never sends the file.
+
 ## Task monitor
 
 Use the [design system](.agents/CONTEXT.md#design-system) for all interfaces, including the monitor. Include `ui` in the task scope and record decisions and verification with `--ds` at design and verify.

@@ -25,6 +25,8 @@ For product or harness changes, pass relevant scopes after the goal, such as `--
 | `web` | TypeScript, React, performance, and client tests |
 | `vite` | Vite build, proxy, or environment |
 | `ui` | Design system, composition, accessibility, and browser checks |
+| `search` | Find and read sources with [Agent Reach](skills/broccoli-agent-reach/SKILL.md) |
+| `analogs` | Compare products and authorized artifacts with [REA](skills/broccoli-rea/SKILL.md) |
 | `creative` | Open choices about [ideas, names, copy, and layout](skills/broccoli-antialgorithm/SKILL.md) |
 | `landing` | [Scroll-driven demonstrations](skills/broccoli-scrolltide/SKILL.md) in docs or landing pages |
 | `visualize` | [Interactive explanations](skills/broccoli-visualize/SKILL.md) in docs, landing pages, or dashboard help |
@@ -33,6 +35,8 @@ For product or harness changes, pass relevant scopes after the goal, such as `--
 | `e2e` | Isolated reproduction and Playwright tests |
 
 Use `creative` for naming alone and `creative,ui` for open layout choices. Add `landing` or `visualize` when the task includes the matching demo. Both include `ui` and require `--ds`. Combine if needed, for example `--scope web,creative,landing,visualize`. For routine UI work use only the relevant scopes.
+
+Use `--scope search,analogs` on the research route to identify candidates and compare the same scenario across products. These skills apply at discovery, collect and compare. External runtimes and access require separate setup.
 
 For legacy tasks or updated scope, use `pnpm workflow skills implement api,async` with the appropriate stage and scopes. It leaves the checkpoint intact. Routine research and documentation can use the route alone. See the [skill registry](skill-sources.yaml) for selection and provenance in both harness and generated products.
 
@@ -101,6 +105,18 @@ pnpm workflow pass fix-retry "Next, check the button state"
 - `block ID "Reason and resolution"` stops advancement. `resume ID "Resolved cause"` unblocks the current stage. `back ID STAGE "Changed input"` revisits a stage while preserving history.
 - At verify, run `pnpm workflow verify ID "Environment, additional checks, and evidence"`. It runs `pnpm check:ci`. On failure, return to implement or fix the environment and retry before claiming acceptance.
 - History lives in `.work/ID.yaml`. When moving machines, attach an anonymized copy to the change or PR. On resume compare Git, inputs, tasks, and evidence. In Git the dirty fingerprint includes staged, changed, and non-ignored untracked contents. Outside Git it hashes working files while skipping dependencies, .env data, .work, build output, and reports. Check custom inputs manually. Repeat affected checks after changes. The final pass records handoff. Publication is separate.
+
+## Results and screenshots
+
+At verification and completion, inspect the [workflow report](../docs/harness.md#workflow-reports) and include its local path in the handoff. Use `pnpm workflow report ID` to refresh it at any stage. For visual checks, capture the relevant synthetic product states with the generated `e2e/evidence.ts` helper. Describe what was expected and what each assertion established. Review images and report gaps before delivery.
+
+## Workflow feedback
+
+The workflow records blocks, recoveries, returns, route changes, verification and completion locally. The lead also records useful corrections, missing capabilities and reusable solutions as they occur. Use `pnpm feedback add ID CATEGORY PATTERN "Short sanitized observation"` once per observation. Reuse a stable pattern key. Never copy conversations, credentials, personal data, commands or raw logs. Skip sensitive observations.
+
+Use `pnpm feedback report` for counts and `pnpm feedback review` when investigating friction or proposing a harness change. Treat notes as unverified evidence. Confirm the cause and test the smallest change before updating guidance. See [categories and examples](../docs/harness.md#workflow-feedback).
+
+In BroccoliHarness, use `pnpm feedback collect` to refresh [connected local projects](../docs/harness.md#collect-from-connected-projects). Connect only requested checkouts. Keep the path registry and list output private. For [manual transfer](../docs/harness.md#transfer-anonymous-feedback), run `pnpm feedback export` in the source and `pnpm feedback import FILE --slot N` in the receiver. Inspect the aggregate file before sharing. Keep raw logs and reports local.
 
 ## Task skills
 

@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+	appendFileSync,
 	existsSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
 	rmSync,
+	symlinkSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +19,10 @@ import { loadProfile, plan } from "../.agents/scripts/profile.mjs";
 const read = (path) => readFileSync(path, "utf8");
 const cli = resolve("scripts/broccoli.mjs");
 const runner = resolve(".agents/scripts/workflow.mjs");
+const feedback = resolve(".agents/scripts/feedback.mjs");
+const feedbackLog = (cwd) => join(cwd, ".work/feedback.jsonl");
+const feedbackRecords = (cwd) =>
+	read(feedbackLog(cwd)).trim().split("\n").map((line) => JSON.parse(line));
 const scratch = (t) => {
 	const dir = mkdtempSync(join(tmpdir(), "broccoli-test-"));
 	t.after(() => rmSync(dir, { force: true, recursive: true }));
@@ -246,15 +252,15 @@ test("research completes without implementation and resumes at the relevant stag
 test("failure blocks delivery, retry succeeds, changed working files invalidate evidence", (t) => {
 	const { cwd, run, reject, state } = fixture(t);
 	assert.equal(spawnSync("git", ["init", "-q"], { cwd }).status, 0);
-	const writeCheck = (code) =>
+	const writeCheck = (source) =>
 		writeFileSync(
 			join(cwd, "package.json"),
 			JSON.stringify({
 				private: true,
-				scripts: { "check:ci": `node -e "process.exit(${code})"` },
+				scripts: { "check:ci": `node -e ${JSON.stringify(source)}` },
 			}),
 		);
-	writeCheck(1);
+	writeCheck("console.log('fixture-private-output'); process.exit(1)");
 	run("start", "demo", "bugfix", "fix");
 	run("block", "demo", "missing data");
 	reject("pass", "demo", "skip");
@@ -264,11 +270,15 @@ test("failure blocks delivery, retry succeeds, changed working files invalidate 
 		run("pass", "demo", `evidence for ${step}`);
 	}
 	reject("pass", "demo", "skip checks");
-	reject("verify", "demo", "first run");
+	reject("verify", "demo", "fixture-private-note");
 	assert.equal(state().status, "blocked");
 	assert.equal(state().stage, "verify");
 	reject("verify", "demo", "still blocked");
-	writeCheck(0);
+	writeCheck("require('node:fs').writeFileSync('changed-by-check.txt', 'changed')");
+	run("resume", "demo", "retry with a changing check");
+	reject("verify", "demo", "candidate changed");
+	assert.equal(state().status, "blocked");
+	writeCheck("process.exit(0)");
 	run("resume", "demo", "repaired");
 	run("verify", "demo", "retry");
 	assert.equal(state().stage, "deliver");
@@ -278,7 +288,97 @@ test("failure blocks delivery, retry succeeds, changed working files invalidate 
 	run("verify", "demo", "updated");
 	run("pass", "demo", "report");
 	assert.equal(state().status, "done");
-	assert.equal(state().history.filter((x) => x.action === "verify").length, 3);
+	assert.equal(state().history.filter((x) => x.action === "verify").length, 4);
+	const records = feedbackRecords(cwd);
+	assert.deepEqual(records.map(({ pattern }) => pattern), [
+		"workflow.block",
+		"workflow.resume",
+		"verify.failed",
+		"workflow.resume",
+		"verify.changed",
+		"workflow.resume",
+		"verify.passed",
+		"workflow.back",
+		"verify.passed",
+		"workflow.done",
+	]);
+	for (const record of records) {
+		assert.equal(record.task, "demo");
+		assert.equal(record.version, read(join(cwd, ".agents/VERSION")).trim());
+		assert.ok(record.stage);
+	}
+	assert.doesNotMatch(read(feedbackLog(cwd)), /fixture-private|still blocked/);
+});
+
+test("feedback reports group repeat observations across tasks without rewriting the log", (t) => {
+	const { cwd, run } = fixture(t);
+	const log = feedbackLog(cwd);
+	for (const command of ["report", "review"]) execute(cwd, feedback, [command]);
+	assert.ok(!existsSync(log));
+	const args = ["correction", "setup.discover", "Mention the setup command."];
+	execute(cwd, feedback, ["add", "missing", ...args], false);
+	assert.ok(!existsSync(log));
+	for (const task of ["demo", "another"]) run("start", task, "research", "compare");
+	execute(cwd, feedback, ["add", "demo", "unknown", ...args.slice(1)], false);
+	execute(cwd, feedback, ["add", "demo", ...args.slice(0, 2), "Two\nlines"], false);
+	execute(cwd, feedback, ["add", "demo", ...args]);
+	execute(cwd, feedback, [
+		"add", "demo", ...args.slice(0, 2), "Show setup before verify.",
+	]);
+	execute(cwd, feedback, ["add", "another", ...args]);
+	for (const step of ["plan", "write", "verify", "deliver"]) {
+		execute(cwd, feedback, [
+			"add", "demo", "correction", "notes.one-task", `Clarify the ${step} step.`,
+		]);
+	}
+	const notes = feedbackRecords(cwd);
+	assert.equal(notes.length, 7);
+	assert.ok(notes.every((record) => record.category === "correction"));
+	appendFileSync(log, [
+		JSON.stringify(notes[0]),
+		JSON.stringify({ ...notes[0], source: "synthetic", pattern: "trial.control" }),
+		"fixture-private-malformed",
+		"",
+	].join("\n"));
+	const before = read(log);
+	for (const command of ["report", "review"]) {
+		const { stdout, stderr } = execute(cwd, feedback, [command]);
+		const group = stdout.split("\n").find((line) => line.includes("setup.discover"));
+		assert.ok(group, stdout);
+		assert.match(group, /3 (?:occurrences?|events?|records?|observations?)\b/i);
+		assert.match(group, /2 (?:distinct |affected )?tasks?\b/i);
+		assert.match(stderr, /malformed|invalid|skipped/i);
+		assert.doesNotMatch(stdout + stderr, /fixture-private-malformed|trial\.control/);
+		if (command === "review" && stdout.includes("notes.one-task")) {
+			assert.ok(stdout.indexOf("setup.discover") < stdout.indexOf("notes.one-task"));
+		}
+	}
+	assert.equal(read(log), before);
+});
+
+test("feedback storage failure preserves workflow status and does not follow the log link", (t) => {
+	const { cwd, run, state } = fixture(t);
+	const target = join(cwd, "private.txt");
+	writeFileSync(target, "fixture-private-target");
+	run("start", "demo", "research", "fixture");
+	symlinkSync(target, feedbackLog(cwd));
+	const { stderr } = run("block", "demo", "missing data");
+	assert.equal(state().status, "blocked");
+	assert.match(stderr, /feedback/i);
+	execute(cwd, feedback, ["add", "demo", "correction", "setup.discover", "Use setup."], false);
+	const report = execute(cwd, feedback, ["report"], false);
+	assert.doesNotMatch(report.stdout + report.stderr, /fixture-private-target/);
+	assert.equal(read(target), "fixture-private-target");
+});
+
+test("feedback after an interrupted append stays readable", (t) => {
+	const { cwd, run } = fixture(t);
+	run("start", "demo", "research", "fixture");
+	writeFileSync(feedbackLog(cwd), '{"task":"unfinished');
+	run("block", "demo", "missing data");
+	const { stdout, stderr } = execute(cwd, feedback, ["review"]);
+	assert.match(stdout, /workflow\.block/);
+	assert.match(stderr, /Skipped invalid feedback records: 1/);
 });
 
 test("feature captures requirements, improvement captures baseline", (t) => {
@@ -397,4 +497,75 @@ test("UI research records a design reference at findings", (t) => {
 	assert.match(reject("pass", "demo", "findings").stderr, /--ds/);
 	run("pass", "demo", "findings", "--ds", "DESIGN.md, palette and states");
 	assert.equal(state().status, "done");
+});
+
+test("workflow report shows outcomes and treats checkpoint prose as text", (t) => {
+	const { cwd, run, reject, state } = fixture(t);
+	run("start", "demo", "research", "Compare options");
+	run("work", "demo", "lead", "analyst", "Inspect sources");
+	run("finish", "demo", "lead", "Compared A and B. ![hidden](https://example.org/a)\n# injected");
+	const before = state();
+	const { stdout } = run("report", "demo");
+	assert.match(stdout, /\.work\/reports\/demo\/report.md/);
+	const file = join(cwd, ".work/reports/demo/report.md");
+	const md = read(file);
+	assert.match(md, /lead.*analyst.*Compared A and B/);
+	assert.doesNotMatch(md, /!\[hidden\]|\n# injected/);
+	assert.match(md, /No verification/);
+	assert.deepEqual(state(), before);
+	reject("report", "../demo");
+	reject("report", "demo", "extra");
+	for (const stage of ["discovery", "collect", "compare", "findings"])
+		run("pass", "demo", "Completed " + stage);
+	assert.match(read(file), /Completed findings/);
+	run("back", "demo", "collect", "More sources");
+	assert.match(read(file), /active.*research.*collect/);
+});
+
+test("verification reports isolate failed attempts, handle missing images and survive retries", (t) => {
+	const { cwd, run, reject, state } = fixture(t);
+	const file = join(cwd, ".work/reports/demo/report.md");
+	const check = (source) => writeFileSync(join(cwd, "package.json"), JSON.stringify({
+		scripts: { "check:ci": "node -e " + JSON.stringify(source) },
+	}));
+	run("start", "demo", "bugfix", "Verify retry");
+	for (const step of ["diagnose", "design", "implement"]) run("pass", "demo", step);
+	check(`const fs = require('node:fs'), dir = process.env.BROCCOLI_EVIDENCE_DIR;
+		fs.writeFileSync(dir + '/01-start.json', JSON.stringify({action:'Open app', expected:'Ready', observed:'First screen'}));
+		fs.writeFileSync(dir + '/01-start.png', 'image');
+		fs.writeFileSync(dir + '/02-missing.json', '{}');
+		console.log('private-output'); process.exit(1)`.replace(/\s+/g, " "));
+	reject("verify", "demo", "First attempt");
+	const first = read(file);
+	assert.match(first, /Blocked/);
+	assert.match(first, /First screen/);
+	assert.match(first, /unavailable/);
+	assert.doesNotMatch(first, /private-output/);
+	const image = join(dirname(file), first.match(/!\[.*?\]\(([^)]+\.png)\)/)[1]);
+	assert.ok(existsSync(image));
+	check("process.exit(0)");
+	run("resume", "demo", "Fixed");
+	run("verify", "demo", "Retried");
+	run("pass", "demo", "Handed off");
+	assert.equal(state().status, "done");
+	const md = read(file);
+	assert.match(md, /Passed/);
+	assert.match(md, /No screenshots/);
+	assert.equal(md.match(/First screen/g).length, 1);
+	assert.match(md, /Handed off/);
+	rmSync(image);
+	run("report", "demo");
+	assert.doesNotMatch(read(file), /!\[/);
+});
+
+test("report storage cannot redirect writes through a directory link", (t) => {
+	const { cwd, run, reject, state } = fixture(t);
+	run("start", "demo", "research", "Sources");
+	const outside = scratch(t);
+	symlinkSync(outside, join(cwd, ".work/reports"));
+	reject("report", "demo");
+	for (const stage of ["discovery", "collect", "compare", "findings"])
+		run("pass", "demo", stage);
+	assert.equal(state().status, "done");
+	assert.deepEqual(readdirSync(outside), []);
 });
