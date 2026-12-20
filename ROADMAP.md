@@ -10,7 +10,6 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Next
 
-- `scenario-evidence` (after acceptance-integrity) P0. Link each required behavior to a runnable check and its result on the candidate. Reject missing, stale or unrelated evidence and report any explicit manual exceptions. Keep notes and documentation lightweight.
 - `agent-negative-evals` (after scenario-evidence) P0. Replay incomplete work, weakened tests, invented review, lost context and stale evidence against a generated project. Score false acceptance and valid delivery with independent assertions in CI.
 - `pilot-workflow` (after verification-performance, agent-negative-evals) P1. Compare the same solo tasks with plain Codex and Broccoli from cold start and after interruption. Record independent acceptance, rework, time, cost, context and recovery failures. Mark unavailable measurements.
 - `pilot-reading-list` (after pilot-workflow) P1. Run the [first application scenario](docs/architecture.md#first-application-pilot) with PostgreSQL, two users, concurrent updates, lost responses, retries, deletion, migration and recovery.
@@ -30,6 +29,7 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Done
 
+- `scenario-evidence` (after acceptance-integrity) P0. Link each required behavior to a runnable check and its result on the candidate. Reject missing, stale or unrelated evidence and report any explicit manual exceptions. Keep notes and documentation lightweight. · pnpm check:ci ✓ 2026-12-20
 - `acceptance-integrity` P0. Block documentation-only delivery of a declared application change and stop dependent work from starting without its accepted prerequisite in the base. Prove both failures and positive controls in automated tests. · pnpm check:ci ✓ 2026-12-20
 - `release-0-4-2` Publish [BroccoliHarness 0.4.2](CHANGELOG.md) on GitHub with the Workspace discussion fix, risk-based verification from `225b93f`, a source archive, CycloneDX inventory and checksums. · pnpm check:ci ✓ 2026-12-20
 - `verification-performance` Reduce repeated checks in the harness and new projects. Measure stages, select checks by risk and reuse successful work while keeping full CI before integration. · pnpm check:ci ✓ 2026-12-20
