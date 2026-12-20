@@ -4,15 +4,25 @@ Create standalone projects reliably and verify changes from request to acceptanc
 
 [Roadmap rules](.agents/skills/broccoli-roadmap/SKILL.md) · `pnpm roadmap next`
 
+Keep personal notes and backlog items in plain Markdown. A solo developer can plan without launching a workflow, agent or server. Prioritize evidence of working software over additional coordination features.
+
 ## Now
 
 ## Next
 
-- `pilot-workflow` (after verification-performance) Try the workflow in a pilot. Compare cold starts and resumption with the original process.
+- `scenario-evidence` (after acceptance-integrity) P0. Link each required behavior to a runnable check and its result on the candidate. Reject missing, stale or unrelated evidence and report any explicit manual exceptions. Keep notes and documentation lightweight.
+- `agent-negative-evals` (after scenario-evidence) P0. Replay incomplete work, weakened tests, invented review, lost context and stale evidence against a generated project. Score false acceptance and valid delivery with independent assertions in CI.
+- `pilot-workflow` (after verification-performance, agent-negative-evals) P1. Compare the same solo tasks with plain Codex and Broccoli from cold start and after interruption. Record independent acceptance, rework, time, cost, context and recovery failures. Mark unavailable measurements.
+- `pilot-reading-list` (after pilot-workflow) P1. Run the [first application scenario](docs/architecture.md#first-application-pilot) with PostgreSQL, two users, concurrent updates, lost responses, retries, deletion, migration and recovery.
+- `architecture-boundaries` (after pilot-reading-list) P1. Fail CI on forbidden imports, dependency cycles, bypassed access checks and incompatible contracts using positive and negative fixtures from the pilot.
 
 ## Later
 
-- `pilot-reading-list` (after pilot-workflow) Test the [first application scenario](docs/architecture.md#first-application-pilot) including permissions, retries and deletion.
+- `review-independence` (after acceptance-integrity) P1. Distinguish solo self-checks from independently reviewed changes. Require distinct reviewers when requested and show omitted assignments with reasons.
+- `workspace-recovery` P1. Interrupt a parallel integration after patch application and before checkpoint import. Prove recovery without a duplicate patch or lost edits.
+- `feedback-regressions` (after agent-negative-evals) P1. Turn a recurring failure into a reproducible case, compare before and after and run a separate control set before adoption.
+- `solo-overhead` (after pilot-workflow) P2. Compare a Markdown-only backlog, Solo, Auto and Team. Measure the contribution of roles, skills and monitor features to accepted changes and remove unnecessary steps.
+- `project-upgrades` P2. Inventory installed components, detect drift and rehearse a preview, conflict-preserving upgrade and rollback on two customized project versions.
 - `shared-libraries` Extract shared libraries once a second consumer and a compatibility test are confirmed.
 - `delivery-rehearsal` Measure the standard profile in a temporary environment and test recovery and rollback.
 
@@ -20,6 +30,7 @@ Create standalone projects reliably and verify changes from request to acceptanc
 
 ## Done
 
+- `acceptance-integrity` P0. Block documentation-only delivery of a declared application change and stop dependent work from starting without its accepted prerequisite in the base. Prove both failures and positive controls in automated tests. · pnpm check:ci ✓ 2026-12-20
 - `release-0-4-2` Publish [BroccoliHarness 0.4.2](CHANGELOG.md) on GitHub with the Workspace discussion fix, risk-based verification from `225b93f`, a source archive, CycloneDX inventory and checksums. · pnpm check:ci ✓ 2026-12-20
 - `verification-performance` Reduce repeated checks in the harness and new projects. Measure stages, select checks by risk and reuse successful work while keeping full CI before integration. · pnpm check:ci ✓ 2026-12-20
 - `release-0-4-1` Publish [BroccoliHarness 0.4.1](CHANGELOG.md) with the optional workspace, updated workflow tooling, verified source archive and dependency inventory. · pnpm check:ci ✓ 2026-12-20
