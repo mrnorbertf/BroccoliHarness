@@ -1,3 +1,4 @@
+import { adapt, clientEvent, handoff, withWriter } from "./adaptive-runtime.mjs";
 import { cleanupTree, createTree, sweepTrees, taskDirectory } from "./task-worktree.mjs";
 import { implementationBaseline } from "./verification-plan.mjs";
 import { readScenarios } from "./scenario-evidence.mjs";
@@ -160,8 +161,15 @@ function run([action, id, ...args]) {
 		? { version: 1, change: id, route: args.shift(), history: [] }
 		: loadTask(id);
 	let isolate = true;
+	const options = start && state.route === "adaptive" ? {} : null;
 	while (start && args.length > 1) {
 		const [flag, value] = args.splice(1, 2);
+		if (options && ["--files", "--route", "--model", "--effort"].includes(flag)) {
+			const key = flag.slice(2);
+			ensure(value && !Object.hasOwn(options, key), "Invalid or duplicate " + flag);
+			options[key] = key === "files" ? value.split(",") : value;
+			continue;
+		}
 		if (flag === "--worktree") {
 			ensure(isolate && value === "off", "Expected --worktree off once");
 			isolate = false;
@@ -176,6 +184,12 @@ function run([action, id, ...args]) {
 		if (key === "scope") state.scope = parseScopes(value);
 		else if (key === "roles") state.roles = value.split(",");
 		else state[key] = value;
+	}
+	if (options) {
+		state.goal = args[0];
+		if (state.mode) options.mode = state.mode;
+		if (state.size) options.size = state.size;
+		adapt(state, process.cwd(), options);
 	}
 	state.mode = modeOf(state);
 	if (start && state.mode === "auto") state.size ??= "medium";
@@ -217,8 +231,17 @@ function run([action, id, ...args]) {
 		});
 	}
 	const closed = state.status === "done";
-	const cwd = closed ? process.cwd() : taskDirectory(state);
+	const cwd = closed ? process.cwd() : taskDirectory(state, action === "handoff");
 	let sha = closed ? state.revision : revision(cwd);
+	if (action === "handoff") return console.log(JSON.stringify(handoff(state, sha)));
+	const actor = {};
+	if (action === "event") {
+		const event = clientEvent(state, sha, args);
+		if (!event) return console.log("Already recorded");
+		action = event.action;
+		args = event.command;
+		Object.assign(actor, { eventId: event.eventId, eventDigest: event.eventDigest });
+	}
 	if (action === "status") {
 		if (closed) cleanupTree(state);
 		console.log(stringify(state));
@@ -248,16 +271,17 @@ function run([action, id, ...args]) {
 	}
 	const crew = currentCrew(state);
 	const assignment = ["work", "finish", "cancel"].includes(action);
-	const actor = {};
 	if (assignment) {
 		ensure(state.status === "active", "Task blocked");
 		const agent = args.shift();
 		ensure(agent && agentId.test(agent), "Invalid agent ID");
-		ensure(state.mode !== "solo" || agent === "lead", "Solo allows only lead");
 		const previous = crew.get(agent);
 		const role = action === "work" ? args.shift() : previous?.role;
+		const external = state.adaptive && stage === "verify" && role === "reviewer" && state.roles?.includes(role);
+		ensure(state.mode !== "solo" || agent === "lead" || external, "Solo allows only lead");
 		ensure(role && /^[a-z]+$/.test(role) && existsSync(`.codex/agents/${role}.toml`), "Unknown role");
 		ensure(action === "work" || previous?.action === "work", "No active assignment");
+		if (actor.eventId && action === "work") ensure(previous?.action !== "work", "Assignment already active");
 		ensure(previous?.action !== "work" || role === previous.role, "Finish the current assignment first");
 		Object.assign(actor, { agent, role });
 	}
@@ -267,6 +291,8 @@ function run([action, id, ...args]) {
 	while (action === "verify" && args.length >= 3 && args.at(-2) === "--manual")
 		manual.unshift(args.splice(-2)[1]);
 	if (action === "pass" || action === "verify") {
+		if (state.adaptive) ensure(!adapt(state, cwd),
+			"Risk or scope grew. Run workflow replan " + id + " with a reason");
 		const ds = inDirectory(cwd, () => checkDesign(state, args));
 		if (ds) actor.ds = ds;
 	}
@@ -279,7 +305,7 @@ function run([action, id, ...args]) {
 	let status = "active";
 	let verification;
 	let result = note;
-	if (["pass", "verify", "reclassify"].includes(action)) {
+	if (["pass", "verify", "reclassify", "replan"].includes(action)) {
 		ensure(
 			state.status === "active",
 			"Resolve the blocker first and run resume",
@@ -312,6 +338,15 @@ function run([action, id, ...args]) {
 				delete state.size;
 			state.stage = target;
 			break;
+		case "replan": {
+			ensure(state.adaptive, "Only adaptive starts support replan");
+			const grew = adapt(state, cwd, state.adaptive.inputs);
+			validateRoles(state, stages);
+			if (grew) state.stage = stages[0];
+			else if (stage === "deliver") state.stage = "verify";
+			actor.gates = [...state.adaptive.gates];
+			break;
+		}
 		case "reclassify": {
 			ensure(
 				state.route === "bugfix" && stage !== "deliver",
@@ -393,7 +428,7 @@ function run([action, id, ...args]) {
 				else delete state.implementationBaseline;
 			}
 		}
-		if (["back", "block", "reclassify"].includes(action)) delete state.focused;
+		if (["back", "block", "reclassify", "replan"].includes(action)) delete state.focused;
 		state.status = status;
 		if (!assignment) state.revision = sha;
 		state.next =
@@ -439,7 +474,7 @@ function run([action, id, ...args]) {
 	}
 }
 try {
-	run(process.argv.slice(2));
+	withWriter(process.argv.slice(2), run);
 } catch (error) {
 	console.error(error.message);
 	process.exitCode = 1;

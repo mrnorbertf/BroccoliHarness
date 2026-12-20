@@ -59,10 +59,10 @@ export function createTree(state) {
 	};
 }
 
-export function taskDirectory(state) {
+export function taskDirectory(state, quiet = false) {
 	if (!state.worktree) return process.cwd();
 	const path = ownedPath(state);
-	console.log("Task worktree:", path, "·", branch(state));
+	if (!quiet) console.log("Task worktree:", path, "·", branch(state));
 	return path;
 }
 

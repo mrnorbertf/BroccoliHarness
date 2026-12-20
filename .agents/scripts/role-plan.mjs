@@ -1,3 +1,4 @@
+import { lstatSync, readFileSync } from "node:fs";
 import {
 	attempt,
 	currentCrew,
@@ -76,6 +77,28 @@ export function showRoles({ stage, scope = [], roles = [], route: workflow }) {
 	}
 }
 
+// Optional client observations corroborate a review assignment. A stop on
+// its own is never a result, and a previous attempt cannot attest a launch.
+function observedReviewer(state, start, job) {
+	const path = `.work/${state.change}.events`;
+	if (!state.change || !lstatSync(path, { throwIfNoEntry: false })?.isFile()) return true;
+	const index = attempt(state);
+	const events = [];
+	for (const line of readFileSync(path, "utf8").split("\n")) {
+		if (!line) continue;
+		let event;
+		try { event = JSON.parse(line); } catch { continue; }
+		if (event?.stage === state.stage && event.attempt === index &&
+			["spawn", "stop"].includes(event.action) && event.agent !== "lead") events.push(event);
+	}
+	if (!events.length) return true;
+	if (!start?.context || start.context !== job.context) return false;
+	const matching = events.filter(e => e.agent === job.agent && e.context === start.context);
+	const launch = matching.findLastIndex(e => e.action === "spawn");
+	return launch >= 0 && matching[launch].role === "reviewer" &&
+		matching.slice(launch + 1).some(e => e.action === "stop");
+}
+
 export function checkAssignments(state, revision) {
 	const required = (state.roles ?? []).filter((role) =>
 		applies(role, state.stage, state.route),
@@ -119,6 +142,13 @@ export function checkAssignments(state, revision) {
 					event.agent === job.agent &&
 					event.role === role,
 			);
+			if (state.adaptive && role === "reviewer") {
+				if (!observedReviewer(state, start, job) || job.agent === "lead" || state.history.some(event =>
+					event.agent === job.agent && event.role === "implementer")) return false;
+				// Never combine an observed lifecycle with unobserved review notes.
+				if (state.history.some(event => event.eventId && event.agent) &&
+					!(start?.eventId && job.eventId)) return false;
+			}
 			return start?.revision === revision;
 		});
 		ensure(

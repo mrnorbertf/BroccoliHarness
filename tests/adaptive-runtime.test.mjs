@@ -1,0 +1,114 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import test from "node:test";
+import { parse } from "yaml";
+import { checkAssignments } from "../.agents/scripts/role-plan.mjs";
+
+function fixture(t, git = true) {
+	const dir = mkdtempSync(join(tmpdir(), "adaptive-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const cwd = join(dir, "project");
+	execFileSync(process.execPath, [resolve("scripts/broccoli.mjs"), "create", "project"], { cwd: dir });
+	mkdirSync(join(cwd, "node_modules"));
+	for (const name of ["yaml", "smol-toml"])
+		symlinkSync(resolve("node_modules", name), join(cwd, "node_modules", name), "dir");
+	if (git) for (const args of [["init", "-b", "main"], ["add", "."], ["commit", "-m", "Fixture"]])
+		execFileSync("git", ["-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+			"-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", ...args], { cwd });
+	function invoke(expected, action, ...args) {
+		const result = spawnSync(process.execPath, [".agents/scripts/workflow.mjs", action, "demo", ...args],
+			{ cwd, encoding: "utf8" });
+		assert.equal(result.status, expected, result.stdout + result.stderr);
+		return result.stdout + result.stderr;
+	}
+	const run = invoke.bind(null, 0);
+	run("start", "adaptive", "Fix a typo in README", "--worktree", "off", "--mode", "solo", "--size", "small");
+	return { cwd, run, reject: invoke.bind(null, 1),
+		state: () => parse(readFileSync(join(cwd, ".work/demo.yaml"), "utf8")) };
+}
+
+test("[adaptive-workflows] Replan without weakening gates", t => {
+	const { cwd, run, reject, state } = fixture(t);
+	assert.equal(state().stage, "implement");
+	const file = join(cwd, "permissions.rs");
+	writeFileSync(file, "// new permission checks");
+	assert.match(reject("pass", "done"), /replan/);
+	run("replan", "Permissions touched");
+	const expanded = state();
+	assert.equal(expanded.adaptive.risk, "high");
+	assert.ok(expanded.roles.includes("reviewer"));
+	assert.ok(expanded.adaptive.gates.includes("permissions"));
+	assert.notEqual(expanded.stage, "implement");
+	rmSync(file);
+	run("replan", "Permissions changed elsewhere");
+	assert.deepEqual(state().adaptive.gates, expanded.adaptive.gates);
+	assert.equal(state().mode, "solo");
+});
+
+test("[adaptive-workflows] Replay client events safely", t => {
+	const { run, reject, state } = fixture(t);
+	const { stage, attempt, revision } = JSON.parse(run("handoff"));
+	const event = { stage, attempt, revision, id: "worker:1", agent: "lead", action: "work", role: "implementer", result: "Fix typo" };
+	const emit = (patch, command = run) => command("event", JSON.stringify({ ...event, ...patch }));
+	emit({});
+	assert.match(emit({}), /Already recorded/);
+	assert.match(emit({ result: "changed" }, reject), /Conflicting/);
+	assert.match(emit({ action: "pass", id: "early" }, reject), /Close all/);
+	emit({ action: "finish", id: "worker:2", result: "Fixed typo" });
+	assert.match(emit({ action: "stop", id: "stop" }, reject), /Unsupported/);
+	assert.match(emit({ action: "pass", id: "old", revision: "old" }, reject), /revision/);
+	const advance = { action: "pass", id: "complete", result: "Checked typo" };
+	assert.match(emit({ ...advance, agent: "specialist" }, reject), /Only the lead/);
+	emit(advance);
+	emit(advance);
+	assert.equal(state().stage, "verify");
+	assert.equal(state().history.length, 4);
+	assert.match(emit({ ...advance, id: "again" }, reject), /Stale/);
+	run("block", "Missing dependency");
+	assert.equal(JSON.parse(run("handoff")).last, "Missing dependency");
+	run("resume", "Restored dependency");
+	assert.equal(state().stage, "verify");
+});
+
+test("Adaptive manual planning works before Git initialization", t => {
+	const { run, state } = fixture(t, false);
+	run("pass", "Checked typo");
+	assert.equal(state().stage, "verify");
+});
+
+test("Adaptive reviewer cannot be the lead, implementer or an unpaired client result", () => {
+	const check = (agent, observed) => checkAssignments({ mode: "auto", adaptive: {}, stage: "verify",
+		roles: ["reviewer"], history: [
+			{ action: "work", role: "implementer", agent: "writer", eventId: "1" }, { action: "pass" },
+			{ action: "work", role: "reviewer", agent, revision: "sha", eventId: observed && "2" },
+			{ action: "finish", role: "reviewer", agent, revision: "sha", eventId: "3" },
+		] }, "sha");
+	for (const actor of ["lead", "writer"]) assert.throws(() => check(actor, true), /reviewer/);
+	assert.throws(() => check("reader", false), /reviewer/);
+	check("reader", true);
+});
+
+test("Adaptive review matches observed launch and stop in the current attempt", t => {
+	const cwd = mkdtempSync(join(tmpdir(), "observed-review-"));
+	t.after(() => rmSync(cwd, { recursive: true, force: true }));
+	mkdirSync(join(cwd, ".work"));
+	const previous = process.cwd();
+	process.chdir(cwd);
+	try {
+		const agent = { agent: "reader", role: "reviewer", revision: "sha", context: "session" };
+		const state = { change: "demo", adaptive: {}, stage: "verify", roles: ["reviewer"],
+			history: [{ action: "pass" }, { ...agent, action: "work" }, { ...agent, action: "finish" }] };
+		const observed = { ...agent, stage: "verify", attempt: 0, action: "spawn" };
+		const stop = { ...observed, action: "stop" };
+		const review = launch => {
+			writeFileSync(".work/demo.events", [launch, stop].map(e => JSON.stringify(e)).join("\n"));
+			checkAssignments(state, "sha");
+		};
+		for (const patch of [{ context: "other" }, { agent: "invented" }, { attempt: 2 }, { role: "qa" }])
+			assert.throws(() => review({ ...observed, ...patch }), /reviewer/);
+		review(observed);
+	} finally { process.chdir(previous); }
+});
