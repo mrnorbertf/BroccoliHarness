@@ -478,7 +478,7 @@ test("UI requires design choices and verification evidence on retry", (t) => {
 	assert.equal(state().history.at(-1).ds, "leaf, Base UI Radio");
 	run("pass", "demo", "implemented");
 	assert.match(reject("verify", "demo", "CI only").stderr, /--ds/);
-	run("verify", "demo", "CI", "--ds", "keyboard, 390/1280, reduced motion");
+	run("verify", "demo", "CI", "--ds", "keyboard, 390/1280, reduced motion", "--manual", "Fixture control retained focus");
 	run("back", "demo", "design", "scope changed");
 	reject("pass", "demo", "old plan");
 });

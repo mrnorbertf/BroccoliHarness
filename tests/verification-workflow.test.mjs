@@ -171,7 +171,9 @@ test("a generated web feature cannot deliver a README as its implementation", t 
 	command(0, "back", "implement", "Implement the missing change");
 	writeFileSync(join(task, "apps/web/src/task.ts"), "export const title = (text: string) => text.trim();\n");
 	command(0, "pass", "Candidate updated");
-	assert.match(command(0, "verify", "Retry", "--ds", "Test fixture"), /active deliver/);
+	assert.match(command(1, "verify", "Retry", "--ds", "Test fixture"), /Missing passing tests/);
+	command(0, "resume", "Record the explicit fixture observation");
+	assert.match(command(0, "verify", "Retry", "--ds", "Test fixture", "--manual", "Observed trimmed input"), /active deliver/);
 
 	// A new Workspace writer may inherit an accepted, uncommitted source file.
 	id = "next-task";
@@ -183,5 +185,5 @@ test("a generated web feature cannot deliver a README as its implementation", t 
 	assert.match(command(1, "verify", "Documentation only"), /Missing implementation/);
 	command(0, "resume", "Changed the existing file");
 	writeFileSync(source, "export const version = 2;\n");
-	assert.match(command(0, "verify", "Retry"), /active deliver/);
+	assert.match(command(0, "verify", "Retry", "--manual", "Checked version 2 in the fixture"), /active deliver/);
 });

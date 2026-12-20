@@ -2,12 +2,14 @@ import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { testResults } from "./test-results.mjs";
 
 const command = (name, file, ...args) => ({ name, file, args });
 const pnpm = (name, ...args) => command(name, "pnpm", ...args);
 const cargo = (name, ...args) => command(name, "cargo", ...args);
 const node = (name, ...args) => command(name, process.execPath, ...args);
 
+const withReporter = (testRunner, step) => ({ ...step, testRunner });
 const spec = pnpm("OpenSpec", "spec:validate");
 const roadmap = pnpm("Roadmap", "roadmap", "check");
 const productChecks = [
@@ -19,17 +21,18 @@ const rust = [
 	[rustFormat],
 	[
 		cargo("Rust Clippy", "clippy", "--workspace", "--all-targets", "--locked", "--", "-D", "warnings"),
-		cargo("Rust tests", "test", "--workspace", "--locked"),
+		withReporter("cargo", cargo("Rust tests", "test", "--workspace", "--locked")),
 	],
 ];
-const web = pnpm("Web checks", "--filter", "web", "check");
+const web = withReporter("vitest", pnpm("Web checks", "--filter", "web", "check"));
 const dashboard = pnpm("Dashboard build", "dashboard:build");
 const webBuild = pnpm("Web build", "--filter", "web", "build");
 const apiBuild = cargo("API build", "build", "--locked");
-const playwright = pnpm("Playwright", "exec", "playwright", "test");
+const playwright = withReporter("playwright", pnpm("Playwright", "exec", "playwright", "test"));
 const bootstrap = node("Generated project and browser", "tests/bootstrap.mjs");
-const harnessTests = node("Harness tests", "--test", "tests/*.test.mjs");
-const workspace = [[pnpm("Workspace tests", "workspace:test")], [pnpm("Workspace build", "workspace:build")]];
+const harnessTests = withReporter("node", node("Harness tests", "--test", "tests/*.test.mjs"));
+const workspace = [[withReporter("workspace", pnpm("Workspace tests", "workspace:test"))],
+	[pnpm("Workspace build", "workspace:build")]];
 
 function filesFrom(value) {
 	const files = value === undefined ? [] : JSON.parse(value);
@@ -85,15 +88,22 @@ function markdown(cwd, files) {
 	}
 }
 
-function execute(step, cwd, env) {
+function execute(step, cwd, env, scenarioId) {
 	if (step.check) {
-		try { step.check(); return true; }
-		catch (error) { console.error(error.message); return false; }
+		try { step.check(); return { passed: true }; }
+		catch (error) { console.error(error.message); return { passed: false }; }
 	}
 	return new Promise(done => {
-		const child = spawn(step.file, step.args, { cwd, env, stdio: "inherit" });
-		child.once("error", error => { console.error(error.message); done(false); });
-		child.once("close", status => done(status === 0));
+		const results = testResults(step, cwd, env, scenarioId);
+		const child = spawn(results?.command ?? step.file, results?.args ?? step.args, {
+			cwd, env: results?.env ?? env, stdio: results?.pipe ? ["inherit", "pipe", "inherit"] : "inherit",
+		});
+		if (results?.pipe) results.observe(child.stdout);
+		child.once("error", error => console.error(error.message));
+		child.once("close", status => {
+			const passed = status === 0;
+			done({ passed, ...(results && { passedTests: results.finish(passed) }) });
+		});
 	});
 }
 
@@ -102,15 +112,17 @@ async function runBatches(batches, cwd, env, onStep) {
 	// measures their combined wall time.
 	const childEnv = { ...env };
 	delete childEnv.BROCCOLI_CHECK_TIMINGS_FILE;
+	delete childEnv.BROCCOLI_SCENARIO_ID;
 	delete childEnv.BROCCOLI_DOC_FILES;
 	delete childEnv.BROCCOLI_QUICK_FILES;
 	for (const lanes of batches) {
 		const results = await Promise.all(lanes.map(async lane => {
 			for (const step of lane) {
 				const started = performance.now();
-				const passed = await execute(step, cwd, childEnv);
+				const { passed, passedTests } = await execute(step, cwd, childEnv, env.BROCCOLI_SCENARIO_ID);
 				const durationMs = Math.round(performance.now() - started);
-				onStep({ name: step.name, durationMs, status: passed ? "passed" : "failed" });
+				onStep({ name: step.name, durationMs, status: passed ? "passed" : "failed",
+					...(passedTests?.length && { passedTests }) });
 				if (!passed) return false;
 			}
 			return true;

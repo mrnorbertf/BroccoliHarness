@@ -103,6 +103,17 @@ export function writeReport(state) {
 				lines.push(`- ${plain(step.name)} · ${step.status} · ${step.durationMs} ms`);
 			lines.push("");
 		}
+		if (event.scenarios?.length) {
+			lines.push("### Scenario evidence", "");
+			for (const row of event.scenarios) {
+				const label = plain(row.name ?? state.change);
+				const result = row.status === "manual" ? "Manual exception — " + plain(row.observation)
+					: row.status === "missing" ? "Missing passing test"
+					: plain(row.status) + " · " + plain(row.suite) + " · " + plain(row.test);
+				lines.push("- **" + label + "** — " + result);
+			}
+			lines.push("");
+		}
 		if (event.ds) lines.push(`**Interface checks** — ${plain(event.ds)}`, "");
 		lines.push(...screens(dir, event.evidence));
 	}

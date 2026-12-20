@@ -48,6 +48,8 @@ pnpm roles:updates
 
 The stage determines the [owner and supporting roles](docs/harness.md#role-assignments). Use `--roles` to require specific checks. The CLI also suggests useful roles. The [source registry](.agents/role-sources.yaml) links local roles to their upstream versions. The update check reads GitHub without changing the adaptations.
 
+For small application changes, give the test a title such as `[add-task] Reject blank titles`. The ordinary verification run attaches the result to the task. If you already use OpenSpec, match each scenario title. See [scenario evidence](docs/harness.md#scenario-evidence).
+
 ## Research and verification reports
 
 Use `--scope search,analogs` on a research task to [find sources and compare products](docs/harness.md#research-tools) with Agent Reach and REA. Run `pnpm workflow skills collect search,analogs` to preview the skills.

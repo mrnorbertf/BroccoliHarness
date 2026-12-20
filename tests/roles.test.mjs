@@ -164,7 +164,7 @@ test("Solo can complete multiple explicit checks, stale or cancelled results blo
 	run("work", "demo", "lead", "qa", "checking");
 	assert.match(fail("verify", "demo", "skip"), /finish/);
 	run("finish", "demo", "lead", "tested");
-	run("verify", "demo", "new evidence");
+	run("verify", "demo", "new evidence", "--manual", "Fixture review confirmed the retry contract");
 	fail("reclassify", "demo", "too late");
 	assert.match(fail("pass", "demo", "skip"), /release/);
 	finish("release");

@@ -102,8 +102,12 @@ export function planFor(state, cwd, force = false) {
 	// An unknown comparison still takes the legacy full-CI path. A known
 	// empty diff or planning-only change contradicts declared application work.
 	const implementation = implementationFiles(comparison);
-	const missingImplementation = implementation && state.scope?.some(scope => implementationScopes.has(scope))
+	const declared = state.scope?.some(scope => implementationScopes.has(scope));
+	const missingImplementation = implementation && declared
 		&& (!implementation.length || (state.implementationBaseline &&
 			state.implementationBaseline === fingerprint(cwd, implementation)));
+	// An existing checkpoint without scenarios keeps its previous contract.
+	const application = declared || implementation?.some(file => /^(apps|e2e|workspace)\//.test(file));
+	if (state.scenarios && (state.scenarios.length || application)) plan.scenarios = state.scenarios;
 	return { ...plan, project, files: files ?? [], missingImplementation: Boolean(missingImplementation) };
 }

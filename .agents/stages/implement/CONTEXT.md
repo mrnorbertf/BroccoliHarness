@@ -10,6 +10,8 @@ Read applicable skills from `pnpm workflow status ID`. If scope is missing, use 
 
 Apply the [design decisions](../../CONTEXT.md#design-system) to every UI, including harness tools. Return to design if those choices change.
 
+For application work, prefix a normal test title with the task ID, for example `[add-task] Reject blank titles`. If the task has an OpenSpec delta, match each scenario heading exactly. See [scenario evidence](../../../docs/harness.md#scenario-evidence) for Rust and examples. Do this in the test itself without asking the owner to maintain another list.
+
 Run affected tests only. Ask the lead for `pnpm workflow quick ID` during iteration or `pnpm workflow focused ID` when a complete low-risk candidate is ready. Leave CI to the lead. Report changed files, status, expected and actual focused checks, missing inputs, and contract versions for review.
 
 **Exit** — Targeted tests pass, the diff stays within scope, and tasks.md is updated where present. If assumptions change, revisit design.

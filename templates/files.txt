@@ -37,10 +37,12 @@
 .agents/scripts/role-plan.mjs
 .agents/scripts/role-updates.mjs
 .agents/scripts/roles.mjs
+.agents/scripts/scenario-evidence.mjs
 .agents/scripts/skill-updates.mjs
 .agents/scripts/skills.mjs
 .agents/scripts/task-worktree.mjs
 .agents/scripts/tasks.mjs
+.agents/scripts/test-results.mjs
 .agents/scripts/ui.mjs
 .agents/scripts/upstream.mjs
 .agents/scripts/verification-plan.mjs

@@ -10,6 +10,8 @@ Match the available skills to the diff. On scope changes run `pnpm workflow skil
 
 Give [contract](../../../.codex/agents/contract.toml) both API versions and the client list. The [reviewer](../../../.codex/agents/reviewer.toml) independently checks criteria and implementation. QA verifies service-side effects, including retry after commit. Record unproven criteria. The lead reviews results before CI.
 
+Check the [scenario evidence](../../../docs/harness.md#scenario-evidence) against the actual assertions. Use a manual exception only for a real observation that cannot be automated. Never turn a missing automated test into a manual claim.
+
 Inspect the [report](../../../docs/harness.md#workflow-reports) from each verification attempt. Match the screenshots and annotations to the acceptance criteria. Explain missing evidence and repeat affected checks when needed.
 
 **Exit** — Confirm mandatory scenarios and successful [risk-based verification](../../../docs/harness.md#verification-levels). Require full CI for integration and release. Record command, revision, environment, results, and gaps. Fix failures and verify again.
