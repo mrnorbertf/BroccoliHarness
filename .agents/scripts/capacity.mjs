@@ -1,3 +1,4 @@
+import { taskDirectory } from "./task-worktree.mjs";
 import { randomUUID } from "node:crypto";
 import { lstatSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { attempt, currentCrew, ensure, loadTask, sessionKey, taskIds } from "./tasks.mjs";
@@ -56,9 +57,20 @@ function save(queue) {
 	renameSync(tmp, file);
 }
 
+function requests() {
+	return regular(file) ? JSON.parse(readFileSync(file, "utf8")) : [];
+}
+
+export function checkQueuedEvent(state, event) {
+	if (!pooled()) return;
+	const prior = requests().find(row => row.change === state.change && row.eventId === event.eventId &&
+		row.attempt === attempt(state) && Date.now() - row.seen <= 300000);
+	ensure(!prior || prior.eventDigest === event.eventDigest, "Conflicting queued event ID");
+}
+
 export function withdraw(state, agent) {
-	if (!pooled() || !regular(file)) return false;
-	const queue = JSON.parse(readFileSync(file, "utf8"));
+	if (!pooled()) return false;
+	const queue = requests();
 	const remaining = queue.filter(row => row.change !== state.change ||
 		row.attempt !== attempt(state) || row.agent !== agent ||
 		state.history.slice(row.offset).some(e => e.agent === agent));
@@ -77,6 +89,9 @@ export function admit(state, actor, note, revision, candidate, ticket) {
 		ensure(agent !== "lead" && !state.history.some(e => e.agent === agent && e.role === "implementer"),
 			"Expected an independent reviewer");
 	if (agent === "lead") return true;
+	const pending = requests();
+	if (ticket) ensure(pending.some(row => row.ticket === ticket && row.change === change &&
+		row.agent === agent && row.attempt === attempt(state)), "Request withdrawn or stale. Read handoff");
 	const previous = currentCrew(state).get(agent);
 	if (previous?.action === "work") {
 		ensure(!previous.eventId, "Assignment already active");
@@ -93,14 +108,22 @@ export function admit(state, actor, note, revision, candidate, ticket) {
 			if (job.action === "work" && job.agent !== "lead") free--;
 	}
 	const now = Date.now();
-	const pending = regular(file) ? JSON.parse(readFileSync(file, "utf8")) : [];
+	const checked = new Map();
 	const queue = pending.filter(row => {
 		const task = tasks.get(row.change);
 		if (task?.status !== "active" || task.stage !== row.stage || attempt(task) !== row.attempt ||
 			now - row.seen > 300000 || task.history.slice(row.offset).some(e =>
 				e.agent === row.agent || (row.eventId && e.eventId === row.eventId))) return false;
+		if (row.change === change) return !row.eventId || row.revision === revision;
+		if (!row.eventId && !task.worktree) return true;
+		if (!checked.has(task)) {
+			try { checked.set(task, taskDirectory(task, true)); }
+			catch { checked.set(task, null); }
+		}
+		const directory = checked.get(task);
+		if (!directory) return false;
 		if (!row.eventId) return true;
-		try { return row.revision === (row.change === change ? revision : candidate(task)); }
+		try { return row.revision === candidate(directory); }
 		catch { return false; }
 	});
 	const index = queue.findIndex(row => row.change === change &&

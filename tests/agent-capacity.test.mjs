@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -103,4 +104,51 @@ test("Reject linked local queue and lock files before writing", async t => {
 		rmSync(path);
 	}
 	await work("one");
+});
+
+test("Queued event IDs cannot be reused by other client actions", async t => {
+	const { run, work, read } = await fixture(t);
+	await work("one");
+	const { stage, attempt, revision } = await read("two");
+	const emit = (action, agent, role) => run("event", "two", JSON.stringify({
+		id: "pending", stage, attempt, revision, action, agent, role, result: "Edit",
+	}));
+	await assert.rejects(emit("work", "other", "implementer"), /Queued/);
+	for (const action of ["block", "pass", "work"])
+		await assert.rejects(emit(action, "lead", "implementer"), /Conflicting/);
+});
+
+test("A withdrawn waiter cannot claim a replacement launch", async t => {
+	const { cwd, run, work } = await fixture(t);
+	await work("one");
+	const child = execFile(process.execPath, [".agents/scripts/workflow.mjs", "work", "two",
+		"worker", "implementer", "Edit", "--wait", "20"], { cwd });
+	t.after(() => child.kill("SIGKILL"));
+	let errors = "";
+	child.stderr.on("data", data => { errors += data; });
+	const closed = once(child, "close");
+	await once(child.stderr, "data");
+	child.kill("SIGSTOP");
+	try {
+		await run("cancel", "two", "worker", "Withdraw");
+		await run("finish", "one", "worker", "Done");
+		await work("two");
+	} finally { child.kill("SIGCONT"); }
+	assert.equal((await closed)[0], 1);
+	assert.match(errors, /withdrawn or stale/);
+});
+
+test("A queued manual request loses its place when the task branch changes", async t => {
+	const { cwd, run, work } = await fixture(t);
+	const git = (...args) => execFileSync("git", ["-c", "user.name=Fixture", "-c",
+		"user.email=test@example.invalid", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", ...args], { cwd });
+	git("init", "-b", "main");
+	git("add", ".");
+	git("commit", "-m", "Fixture");
+	await run("start", "four", "adaptive", "Fix typo", "--mode", "auto");
+	await work("one");
+	await assert.rejects(work("four"), /Queued/);
+	git("-C", ".work/trees/four", "switch", "--detach");
+	await run("finish", "one", "worker", "Done");
+	await work("two");
 });

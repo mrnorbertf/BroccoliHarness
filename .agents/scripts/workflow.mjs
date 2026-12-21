@@ -1,4 +1,4 @@
-import { admit, withdraw } from "./capacity.mjs";
+import { admit, checkQueuedEvent, withdraw } from "./capacity.mjs";
 import { adapt, clientEvent, handoff, withWriter } from "./adaptive-runtime.mjs";
 import { cleanupTree, createTree, sweepTrees, taskDirectory } from "./task-worktree.mjs";
 import { implementationBaseline, inheritedPaths } from "./verification-plan.mjs";
@@ -239,6 +239,7 @@ function run([action, id, ...args], ticket) {
 	if (action === "event") {
 		const event = clientEvent(state, sha, args);
 		if (!event) return console.log("Already recorded");
+		checkQueuedEvent(state, event);
 		action = event.action;
 		args = event.command;
 		if (event.usage) actor.usage = event.usage;
@@ -308,7 +309,7 @@ function run([action, id, ...args], ticket) {
 		args.length === 1 && note,
 		"Pass the goal, evidence or reason and next action as one argument",
 	);
-	if (action === "work" && !admit(state, actor, note, sha, task => revision(taskDirectory(task, true)), ticket))
+	if (action === "work" && !admit(state, actor, note, sha, revision, ticket))
 		return console.log("Already recorded");
 	let status = "active";
 	let verification;
