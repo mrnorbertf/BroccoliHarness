@@ -140,9 +140,44 @@ test("full retries prioritize a failing build and still require every gate after
 	const f = fixture(t);
 	const priority = { BROCCOLI_FAILED_CHECKS: "API build", BROCCOLI_REUSE: "API build,Playwright" };
 	assert.equal(f.run(["product", "ci"], { ...priority, FAIL: "build" }).status, 1);
-	assert.deepEqual(f.commands(), ["cargo build --locked"]);
+	const builds = ["cargo build --locked", "pnpm --filter web build", "pnpm dashboard:build"];
+	assert.deepEqual(f.commands().sort(), builds);
 	assert.equal(f.run(["product", "ci"], priority).status, 0);
-	assert.equal(f.commands()[1], "cargo build --locked");
-	assert.deepEqual(f.commands().slice(2, -1).sort(), ["pnpm --filter web build", "pnpm dashboard:build"]);
+	assert.deepEqual(f.commands().slice(3, -1).sort(), builds);
 	assert.equal(f.commands().at(-1), "pnpm exec playwright test");
+});
+
+test("[execution-cost] Prioritize failed CI lanes without serializing independent lanes", t => {
+	const f = fixture(t);
+	mkdirSync(join(f.cwd, "tests"));
+	writeFileSync(join(f.cwd, "tests", "fixture.test.mjs"), `
+		import fs from "node:fs";
+		const deadline = Date.now() + 5000;
+		while (!fs.readFileSync(process.env.TRACE, "utf8").includes("workspace:test")) {
+			if (Date.now() > deadline) throw new Error("Workspace blocked by Harness");
+			Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+		}
+	`);
+	const result = f.run(["harness", "check"], { BROCCOLI_FAILED_CHECKS: "Harness tests" });
+	assert.equal(result.status, 0, result.stdout + result.stderr);
+	assert.deepEqual(f.timings().map(step => step.name).sort(),
+		["Harness tests", "OpenSpec", "Workspace build", "Workspace tests"]);
+});
+
+test("[execution-cost] Run every required final CI check", t => {
+	const f = fixture(t);
+	const result = f.run(["product", "check"], {
+		BROCCOLI_FAILED_CHECKS: "Web checks", BROCCOLI_REUSE: "Rust tests", FAIL: "test",
+	});
+	assert.equal(result.status, 1);
+	assert.equal(f.timings().find(step => step.name === "Rust tests").status, "failed");
+	assert.equal(f.timings().find(step => step.name === "Web checks").status, "passed");
+});
+
+
+test("a failed formatting retry still stops before expensive checks", t => {
+	const f = fixture(t);
+	const result = f.run(["product", "check"], { BROCCOLI_FAILED_CHECKS: "Rust format", FAIL: "fmt" });
+	assert.equal(result.status, 1);
+	assert.deepEqual(f.commands(), ["pnpm spec:validate", "cargo fmt --all -- --check"]);
 });

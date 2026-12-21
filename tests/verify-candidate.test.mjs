@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, symlinkSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { withCargoCache } from "../.agents/scripts/cargo-cache.mjs";
 import { verifyCandidate } from "../.agents/scripts/verify-candidate.mjs";
 
 function fixture(t) {
@@ -31,11 +32,11 @@ function fixture(t) {
 		git(["ls-files", "--others", "--exclude-standard", "-z"], dir).split("\0").filter(Boolean)
 			.map(path => [path, readFileSync(join(dir, path), "utf8")]),
 	]);
-	const run = () => {
+	const run = (options = {}) => {
 		const prev = process.cwd();
 		try {
 			process.chdir(cwd);
-			return verifyCandidate({ env: process.env, revision, sha: revision() });
+			return verifyCandidate({ env: process.env, revision, sha: revision(), ...options });
 		} finally {
 			process.chdir(prev);
 		}
@@ -93,4 +94,82 @@ test("isolated checks retain their captured inputs when the source changes", (t)
 	assert.deepEqual(run(), { isolated: true, status: 0, kind: "passed" });
 	assert.notEqual(revision(), before);
 	assert.equal(git(["worktree", "list", "--porcelain"]), worktrees);
+});
+
+function product(t) {
+	const f = fixture(t);
+	f.put(".gitignore", "target/\n");
+	f.put("Cargo.lock", "# lock");
+	f.put("Cargo.toml", "[workspace]");
+	const options = {
+		source: f.cwd, candidate: f.cwd, env: { BROCCOLI_CARGO_CACHE: "1", PATH: process.env.PATH },
+		state: { change: "cache" }, versions: { Cargo: "1", rustc: "1" },
+	};
+	return { ...f, options };
+}
+
+test("[execution-cost] Reuse opt-in task-scoped Cargo artifacts", t => {
+	const { put, run, options } = product(t);
+	put("ci.cjs", `
+		const fs = require("node:fs");
+		const file = require("node:path").join(process.env.CARGO_TARGET_DIR, "artifact");
+		require("node:assert/strict").equal(fs.existsSync(file), process.env.EXPECT === "warm");
+		fs.writeFileSync(file, "compiled");
+		if (process.env.EXPECT !== "warm") process.exitCode = 7;
+	`);
+	const check = EXPECT => run({ ...options, env: { ...options.env, HOME: process.env.HOME, EXPECT },
+		plan: { project: "product", level: "full" } });
+	assert.equal(check("cold").status, 7);
+	assert.equal(check("warm").kind, "passed");
+});
+
+test("[execution-cost] Isolate verification and fall back safely when Cargo reuse is unavailable", t => {
+	const { cwd, put, options } = product(t);
+	const run = (overrides = {}) => withCargoCache({ ...options, ...overrides }, env => {
+		const dir = env.CARGO_TARGET_DIR;
+		if (dir && dir !== "explicit") writeFileSync(join(dir, "artifact"), "compiled");
+		return { kind: "passed", dir };
+	}).dir;
+	assert.equal(run({ env: {} }), undefined);
+	assert.equal(run({ env: { ...options.env, CI: "1" } }), undefined);
+	assert.equal(run({ env: { ...options.env, CARGO_TARGET_DIR: "explicit" } }), "explicit");
+	assert.equal(run({ state: { change: "release-test" } }), undefined);
+	const first = run();
+	assert.ok(first);
+	assert.equal(run(), first);
+	assert.notEqual(run({ state: { change: "other" } }), first);
+	assert.notEqual(run({ versions: { Cargo: "1", rustc: "2" } }), first);
+	withCargoCache(options, () => {
+		assert.equal(run(), undefined);
+		return { kind: "passed" };
+	});
+	writeFileSync(join(first, "artifact"), "corrupt");
+	const recovered = run();
+	assert.notEqual(recovered, first);
+	assert.equal(run(), recovered);
+	put("Cargo.lock", "# changed");
+	assert.notEqual(run(), recovered);
+	const cache = join(cwd, "target", "broccoli-verify");
+	rmSync(cache, { recursive: true });
+	symlinkSync(tmpdir(), cache);
+	assert.equal(run(), undefined);
+});
+
+test("Cargo replaces a sealed target with a read-only nested build directory", t => {
+	const { options } = product(t);
+	const build = () => withCargoCache(options, env => {
+		const deps = join(env.CARGO_TARGET_DIR, "debug", "deps");
+		mkdirSync(deps, { recursive: true });
+		return { kind: "passed", deps };
+	}).deps;
+	const first = build();
+	assert.equal(build(), first);
+	chmodSync(first, 0o500);
+	try {
+		const replacement = build();
+		assert.notEqual(replacement, first);
+		assert.equal(build(), replacement);
+	} finally {
+		chmodSync(first, 0o700);
+	}
 });

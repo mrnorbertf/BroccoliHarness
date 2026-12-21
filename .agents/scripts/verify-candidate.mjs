@@ -1,3 +1,4 @@
+import { withCargoCache } from "./cargo-cache.mjs";
 import { spawnSync } from "node:child_process";
 import {
 	appendFileSync, chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
@@ -145,7 +146,7 @@ function runCheck(cwd, env, revision, sha, isolated, plan, steps, reuse = []) {
 	return { isolated, status: 0, kind: "passed" };
 }
 
-export function verifyCandidate({ env, revision, sha, plan, steps = [], reuse = [] }) {
+export function verifyCandidate({ env, revision, sha, plan, steps = [], reuse = [], state, versions }) {
 	const source = realpathSync(process.cwd());
 	const cleanEnv = gitEnv(env);
 	const root = executeGit(source, cleanEnv, ["rev-parse", "--show-toplevel"]);
@@ -178,7 +179,10 @@ export function verifyCandidate({ env, revision, sha, plan, steps = [], reuse = 
 		}
 		if (revision(target) !== sha)
 			return { isolated: true, status: null, kind: "changed", detail: "Dependency setup changed the candidate" };
-		return runCheck(target, checkEnv, revision, sha, true, plan, steps, reuse);
+		const run = env => runCheck(target, env, revision, sha, true, plan, steps, reuse);
+		return plan?.project === "product"
+			? withCargoCache({ source, candidate: target, env: checkEnv, state, versions }, run)
+			: run(checkEnv);
 	} catch (error) {
 		return { isolated: true, status: null, kind: "isolation", detail: error.message };
 	} finally {

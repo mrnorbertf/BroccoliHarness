@@ -84,7 +84,7 @@ export function verifyTask({ state, cwd, sha, revision, inDirectory, actor, forc
 	}
 	ensure(!manual.length || plan.scenarios, "No scenario needs a manual observation");
 	const observations = exceptions ?? manualExceptions(manual, plan.scenarios ?? []);
-	const { level, reason, project, files } = plan;
+	const { level, reason, files } = plan;
 	console.log("Verification:", level, "·", reason);
 	if (plan.missingImplementation) {
 		delete state.focused;
@@ -128,8 +128,6 @@ export function verifyTask({ state, cwd, sha, revision, inDirectory, actor, forc
 			env.BROCCOLI_EVIDENCE_DIR = evidence.path;
 		}
 		env.BROCCOLI_DOC_FILES = docs(files);
-		if (level === "focused" && project === "product" && !env.CARGO_TARGET_DIR)
-			env.CARGO_TARGET_DIR = resolve(cwd, "target", "broccoli-verify");
 		const retry = cached ? previous.steps : [];
 		const last = level === "full" && state.history?.findLast(event =>
 			["verify", "integration"].includes(event.action));
@@ -138,7 +136,7 @@ export function verifyTask({ state, cwd, sha, revision, inDirectory, actor, forc
 			? last.verification.steps : retry;
 		env.BROCCOLI_FAILED_CHECKS = priority.filter(step => step?.status === "failed" && typeof step.name === "string").map(step => step.name).join(",");
 		const reuse = retry.filter(step => step.status === "reused" && step.name !== "Frozen install");
-		check = inDirectory(cwd, () => verifyCandidate({ env, revision, sha, plan, steps, reuse }));
+		check = inDirectory(cwd, () => verifyCandidate({ env, revision, sha, plan, steps, reuse, state, versions }));
 	}
 	if (check.kind === "failed" && state.adaptive)
 		check.detail = [check.detail, failureContext(state, level, steps)].filter(Boolean).join(". ");

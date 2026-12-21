@@ -120,7 +120,12 @@ async function runBatches(batches, cwd, env, onStep, reuse = []) {
 	};
 	const ordered = batches.flatMap(batch => {
 		const lanes = batch.map(lane => lane.filter(pending)).filter(lane => lane.length);
-		return [lanes.filter(failed), lanes.filter(lane => !failed(lane))];
+		// Only cheap failures warrant a barrier. Start failed suites and builds
+		// first, then launch their independent peers without waiting.
+		const retry = lanes.filter(failed);
+		const cheap = lane => lane.every(step => step.check || [spec, roadmap, rustFormat].includes(step) ||
+			productChecks.some(check => check.includes(step)));
+		return [retry.filter(cheap), [...retry.filter(lane => !cheap(lane)), ...lanes.filter(lane => !failed(lane))]];
 	});
 	// A nested test or generated project has its own runs. The parent step
 	// measures their combined wall time.
