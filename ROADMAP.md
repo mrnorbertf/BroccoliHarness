@@ -10,9 +10,6 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Next
 
-- `agent-capacity` (after adaptive-execution) P1. Share specialist slots across parallel tasks and verify how work queues and resumes when all slots are occupied.
-- `knowledge-feedback` (after adaptive-execution) P1. Promote confirmed lessons into the applicable skills, guides and references and verify that subsequent tasks can find them.
-- `mode-evals` (after adaptive-execution) P1. Run the same live tasks in Solo, Auto and Team and compare accepted outcomes, time and observed costs.
 - `pilot-reading-list` (after pilot-workflow) P1. Run the [first application scenario](docs/architecture.md#first-application-pilot) with PostgreSQL, two users, concurrent updates, lost responses, retries, deletion, migration and recovery.
 - `architecture-boundaries` (after pilot-reading-list) P1. Fail CI on forbidden imports, dependency cycles, bypassed access checks and incompatible contracts using positive and negative fixtures from the pilot.
 
@@ -28,6 +25,7 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Done
 
+- `adaptive-delivery` (after adaptive-execution) P1. Use `agent-capacity` to share specialist slots across parallel tasks and verify how work queues and resumes when all slots are occupied. Use `knowledge-feedback` to promote confirmed lessons into the applicable skills, guides and references and verify that subsequent tasks can find them. Use `mode-evals` to run the same live tasks in Solo, Auto and Team and compare accepted outcomes, time and observed costs. [Adaptive evaluation plan](docs/adaptive-evals.md). · pnpm check:ci ✓ 2026-12-21
 - `adaptive-execution` P0. Prove planner-authority by showing an independent recommendation before applying overrides and recording the reasons for them. Preserve change-attribution through rebase by distinguishing upstream changes from the task's own changes and requiring full integration CI. Capture execution-telemetry for elapsed time, wait time, models, tokens and observed costs. Use ci-incremental to speed up retries while preserving the full integration gate. [Repeat measurements on real tasks](docs/adaptive-evals.md#real-task-replay) and compare the results. · pnpm check:ci ✓ 2026-12-21
 - `adaptive-workflows` (after solo-overhead, real-world-baseline, acceptance-integrity) P1. Ship one read-only planner for chat and Workspace that honors explicit choices. Use context-budget, skill-selection, project-guides, reference-selection and project-learning to limit context. Test agent-selection, model-routing, workflow-replanning and parallel-awareness as risk changes. Preserve identity and valid evidence through agent-lifecycle events, stage-transitions, context-handoff and execution-recovery. Enforce quality-gates and review-independence across modes, rejecting stale checks during verification-reuse, verification-scheduling and integration-awareness checks. Run adaptive-evals on small, medium and complex tasks comparing plain, knowledge-only, current and adaptive workflows across Solo, Auto and Team. Include recovery, interventions, quality, time and model costs per accepted result with retries and escalation. Test cheaper models under identical gates. · pnpm check:ci ✓ 2026-12-20
 - `real-world-baseline` (after solo-overhead) P0. Report anonymized execution-metrics and quality-baseline from two real projects. Measure time, cost, context, retries, rework and independently accepted outcomes. Identify missing data. · pnpm check:ci ✓ 2026-12-20
