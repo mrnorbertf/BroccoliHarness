@@ -87,3 +87,22 @@ Report each observation once. Retry transmission with the identical event ID and
 The local Workspace journal records measurements automatically for newly dispatched runs. The task snapshot exposes them as `runs[].usage`. Queue wait covers enqueue to dispatch, and execution time uses the Codex turn duration when provided or local elapsed time from dispatch to the adapter result. A value of `null` marks an unavailable observation. A measured zero stays zero.
 
 The model is the identifier confirmed by the session response. For a fresh thread, Workspace keeps the latest cumulative token snapshot for the active turn. Cached input is already part of input. Resumed threads leave token counts unavailable because the protocol can include usage from earlier turns. Cost is unavailable. Usage measurements contain only compact fields from the protocol and local timing.
+
+## Shared specialist slots
+
+To limit simultaneous specialist assignments in one initiating checkout, set a positive integer while workflow commands are idle.
+
+```sh
+mkdir -p .work
+printf '2\n' > .work/specialist-limit
+```
+
+This local setting covers manual and adaptive workflows. Without it, commands behave as before. It is independent of the planner’s `--max-agents` estimate. Lead assignments are free. Reviewers use ordinary slots and must still meet independence requirements. Waiting never changes a task’s mode or gates.
+
+Use `work` or a client launch event with the intended agent ID before dispatching specialist work. Wait for success before proceeding. The runner coordinates recorded assignments only. A client that reports launches after dispatch must pause those workers itself.
+
+Append `--wait 120` to `work` or `event` to wait up to 120 seconds and retry automatically with locks released between attempts. The maximum is 3600 seconds. Use the same agent, role and note for a retry. Finish or cancel before changing assignments.
+
+When full without a wait, or after timeout, the command exits unsuccessfully with a queue position. Retry the same command or identical event after a short delay. Retry at least once every five minutes to keep the place. Later requests cannot claim an earlier request’s place. If abandoning a queued request, use `pnpm workflow cancel ID AGENT "Withdraw request"`. A queued request records no work or stage evidence. Read a fresh handoff after a stage, attempt or client revision change.
+
+The next admission counts active assignments in saved checkpoints. Finish or cancel a launched worker explicitly, even after a client disconnect. Slow work never expires. A block ends the attempt, so stop workers before blocking. Local SQLite locks release on process exit. After an interrupted command, check handoff and retry the same request. To disable the pool, drain active assignments, withdraw pending requests and remove `.work/specialist-limit` and `.work/specialist-queue.json` while idle.

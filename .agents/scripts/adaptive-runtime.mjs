@@ -1,3 +1,4 @@
+import { pooled, withCapacity } from "./capacity.mjs";
 import { validateUsage } from "./usage.mjs";
 import { spawnSync } from "node:child_process";
 import { createInterface } from "node:readline";
@@ -98,6 +99,7 @@ export function withWriter(args, run) {
 		!["start", "event", "replan", "work", "finish", "cancel", "block", "resume", "back",
 			"reclassify", "pass", "verify", "focused", "merge"].includes(action)) return run(args);
 	mkdirSync(".work", { recursive: true });
+	if (pooled()) return withCapacity(args, run);
 	const path = ".work/" + id + ".writer";
 	try { writeFileSync(path, String(process.pid), { flag: "wx" }); }
 	catch (error) {

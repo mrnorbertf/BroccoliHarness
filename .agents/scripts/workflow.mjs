@@ -1,3 +1,4 @@
+import { admit, withdraw } from "./capacity.mjs";
 import { adapt, clientEvent, handoff, withWriter } from "./adaptive-runtime.mjs";
 import { cleanupTree, createTree, sweepTrees, taskDirectory } from "./task-worktree.mjs";
 import { implementationBaseline, inheritedPaths } from "./verification-plan.mjs";
@@ -133,7 +134,7 @@ function saveCheck(file, state) {
 	renameSync(temp, file);
 }
 
-function run([action, id, ...args]) {
+function run([action, id, ...args], ticket) {
 	if (action === "cleanup" && !id) return sweepTrees();
 	if (action === "check") {
 		console.log("ROADMAP.md", readRoadmap().items.size);
@@ -278,6 +279,9 @@ function run([action, id, ...args]) {
 		const agent = args.shift();
 		ensure(agent && agentId.test(agent), "Invalid agent ID");
 		const previous = crew.get(agent);
+		if (action === "cancel" && previous?.action !== "work" &&
+			args.length === 1 && args[0].trim() && withdraw(state, agent))
+			return console.log("Queued request withdrawn");
 		const role = action === "work" ? args.shift() : previous?.role;
 		const external = state.adaptive && stage === "verify" && role === "reviewer" && state.roles?.includes(role);
 		ensure(state.mode !== "solo" || agent === "lead" || external, "Solo allows only lead");
@@ -304,6 +308,8 @@ function run([action, id, ...args]) {
 		args.length === 1 && note,
 		"Pass the goal, evidence or reason and next action as one argument",
 	);
+	if (action === "work" && !admit(state, actor, note, sha, task => revision(taskDirectory(task, true)), ticket))
+		return console.log("Already recorded");
 	let status = "active";
 	let verification;
 	let result = note;
