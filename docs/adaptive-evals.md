@@ -175,3 +175,38 @@ The following totals sum attempts, including failures and retries. Elapsed time 
 | Team | 3/5 | 20 | 855.995 | Unavailable | Unavailable | Unavailable |
 
 The 19 Team sessions with token records report a subtotal of 144,652 uncached input, 895,325 cached input and 8,294 output. One architect session from the first medium Team attempt lacks all three token counts. The subtotal is a lower bound on recorded Team usage.
+
+### Execution-cost replay
+
+The replay repeated the three anonymized cases above in Solo, Auto and Team. For each case, both sets of records match on task ID, input fingerprint, shared prompt fingerprint, grader fingerprint, model (`gpt-6.3-astra`) and effort (low). The shared fingerprint covers the common brief and instructions. Stage-specific prompts changed with bounded source context and independent verifier handoffs. Both sets were evaluated separately with `node scripts/mode-evals.mjs --report`.
+
+| Case | Mode | Before elapsed (s) | Replay elapsed (s) | Before → replay outcome |
+| --- | --- | ---: | ---: | --- |
+| Small cards | Solo | 71.817 | 56.506 | Delivered → delivered |
+| Small cards | Auto | 76.551 | 51.136 | Delivered → delivered |
+| Small cards | Team | 122.358 | 79.977 | Delivered → delivered |
+| Medium receipt | Solo | 88.327 | 84.541 | Delivered → delivered |
+| Medium receipt | Auto | 133.016 | 97.034 | Delivered → delivered |
+| Medium receipt | Team | 273.833 | 128.163 | Architect session failed → delivered |
+| Medium receipt | Team retry | 143.395 | — | Delivered → no retry needed |
+| Complex workout | Solo | 126.220 | 90.250 | Delivered → delivered |
+| Complex workout | Auto | 134.276 | 95.925 | QA declined → QA declined |
+| Complex workout | Auto retry | 147.038 | 88.361 | QA declined → QA declined |
+| Complex workout | Team | 153.275 | 117.214 | No affirmative QA verdict → QA declined |
+| Complex workout | Team retry | 163.134 | 102.426 | Delivered → QA declined |
+
+All nine first attempts were faster. Solo, Auto and Team first attempts took 286.364 → 231.297 s, 343.843 → 244.095 s and 549.466 → 325.354 s respectively. First-attempt deliveries changed from 6/9 to 7/9. Including retries, the baseline delivered 8/9 case-mode pairings and the replay delivered 7/9. The replay gained a first-attempt Team delivery for receipt and lost the Team delivery for workout.
+
+On cases delivered on the first attempt in both rounds, the Solo comparison covers all three cases (286.364 → 231.297 s), Auto covers cards and receipt (209.567 → 148.170 s), and Team covers cards (122.358 → 79.977 s). Uncached input in those matched successes changed from 64,469 to 60,010 in Solo, 45,649 to 44,621 in Auto and 28,213 to 28,288 in Team. These comparisons exclude failures and retries.
+
+Each column pair in the totals below is baseline → replay. Phase counts cover entered stages, including ones that stopped early. Command counts cover completed model command executions recorded by the replay. The baseline did not capture them.
+
+| Mode | Delivered / attempts | Elapsed (s) | Uncached input | Cached input | Output | Phases / sessions | Replay commands / context reuses |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Solo | 3/3 → 3/3 | 286.364 → 231.297 | 64,469 → 60,010 | 453,495 → 252,367 | 4,416 → 3,017 | 15/8 → 15/8 | 7/3 |
+| Auto | 2/4 → 2/4 | 490.881 → 332.456 | 107,661 → 101,793 | 715,433 → 367,630 | 7,000 → 4,433 | 18/14 → 18/14 | 8/7 |
+| Team | 3/5 → 2/4 | 855.995 → 427.780 | Unavailable → 128,488 | Unavailable → 456,117 | Unavailable → 5,616 | 21/20 → 18/17 | 11/9 |
+
+All four workout attempts that reached QA in the replay passed the held-out check (1/1). Each QA session exited normally and returned a verdict classified as `verify-qa-declined`, which means the response began with `BLOCKED`. The records preserve the classification and candidate checks but omit the rationale. The coordinator stopped before full verification and delivery, and the required reviewer ran on the delivered Solo workout case.
+
+Context reuses count reuse of the assembled local context within an attempt. Cached token counts come from the provider and reflect the input it served from cache. Usage and elapsed time are observations from this small serial replay, with different stage prompts, model responses, retry paths, scheduling and cache conditions. The Team baseline omits tokens from one failed architect session. Billed cost, cost per accepted outcome and queue wait remain unavailable. This replay cannot isolate the contribution of context reuse, verification scheduling, Cargo artifacts or synthetic fixture caching.
