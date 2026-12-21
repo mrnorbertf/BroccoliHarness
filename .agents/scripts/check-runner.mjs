@@ -156,6 +156,22 @@ function assertProject(project) {
 	if (project !== "harness" && project !== "product") throw new Error("Expected harness or product");
 }
 
+function fullBatches(project, textCheck) {
+	const product = project === "product";
+	return {
+		check: [[[spec], ...(textCheck ? [textCheck] : [])],
+			product ? [...productChecks, ...rust, [web]] : [[harnessTests], ...workspace]],
+		ci: product ? [[[dashboard], [webBuild], [apiBuild]], [[playwright]]] : [[[bootstrap]]],
+	};
+}
+
+export function requiredFullChecks(project, cwd, env) {
+	assertProject(project);
+	const docs = documentation(cwd).length || filesFrom(env.BROCCOLI_DOC_FILES).some(file => file.endsWith(".md"));
+	const batches = fullBatches(project, docs ? [{ name: "Markdown" }] : null);
+	return [...batches.check, ...batches.ci].flat(2).map(step => step.name);
+}
+
 export async function runChecks({
 	cwd = process.cwd(), env = process.env, project, groups, mode = "focused", reuse, onStep = () => {},
 }) {
@@ -168,16 +184,8 @@ export async function runChecks({
 	const files = allDocs ? [...new Set([...documentation(cwd), ...changedDocs])] : changedDocs;
 	const textCheck = [{ name: "Markdown", check: () => markdown(realpathSync(cwd), files) }];
 	const docs = [[spec], [roadmap], textCheck];
-	if (mode === "check") {
-		const lanes = product ? [...productChecks, ...rust, [web]] : [[harnessTests], ...workspace];
-		const preparation = [[spec]];
-		if (files.length) preparation.push(textCheck);
-		return runBatches([preparation, lanes], cwd, env, onStep);
-	}
-	if (mode === "ci") {
-		const batches = product ? [[[dashboard], [webBuild], [apiBuild]], [[playwright]]] : [[[bootstrap]]];
-		return runBatches(batches, cwd, env, onStep);
-	}
+	if (mode === "check" || mode === "ci")
+		return runBatches(fullBatches(project, files.length ? textCheck : null)[mode], cwd, env, onStep);
 	if (mode === "quick") {
 		if (groups.some(group => !product || (group !== "web" && group !== "rust")))
 			throw new Error("Unknown quick check group");

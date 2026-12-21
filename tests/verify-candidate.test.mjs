@@ -173,3 +173,43 @@ test("Cargo replaces a sealed target with a read-only nested build directory", t
 		chmodSync(first, 0o700);
 	}
 });
+
+test("standard full CI needs fresh passing results even after replacing the candidate scripts", t => {
+	const { put, git, run } = fixture(t);
+	const runner = "node .agents/scripts/check-runner.mjs harness";
+	put("package.json", JSON.stringify({ name: "broccoli-harness", scripts: {
+		"check:project": runner + " check",
+		"check:ci:project": "pnpm check:project && " + runner + " ci",
+		"check:ci": "node .agents/scripts/preflight.mjs --run check:ci:project",
+	} }));
+	git(["add", "package.json"]);
+	git(["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "standard baseline"]);
+	const state = { verificationBase: git(["rev-parse", "HEAD"]).trim() };
+	const names = ["OpenSpec", "Harness tests", "Workspace tests", "Workspace build", "Generated project and browser"];
+	const bin = mkdtempSync(join(tmpdir(), "broccoli-test-results-"));
+	t.after(() => rmSync(bin, { recursive: true, force: true }));
+	writeFileSync(join(bin, "pnpm"), `#!${process.execPath}
+const rows = JSON.parse(process.env.ROWS);
+if (rows.length) rows[0].passedTests = ["x".repeat(70000)];
+for (const row of rows) require("node:fs").appendFileSync(process.env.BROCCOLI_CHECK_TIMINGS_FILE,
+	JSON.stringify({durationMs: 1, status: "passed", ...row}) + "\\n");
+`, { mode: 0o755 });
+	const check = (rows, baseline = state) => run({
+		state: baseline, plan: { project: "harness", level: "full" },
+		env: { ...process.env, PATH: bin + ":" + process.env.PATH, ROWS: JSON.stringify(rows) },
+	});
+	const complete = names.map(name => ({ name }));
+	assert.equal(check([], {}).kind, "failed");
+	assert.equal(check(complete).kind, "passed");
+	put("README.md", "Documentation");
+	assert.equal(check(complete).kind, "failed");
+	complete.push({ name: "Markdown" });
+	assert.equal(check(complete).kind, "passed");
+	put("package.json", JSON.stringify({ scripts: { "check:ci": "node -v" } }));
+	assert.equal(check([]).kind, "failed");
+	assert.equal(check(complete.slice(1)).kind, "failed");
+	for (const status of ["failed", "reused"])
+		assert.equal(check([...complete, { name: "Harness tests", status }]).kind, "failed");
+	assert.equal(check([{ name: "Custom", status: "failed" }], {}).kind, "failed");
+	assert.equal(check([], {}).kind, "passed");
+});

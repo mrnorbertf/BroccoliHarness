@@ -1,3 +1,5 @@
+import { requiredFullChecks } from "./check-runner.mjs";
+import { standardProject } from "./verification-plan.mjs";
 import { withCargoCache } from "./cargo-cache.mjs";
 import { spawnSync } from "node:child_process";
 import {
@@ -97,8 +99,24 @@ if (import.meta.main) {
 	process.exitCode = passed ? 0 : 1;
 }
 
-function runCheck(cwd, env, revision, sha, isolated, plan, steps, reuse = []) {
+function fullContract(cwd, env, base) {
+	// Candidate edits cannot opt an established standard project out of its gates.
+	if (/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(base)) {
+		const pkg = executeGit(cwd, env, ["show", base + ":package.json"]);
+		if (pkg.status === 0) {
+			const project = standardProject(JSON.parse(pkg.stdout));
+			if (project) return requiredFullChecks(project, cwd, env);
+		}
+	}
+	const file = join(cwd, "package.json");
+	const project = existsSync(file) && standardProject(JSON.parse(readFileSync(file, "utf8")));
+	return project ? requiredFullChecks(project, cwd, env) : [];
+}
+
+function runCheck(cwd, env, revision, sha, isolated, plan, steps, reuse = [], base) {
 	const focused = plan?.level === "focused";
+	const required = focused ? [] : fullContract(cwd, env, base);
+	const first = steps.length;
 	const command = focused ? process.execPath : "pnpm";
 	// Older or customized candidates run their own CLI without partial reuse.
 	if (!focused || (reuse.length && !["check-runner.mjs", "verify-candidate.mjs"].every(file =>
@@ -118,9 +136,13 @@ function runCheck(cwd, env, revision, sha, isolated, plan, steps, reuse = []) {
 			env: { ...env, BROCCOLI_CHECK_TIMINGS_FILE: timingFile },
 		});
 		const info = lstatSync(timingFile, { throwIfNoEntry: false });
-		if (info?.isFile() && info.size && info.size < 65536) {
+		if (info && (!info.isFile() || info.size > 64 * 1024 ** 2))
+			return { isolated, status: result.status, kind: "failed", detail: "Invalid check report" };
+		if (info?.size) {
 			for (const line of readFileSync(timingFile, "utf8").trim().split("\n")) {
 				const { name, durationMs, status, passedTests } = JSON.parse(line);
+				if (!focused && status !== "passed" && status !== "failed")
+					return { isolated, status: result.status, kind: "failed", detail: "Invalid full CI result for " + name };
 				if (status === "reused") {
 					const original = reuse.find(step => step.name === name);
 					if (!original) throw new Error("Unexpected reused check");
@@ -131,11 +153,11 @@ function runCheck(cwd, env, revision, sha, isolated, plan, steps, reuse = []) {
 					if (status === "passed" && Array.isArray(passedTests) &&
 						passedTests.every(test => typeof test === "string")) step.passedTests = passedTests;
 					steps.push(step);
-				}
+				} else if (!focused) return { isolated, status: result.status, kind: "failed", detail: "Malformed full CI result" };
 			}
 		} else {
 			steps.push({ name: focused ? "Focused checks" : "Full CI", durationMs: Math.round(performance.now() - start),
-				status: result.status === 0 ? "passed" : "failed" });
+				status: result.status === 0 && !required.length ? "passed" : "failed" });
 		}
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
@@ -143,6 +165,13 @@ function runCheck(cwd, env, revision, sha, isolated, plan, steps, reuse = []) {
 	if (revision(cwd) !== sha) return { isolated, status: result.status, kind: "changed" };
 	if (result.status !== 0)
 		return { isolated, status: result.status, kind: "failed", ...(result.signal ? { detail: result.signal } : {}) };
+	if (!focused) {
+		const current = steps.slice(first);
+		const missing = required.filter(name => !current.some(step => step.name === name && step.status === "passed"));
+		if (missing.length || current.some(step => step.status === "failed"))
+			return { isolated, status: 0, kind: "failed", detail: missing.length
+				? "Missing passing CI results for " + missing.join(", ") : "CI reported failed checks" };
+	}
 	return { isolated, status: 0, kind: "passed" };
 }
 
@@ -152,7 +181,7 @@ export function verifyCandidate({ env, revision, sha, plan, steps = [], reuse = 
 	const root = executeGit(source, cleanEnv, ["rev-parse", "--show-toplevel"]);
 	const head = executeGit(source, cleanEnv, ["rev-parse", "--verify", "HEAD"]);
 	if (root.status !== 0 || head.status !== 0 || realpathSync(root.stdout.toString("utf8").trimEnd()) !== source)
-		return runCheck(source, cleanEnv, revision, sha, false, plan, steps);
+		return runCheck(source, cleanEnv, revision, sha, false, plan, steps, [], state?.verificationBase);
 
 	const parent = realpathSync(mkdtempSync(join(tmpdir(), "broccoli-verify-")));
 	const target = join(parent, "candidate");
@@ -179,7 +208,7 @@ export function verifyCandidate({ env, revision, sha, plan, steps = [], reuse = 
 		}
 		if (revision(target) !== sha)
 			return { isolated: true, status: null, kind: "changed", detail: "Dependency setup changed the candidate" };
-		const run = env => runCheck(target, env, revision, sha, true, plan, steps, reuse);
+		const run = env => runCheck(target, env, revision, sha, true, plan, steps, reuse, state?.verificationBase);
 		return plan?.project === "product"
 			? withCargoCache({ source, candidate: target, env: checkEnv, state, versions }, run)
 			: run(checkEnv);

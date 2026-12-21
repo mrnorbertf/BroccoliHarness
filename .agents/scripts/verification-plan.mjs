@@ -119,6 +119,14 @@ export function implementationBaseline(cwd, base) {
 	return files?.length ? fingerprint(cwd, files) : undefined;
 }
 
+export function standardProject(pkg) {
+	const project = pkg?.name === "broccoli-harness" ? "harness" : "product";
+	const runner = "node .agents/scripts/check-runner.mjs " + project;
+	if (pkg?.scripts?.["check:ci:project"] === "pnpm check:project && " + runner + " ci" &&
+		pkg.scripts["check:project"] === runner + " check" &&
+		pkg.scripts["check:ci"] === "node .agents/scripts/preflight.mjs --run check:ci:project") return project;
+}
+
 export function planFor(state, cwd, force = false) {
 	const config = join(cwd, "package.json");
 	let pkg;
@@ -128,7 +136,6 @@ export function planFor(state, cwd, force = false) {
 	const comparison = comparePaths(cwd, state.verificationBase);
 	const { owned, full: ancestry } = attribution(cwd, state.verificationBase, state, comparison);
 	const files = comparison?.files;
-	const runner = "node .agents/scripts/check-runner.mjs " + project;
 	let plan = selectChecks(project, files);
 	if (force || state.roles?.includes("release") || /^release(?:-|$)/.test(state.change))
 		plan = full("Explicit full or release verification");
@@ -137,9 +144,7 @@ export function planFor(state, cwd, force = false) {
 	else if (ancestry) plan = full(ancestry);
 	else if (comparison?.merged)
 		plan = full("Merged history requires composed verification");
-	else if (pkg?.scripts?.["check:ci:project"] !== "pnpm check:project && " + runner + " ci" ||
-		pkg.scripts["check:project"] !== runner + " check" ||
-		pkg.scripts["check:ci"] !== "node .agents/scripts/preflight.mjs --run check:ci:project")
+	else if (!standardProject(pkg))
 		plan = full("Legacy or custom check commands");
 	else if (state.scope?.some(scope => ["api", "mcp", "ai"].includes(scope)))
 		plan = full("Contract or product agent scope");

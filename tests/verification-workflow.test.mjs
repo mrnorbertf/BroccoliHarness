@@ -1,3 +1,4 @@
+import { requiredFullChecks } from "../.agents/scripts/check-runner.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -43,7 +44,10 @@ function workflowFixture(t, partial) {
 case "$1" in
   --version) echo '11.25.0';;
   install) [ "$2" = --frozen-lockfile ];;
-  check:ci) printf 'full\n' >> "$FIXTURE_LOG"; [ ! -f "$FIXTURE_FAIL_FULL" ];;
+  check:ci) printf 'full\n' >> "$FIXTURE_LOG"
+    [ ! -f "$FIXTURE_FAIL_FULL" ] || exit 1
+    printf '%s\n' '${requiredFullChecks("product", project, {}).map(name =>
+		JSON.stringify({ name, durationMs: 1, status: "passed" })).join("\n")}' >> "$BROCCOLI_CHECK_TIMINGS_FILE";;
   spec:validate) echo spec >> "$FIXTURE_LOG"; [ ! -f "$FIXTURE_FAIL_FOCUSED" ];;
   roadmap) echo roadmap >> "$FIXTURE_LOG"; sleep 0.3;;
   *) exit 2;;

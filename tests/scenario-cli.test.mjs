@@ -1,6 +1,7 @@
+import { requiredFullChecks } from "../.agents/scripts/check-runner.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import test from "node:test";
@@ -31,15 +32,21 @@ function fixture(t, compact = false) {
 	for (const executable of ["cargo", "rustc", "pnpm"]) {
 		const version = executable === "pnpm" ? "11.25.0" : "1.98.0";
 		writeFileSync(join(bin, executable),
-			'#!/bin/sh\ncase "$1" in --version) echo ' + version + ';; install) [ "$2" = --frozen-lockfile ];; check:ci) exec node .agents/scripts/check-runner.mjs;; *) exit 2;; esac\n',
+			'#!/bin/sh\ncase "$1" in --version) echo ' + version + ';; install) [ "$2" = --frozen-lockfile ];; check:ci) exec node .agents/scripts/check-runner.mjs full;; *) exit 2;; esac\n',
 			{ mode: 0o755 });
 	}
+	copyFileSync(join(project, ".agents/scripts/check-runner.mjs"), join(project, ".agents/scripts/fixture-runner.mjs"));
 	writeFileSync(join(project, ".agents/scripts/check-runner.mjs"), [
-		'import { appendFileSync, readFileSync } from "node:fs";',
+		'export { requiredFullChecks } from "./fixture-runner.mjs";',
+		'if (import.meta.main) {',
+		'const { appendFileSync, readFileSync } = await import("node:fs");',
+		`if (process.argv[2] === "full") for (const name of ${JSON.stringify(requiredFullChecks("product", project, {}).filter(name => name !== "Web checks"))})`,
+		'  appendFileSync(process.env.BROCCOLI_CHECK_TIMINGS_FILE, JSON.stringify({ name, durationMs: 1, status: "passed" }) + "\\n");',
 		'const passedTests = JSON.parse(readFileSync("apps/web/src/scenario-fixture.json"));',
 		'appendFileSync(process.env.BROCCOLI_CHECK_TIMINGS_FILE, JSON.stringify({',
 		'  name: "Web checks", durationMs: 1, status: "passed", passedTests,',
 		'}) + "\\n");',
+		'}',
 	].join("\n"));
 	const git = (...args) => invoke(project, "git", [
 		"-c", "core.hooksPath=/dev/null", "-c", "user.name=Fixture",
