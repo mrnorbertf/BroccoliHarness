@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { chmod, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, readdir, symlink, truncate, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -38,6 +38,7 @@ test("[execution-cost] Invalidate changed fixture inputs and recover from cache 
   const file = join(cache, (await readdir(cache))[0]);
   await chmod(file, 0o600);
   await writeFile(file, "broken");
+  await chmod(file, 0o400);
   assert.equal((await load("red")).toString(), "red");
   await rm(file);
   await load("red");
@@ -54,4 +55,31 @@ test("Concurrent synthetic generators publish complete bytes only", async (t) =>
   }
   assert.equal((await readdir(cache)).length, 1);
   await assert.rejects(syntheticFixture(cache, "clip", async () => ({ passed: true })), TypeError);
+});
+
+test("Unsafe or unavailable caches leave unrelated files alone", async (t) => {
+  const cache = await setup(t);
+  const other = await setup(t);
+  const target = join(other, "data");
+  await writeFile(target, "private");
+  let calls = 0;
+  const load = (dir) => syntheticFixture(dir, "input", async () => Buffer.from(String(++calls)));
+  await load(cache);
+  const file = join(cache, (await readdir(cache))[0]);
+  await chmod(file, 0o600);
+  await truncate(file, 20 * 1024 * 1024);
+  await chmod(file, 0o400);
+  assert.equal(String(await load(cache)), "2");
+  await rm(file);
+  await symlink(target, file);
+  assert.equal(String(await load(cache)), "3");
+  assert.equal(await readFile(target, "utf8"), "private");
+  assert.equal(await readFile(file, "utf8"), "private");
+  const link = join(cache, "link");
+  await symlink(other, link);
+  assert.equal(String(await load(link + "/")), "4");
+  assert.equal(String(await load(target)), "5");
+  await chmod(other, 0o755);
+  assert.equal(String(await load(other)), "6");
+  assert.deepEqual(await readdir(other), ["data"]);
 });
