@@ -23,11 +23,11 @@ For every UI task, including internal tools, templates, and the monitor, apply t
 
 ## Delegation
 
-Inspect the request and code first. The lead previews the [project plan](docs/adaptive-planning.md) with `node .agents/scripts/plan.mjs "Goal"`, honors explicit choices and starts `pnpm workflow start ID adaptive "Goal"` with matching options. A solo developer can use any [mode](.agents/CONTEXT.md#mode-and-agents).
+Inspect the request and code first. The lead previews the [project plan](docs/adaptive-planning.md) with `node .agents/scripts/plan.mjs "Goal"`, honors explicit choices and starts `pnpm workflow start ID adaptive "Goal"` with the same file hints and constraints. Let the planner choose mode, size and route by default. For owner choices add `--source owner`. For an agent override add `--source agent --reason "Why this task needs a different plan"` with concrete evidence. A solo developer can use any [mode](.agents/CONTEXT.md#mode-and-agents).
 
 Follow mandatory local instructions and existing approval limits. Read the current contract and relevant excerpts. Reuse confirmed criteria. On transfer use `pnpm workflow handoff ID` and share only the assigned scope, constraints and required evidence.
 
-- **Solo** for local work. Keep planning for changes to access rules or concurrent writes, even in one file. For a small, understood change use `--mode solo --size small`. Start at implementation when eligible. Use `pass`, `verify`, then the delivery `pass`. Skip self-assignments. Only required roles need assignment records. Preserve independent review when required.
+- **Solo** for local work. Keep planning for changes to access rules or concurrent writes, even in one file. Start at implementation when eligible. Use `pass`, `verify`, then the delivery `pass`. Skip self-assignments. Only required roles need assignment records. Preserve independent review when required.
 - **Auto** for work that benefits from selective delegation. Delegate a substantive question early on medium tasks. Split large tasks across specialists and reserve an independent check. Record constraints if delegation is unavailable.
 - **Team** for coordinated work with separate stage owners. Launch a separate specialist for each stage owned by a role other than lead.
 

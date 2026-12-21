@@ -247,6 +247,28 @@ function assignments(input, plan, owners, read) {
 }
 
 export function plan(input) {
+	const { route, mode, size, reason, source, ...constraints } = input;
+	ensure(source === undefined || ["agent", "owner"].includes(source), "Expected --source agent or owner");
+	ensure(reason === undefined || (typeof reason === "string" && reason.trim()), "Expected an explanation");
+	const explicit = route !== undefined || mode !== undefined || size !== undefined;
+	const proposed = select(constraints, explicit);
+	const recommendation = {
+		route: proposed.route, mode: proposed.mode, size: proposed.size,
+		risk: proposed.risk, gates: proposed.gates, reasons: proposed.reasons,
+	};
+	const overrides = Object.entries({ route, mode, size }).filter(
+		([key, value]) => value !== undefined && value !== recommendation[key],
+	);
+	ensure(source !== "agent" || !overrides.length || reason?.trim(),
+		"Explain the agent's departure from the recommendation with --reason");
+	const deviations = overrides.map(([key, value]) =>
+		`${source ?? "Explicit"} --${key} ${value} (recommended ${recommendation[key]})${reason ? ": " + reason : ""}`,
+	);
+	const selected = explicit ? select(input) : proposed;
+	return { ...selected, recommendation, deviations };
+}
+
+function select(input, summaryOnly = false) {
 	const goal = input.goal?.trim();
 	ensure(goal, "Expected a goal");
 	const projectFiles = project(input.root ?? process.cwd());
@@ -270,7 +292,7 @@ export function plan(input) {
 	const jsOnly = signals.web.test(text) && !/\.rs\b|\brust\b|tokio|axum/.test(text);
 	const route = input.route ?? chooseRoute(normalize(goal));
 	const owners = new Map();
-	const full = projectRoute(route, projectFiles.read, (stage) =>
+	const full = summaryOnly && !projectFiles.local(`.agents/workflows/${route}.yaml`) ? [] : projectRoute(route, projectFiles.read, (stage) =>
 		owners.set(stage, projectOwner(stage, projectFiles.read, projectFiles.local)),
 	);
 	const research = route === "research" && /izuchi|sravni|analog|compare|alternative|competitor/.test(text);
@@ -325,13 +347,19 @@ export function plan(input) {
 	if (permissions) gates.push("permissions");
 	if (concurrency) gates.push("concurrency");
 	if (scopes.includes("ui")) gates.push("ui");
-	const compact = compactSolo({ route, mode, size, scope: scopes, roles: [...roles] }, full);
+	const compact = full.length > 0 && compactSolo({ route, mode, size, scope: scopes, roles: [...roles] }, full);
 	const stages = compact ? full.slice(full.indexOf("implement")) : full;
 	const reasons = [
 		input.route ? "Explicit route." : `Goal suggests ${route}.`,
 		input.mode ? "Explicit mode." : `${risk} risk, ${size} task, ${mode} mode.`,
 	];
+	if (Number(input.maxAgents) <= 1) reasons.push("Client capacity allows only the lead.");
+	if (dangerous || broad || contract)
+		reasons.push(`Risk signals include ${[...gates.slice(1), ...(broad ? ["broad scope"] : [])].join(", ") || "sensitive operation"}.`);
+	else if (small) reasons.push("Single file or local wording change.");
+	else reasons.push("Default medium scope.");
 	if (compact) reasons.push("Fold planning into the local implementation.");
+	if (summaryOnly) return { route, mode, size, risk, gates, reasons };
 	const blockers = [];
 	const canonical = (path) => path.replace(/^\.\//, "").replace(/\/+$/, "");
 	const active = list(input.activeFiles).map(canonical);
@@ -383,6 +411,8 @@ if (import.meta.main) {
 		"model",
 		"effort",
 		"models",
+		"reason",
+		"source",
 		"max-agents",
 		"active-files",
 		"failures",
