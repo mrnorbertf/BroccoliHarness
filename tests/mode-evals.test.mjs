@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { report, verdict } from "../scripts/mode-evals.mjs";
+import { correction, diagnostic, failureId, report, retryContext, verdict } from "../scripts/mode-evals.mjs";
 
 function sample(mode) {
 	const stages = ["diagnose", "design", "implement", "verify", "deliver"];
@@ -114,4 +114,106 @@ test("Missing and inconsistent token counts remain unavailable without changing 
 		assert.equal(totals[0].cached, null);
 		assert.equal(totals[0].output, null);
 	}
+});
+
+function qaDecline() {
+	const row = sample("team");
+	row.entry = "diagnose";
+	row.status = "failed";
+	row.reason = "verify-qa-declined";
+	row.phases.pop();
+	row.phases.at(-1).ok = false;
+	delete row.revision;
+	delete row.checks.delivered;
+	delete row.checks.full;
+	delete row.checks.isolated;
+	row.sessions.at(-1).ok = false;
+	row.diagnostic = diagnostic("BLOCKED reset stale-state");
+	row.failureId = failureId(row);
+	return row;
+}
+
+test("[qa-failure-diagnostics] Capture a private QA failure diagnostic", () => {
+	const row = qaDecline();
+	assert.deepEqual(row.diagnostic, { check: "reset", cause: "stale-state" });
+	for (const [note, expected] of [
+		["BLOCKED reset", { check: "reset", cause: null }],
+		["BLOCKED reset /private/raw.log", { check: "reset", cause: null }],
+		["BLOCKED unknown stale-state", { check: null, cause: "stale-state" }],
+		["BLOCKED", { check: null, cause: null }],
+	]) {
+		assert.deepEqual(diagnostic(note), expected);
+		assert.equal(verdict("verify", note), "declined");
+	}
+	const { attempts } = report([...matrix().slice(0, 2), row]);
+	assert.equal(attempts[2].reason, "verify-qa-declined");
+	assert.equal(attempts[2].accepted, false);
+	assert.ok(!Object.hasOwn(attempts[2], "diagnostic"));
+	assert.ok(!JSON.stringify(attempts).includes("stale-state"));
+});
+
+test("[qa-failure-diagnostics] Retry the reported QA objection on a fresh candidate", () => {
+	const row = qaDecline();
+	const current = { ...sample("team"), entry: "diagnose" };
+	const retry = retryContext(row, current);
+	assert.equal(retry.id, row.failureId);
+	const implementer = current.sessions[2];
+	const qa = current.sessions[3];
+	const reviewer = { ...qa, role: "reviewer" };
+	assert.match(correction(implementer, retry), /reset/i);
+	assert.notEqual(correction(implementer, retry), correction(qa, retry));
+	assert.match(correction(qa, retry), /reset/i);
+	assert.doesNotMatch(correction(qa, retry), /stale-state|declined|BLOCKED/i);
+	for (const record of [...current.sessions.slice(0, 2), reviewer]) {
+		assert.equal(correction(record, retry), "");
+	}
+	assert.equal(verdict("verify", "APPROVED", qa, retry), "format");
+	assert.equal(verdict("verify", "APPROVED keyboard", qa, retry), "format");
+	assert.equal(verdict("verify", "BLOCKED reset stale-state", qa, retry), "declined");
+	assert.equal(verdict("verify", "APPROVED reset", qa, retry), null);
+	assert.equal(verdict("verify", "APPROVED", reviewer, retry), null);
+
+	current.retryOf = retry.id;
+	current.recheck = retry.check;
+	qa.rechecked = retry.check;
+	const result = () => report([...matrix(), row, current]).attempts.at(-1);
+	assert.equal(result().retryOf, row.failureId);
+	assert.ok(result().accepted);
+	assert.ok(!report([...matrix(), current]).attempts.at(-1).accepted);
+	current.retryOf = "0".repeat(64);
+	assert.ok(!result().accepted);
+	current.retryOf = retry.id;
+	delete qa.rechecked;
+	assert.ok(!result().accepted);
+	qa.rechecked = retry.check;
+	qa.finish = "previous-candidate";
+	assert.ok(!result().accepted);
+});
+
+test("[qa-failure-diagnostics] Reject stale retry controls and preserve existing replay reports", () => {
+	const row = qaDecline();
+	const current = { ...sample("team"), entry: "diagnose" };
+	for (const key of ["task", "mode", "input", "prompt", "grader", "model", "effort", "entry"]) {
+		assert.throws(() => retryContext(row, { ...current, [key]: "different" }), undefined, key);
+	}
+	assert.throws(() => retryContext(row, { ...current, required: current.required.slice(0, -1) }));
+	assert.throws(() => retryContext({ ...row, failureId: "other" }, current));
+	assert.throws(() => retryContext({ ...row, reason: "verify-reviewer-declined" }, current));
+	const legacy = { ...row };
+	delete legacy.diagnostic;
+	delete legacy.failureId;
+	assert.throws(() => retryContext(legacy, current));
+	const noCause = { ...row, diagnostic: { check: "reset", cause: null } };
+	noCause.failureId = failureId(noCause);
+	assert.equal(retryContext(noCause, current).cause, null);
+	const noCheck = { ...row, diagnostic: { check: null, cause: "stale-state" } };
+	noCheck.failureId = failureId(noCheck);
+	assert.throws(() => retryContext(noCheck, current));
+	const controls = ["cards", "receipt", "workout"].flatMap(task => matrix().map(r => ({ ...r, task })));
+	controls[8] = { ...legacy, task: "workout" };
+	const { attempts, totals } = report(controls);
+	assert.equal(attempts.length, 9);
+	assert.ok(attempts.every(r => r.comparable));
+	assert.equal(attempts[8].reason, "verify-qa-declined");
+	assert.deepEqual(totals.map(r => [r.attempts, r.accepted]), [[3, 3], [3, 3], [3, 2]]);
 });
