@@ -12,7 +12,7 @@ The planner SHALL support comparing an opt-in, local, revision-aware index of pr
 
 ### Requirement: Fresh and authorized project knowledge
 
-The indexed planner SHALL scope reuse to the current checkout, repository revision and request scope. It SHALL account for current working-tree inputs and current access on each request. It SHALL preserve the existing local-path checks, private-path and content exclusions, and reviewed lesson evidence validation. If indexed data cannot be established as fresh and eligible, the planner SHALL use current scoped discovery or omit the inaccessible source as discovery would. Index data and benchmark output SHALL exclude secrets and private notes.
+The indexed planner SHALL scope reuse to the checkout, repository revision and request scope. It SHALL check current working-tree inputs and access on each request and use current discovery when reuse is unsafe. Existing path and content exclusions and reviewed lesson evidence checks SHALL still apply. Index data and benchmark output SHALL exclude secrets and private notes.
 
 #### Scenario: Repeat planning after project or access changes
 
