@@ -41,7 +41,7 @@ const destinations = {
 	reference: "docs/architecture.md",
 };
 export const prefix = "- Reviewed lesson · ";
-const sensitive = /password|secret|token|credential|bearer|private|api[ _-]?key|парол|секрет|токен|ignore .*instructions|[a-z0-9]{24}/i;
+const sensitive = /password|secret|token|credential|bearer|private|api[ _-]?key|\u043f\u0430\u0440\u043e\u043b|\u0441\u0435\u043a\u0440\u0435\u0442|\u0442\u043e\u043a\u0435\u043d|ignore .*instructions|[a-z0-9]{24}/i;
 function valid(scope, lesson, evidence) {
 	return knownScopes.includes(scope) && /^\p{L}[\p{L}0-9 ,.-]{11,139}$/u.test(lesson) &&
 		!sensitive.test(lesson + " " + evidence) &&
