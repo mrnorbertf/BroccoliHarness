@@ -25,4 +25,16 @@ Chat and Workspace use the synchronous `plan({goal, root, files, scopes, roles})
 
 Under `docs/`, the planner ranks case-insensitive path matches before reading up to eight Markdown references. It checks up to 24 directories through two nested levels and considers the first 150 sorted names per directory. UI work includes design guides. Material changes can include architecture guidance and releases include operations guidance.
 
-At most ten excerpts of 240 characters each appear. Files over 256 KiB, symlinks and multiply linked files are skipped. Only repeated explicit local feedback with a cause and the same pattern and proposal on two distinct tasks can surface as a suggestion. Feedback never changes a gate, role, policy or project file.
+At most ten excerpts of 240 characters each appear. Files over 256 KiB, symlinks and multiply linked files are skipped. The planner never reads the private feedback journal, even when multiple tasks repeat a proposal. Reviewed lessons occupy up to four of the ten slots. Only exact scope matches qualify. Lessons cannot change a gate, role or policy.
+
+## Share a confirmed lesson
+
+Ordinary tasks need no extra step. When local review reveals a reusable improvement, reproduce the failure, check a control and inspect the evidence. Write fresh, public wording. Omit names, secrets, logs and customer details. The reviewer confirms both the conclusion and its suitability for sharing with `--reviewed`. The command checks for an existing evidence line and common sensitive patterns. It cannot judge the conclusion or guarantee redaction.
+
+For example, the harness workout evaluation recorded two failed checks and a separate successful probe. From the harness checkout a reviewer can publish this distinction with
+
+```sh
+pnpm feedback promote e2e skill "Keep failed browser checks in the results and report follow-up probes separately." --reviewed docs/adaptive-evals.md#L106
+```
+
+Choose one planner scope and one destination. Use `skill` for verification practice in `.agents/skills/broccoli-verify/SKILL.md`, `guide` for procedures in `docs/operations.md` or `reference` for design constraints in `docs/architecture.md`. Cite a public report or regression test under `docs`, `apps`, `tests`, `e2e`, `crates` or `src` with its line number. Choose a line stating the result or assertion. The planner checks up to 16 citations and skips missing or changed lines using their stored fingerprint. Use 12–140 characters of plain text. Review the diff and check a matching and unrelated plan before committing. The Markdown bullet doubles as the discovery record. Remove it to retract the lesson.

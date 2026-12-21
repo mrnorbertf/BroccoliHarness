@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { linkSync, cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -55,11 +55,11 @@ test("[adaptive-workflows] Select relevant project knowledge", (t) => {
 	assert.deepEqual(result, JSON.parse(JSON.stringify(plan(input))));
 	assert.deepEqual(result.skills, [".agents/skills/broccoli-axum-development/SKILL.md"]);
 	const paths = result.sources.map((s) => s.path);
-	for (const path of ["src/AGENTS.md", "src/invoice.rs", "docs/invoice.md", ".work/feedback.jsonl"])
+	for (const path of ["src/AGENTS.md", "src/invoice.rs", "docs/invoice.md"])
 		assert.ok(paths.includes(path), path);
 	assert.ok(!paths.some((path) => /unrelated|outside|secret/.test(path)));
 	assert.ok(result.sources.every((s) => s.excerpt.length <= 240));
-	assert.equal(result.sources.filter((s) => s.path === ".work/feedback.jsonl").length, 1);
+	assert.equal(result.sources.filter((s) => s.path === ".work/feedback.jsonl").length, 0);
 	assert.equal(result.route, "feature");
 	assert.ok(result.roles.includes("contract"));
 });
@@ -201,4 +201,67 @@ test("nested guides rank named references ahead of broad research and skip priva
 	assert.ok(paths("Add payment API").includes("docs/architecture.md"));
 	assert.ok(paths("Deploy migration").includes("docs/operations.md"));
 	assert.ok(!paths("Fix typo").includes("docs/architecture.md"));
+});
+
+function promotion(t) {
+	const { root, put } = fixture(t);
+	put("docs/operations.md", "# Operations\n");
+	put("docs/results.md", "Retry reproduced the invoice error.");
+	const lesson = "Check invoice retries before delivery.";
+	function run(...args) {
+		return execFileSync(process.execPath, [join(process.cwd(), ".agents/scripts/feedback.mjs"),
+			"promote", "api", ...args], { cwd: root, stdio: "pipe" });
+	}
+	return { root, put, run, lesson };
+}
+
+test("[adaptive-delivery] Confirmed learning is promoted with evidence and retrieved in scope", t => {
+	const { root, put, run, lesson } = promotion(t);
+	put(".agents/skills/broccoli-verify/SKILL.md", "# Verify");
+	put("docs/architecture.md", "# Architecture");
+	for (const destination of ["guide", "skill", "reference"]) {
+		const text = lesson + " Check " + destination + ".";
+		run(destination, text, "--reviewed", "docs/results.md#L1");
+		assert.throws(() => run(destination, text, "--reviewed", "docs/results.md#L1"));
+		const source = plan({root, goal: "Invoice API"}).sources.find(s => s.excerpt.includes(text));
+		assert.match(source.excerpt, /api.*docs\/results.md#L1/);
+	}
+});
+
+test("[adaptive-delivery] Private or unconfirmed learning is excluded from promotion and retrieval", t => {
+	const { root, put, run, lesson } = promotion(t);
+	put(".work/feedback.jsonl", "{}\n".repeat(90000) + JSON.stringify({proposal: lesson}));
+	assert.throws(() => run("guide", lesson, "--reviewed", "docs/results.md#L1"));
+	assert.throws(() => run("guide", "Check retries before delivery."));
+	assert.throws(() => run("guide", "Check retries before delivery.", "--reviewed", ".work/feedback.jsonl#L1"));
+	assert.throws(() => run("guide", "Check secret with token.", "--reviewed", "docs/results.md#L1"));
+	assert.throws(() => run("../guide", lesson, "--reviewed", "docs/results.md#L1"));
+	run("guide", "Check retries before delivery.", "--reviewed", "docs/results.md#L1");
+	assert.doesNotMatch(JSON.stringify(plan({root, goal:"Web retries", files:["docs/operations.md"]})), /Check retries/);
+});
+
+test("promotion refuses redirected and multiply linked guidance", t => {
+	const { root, run, lesson } = promotion(t);
+	const file = join(root, "docs/operations.md");
+	const original = join(root, "docs/results.md");
+	for (const link of [symlinkSync, linkSync]) {
+		rmSync(file);
+		link(original, file);
+		assert.throws(() => run("guide", lesson, "--reviewed", "docs/results.md#L1"));
+	}
+});
+
+test("generated planner checks scoped Unicode guidance against current test evidence", t => {
+	const dir = mkdtempSync(join(tmpdir(), "generated-plan-"));
+	t.after(() => rmSync(dir, { recursive: true, force: true }));
+	const cwd = join(dir, "pilot");
+	execFileSync(process.execPath, ["scripts/broccoli.mjs", "create", "--config", "examples/reading-list.yaml", "--out", cwd]);
+	symlinkSync(join(process.cwd(), "node_modules"), join(cwd, "node_modules"));
+	const lesson = "Проверяйте название продукта и успешный ответ.";
+	const source = "apps/web/src/health.test.ts";
+	execFileSync(process.execPath, [".agents/scripts/feedback.mjs", "promote", "web", "guide", lesson, "--reviewed", source + "#L6"], {cwd});
+	const preview = () => execFileSync(process.execPath, [".agents/scripts/plan.mjs", "Fix web response"], {cwd, encoding:"utf8"});
+	assert.ok(preview().includes(lesson));
+	rmSync(join(cwd, source));
+	assert.ok(!preview().includes(lesson));
 });

@@ -1,3 +1,4 @@
+import { promote } from "./guidance.mjs";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { categories, exportSnapshot, importedTotals, importSnapshot, signals } from "./feedback-snapshot.mjs";
@@ -11,6 +12,7 @@ const failureHints = {
 const taskId = /^[a-z][a-z0-9-]{0,62}$/;
 const patternId = /^[a-z][a-z0-9._-]{0,79}$/;
 export const feedbackUsage = [
+	'pnpm feedback promote SCOPE skill|guide|reference "Lesson" --reviewed FILE#LNUMBER',
 	"pnpm feedback report | review | export | import FILE --slot N",
 	'pnpm feedback add TASK CATEGORY PATTERN "Observation" [--cause "Cause" --proposal "Proposal"]',
 ].join("\n");
@@ -240,6 +242,7 @@ export function showImported(review) {
 
 export function runFeedback([command, ...args]) {
 	if (command === "--help" && !args.length) console.log(feedbackUsage);
+	else if (command === "promote") promote(args);
 	else if (command === "add" && args.length >= 4) add(args);
 	else if (!args.length && command === "export") exportSnapshot(events());
 	else if (command === "import" && args.length === 3 && args[1] === "--slot")

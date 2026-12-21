@@ -1,42 +1,10 @@
-import { lstatSync, readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { knownScopes, project, guidance, prefix } from "./guidance.mjs";
 import { parseArgs } from "node:util";
 import { parse } from "yaml";
 import { compactSolo, ensure, projectOwner, projectRoute } from "./tasks.mjs";
 
 const unique = (values) => [...new Set(values)];
 const list = (value) => (Array.isArray(value) ? value : value ? value.split(",") : []);
-const knownScopes =
-	"backend api async web vite ui e2e ai mcp search analogs creative landing visualize".split(" ");
-
-// Never import code or follow links from the selected checkout.
-function project(root) {
-	function local(path, directory = false) {
-		if (!path || /[\\\x00-\x1f]/.test(path)) return;
-		let file = root;
-		const parts = path.split("/");
-		for (const [i, part] of parts.entries()) {
-			if (!part || part === "." || part === "..") return;
-			file = join(file, part);
-			const stat = lstatSync(file, { throwIfNoEntry: false });
-			if (!stat) return;
-			if (directory || i < parts.length - 1) {
-				if (!stat.isDirectory()) return;
-			} else if (!stat.isFile() || stat.nlink !== 1 || stat.size > 256 * 1024) return;
-		}
-		return file;
-	}
-	function read(path) {
-		const file = local(path);
-		return file ? readFileSync(file, "utf8") : "";
-	}
-	function names(path) {
-		const dir = local(path, true);
-		return dir ? readdirSync(dir).sort().slice(0, 150) : [];
-	}
-	return { read, names, local };
-}
-
 const privatePath = /secret|credential|password|private|\.env|tokens?\./i;
 
 // Rank paths before opening any Markdown. Breadth first keeps top-level guides in budget.
@@ -100,33 +68,11 @@ function knowledge(projectFiles, scopes, stages, files, goal, gates) {
 		const lines = body
 			.split("\n")
 			.map((line) => line.trim())
-			.filter(Boolean);
+			.filter(line => line && !line.startsWith(prefix));
 		const excerpt = (lines.find(relevant) ?? lines[0])?.slice(0, 240);
 		if (excerpt) sources.push({ path, excerpt });
 	}
-	const journal = ".work/feedback.jsonl";
-	const lessons = new Map();
-	for (const line of read(journal).split("\n")) {
-		let entry;
-		try {
-			entry = JSON.parse(line);
-		} catch {
-			continue;
-		}
-		if (
-			entry?.source !== "explicit" ||
-			!stages.includes(entry.stage) ||
-			!["pattern", "task", "cause", "proposal"].every(
-				(k) => typeof entry[k] === "string" && entry[k].trim(),
-			) ||
-			!relevant(entry.pattern)
-		)
-			continue;
-		const key = entry.pattern + " · " + entry.proposal;
-		if (!lessons.has(key)) lessons.set(key, new Set());
-		lessons.get(key).add(entry.task);
-	}
-	for (const [key, tasks] of lessons) if (tasks.size >= 2) add(journal, key);
+	sources.push(...guidance(projectFiles, scopes).slice(0, 4));
 	if (scopes.includes("ui")) {
 		if (files.some((f) => f.startsWith(".agents/dashboard/"))) add(".agents/dashboard/DESIGN.md");
 		add("DESIGN.md");
