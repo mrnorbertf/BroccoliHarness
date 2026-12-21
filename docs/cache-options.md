@@ -16,6 +16,12 @@ For agent work, keep stable instruction and tool-definition text in a consistent
 
 A runtime experiment is warranted only if profiling finds repeated filesystem JSON parsing on the same project revision. The TypeScript product has a filesystem workspace repository that parses JSON on read. Try a bounded in-process cache for immutable parsed snapshots when an authoritative revision is available. Include workspace identity and revision in the key, check access on each request, and evict on write or deletion. Test an external writer and simultaneous reads before introducing reuse. No runtime bottleneck has been measured here.
 
+## Adaptive planner repeats
+
+On macOS arm64 with Node 24.18.0 at `20b78e4`, the same local research goal and two file hints (`.agents/scripts/plan.mjs` and `docs/cache-options.md`) produced identical plans across 20 fresh CLI launches and 20 uncached `plan()` calls in one process. Fresh launches had a median of 154.4 ms (149.9–176.8 ms). In-process calls had a median of 4.1 ms (3.5–20.3 ms). The CLI timing includes process startup, imports and JSON output. The in-process timing includes the first call after import. The filesystem cache was left in its normal state.
+
+An in-process result cache could save at most the planning time per hit, about 4 ms at the observed median before lookup and invalidation. A cache that still starts the CLI would retain startup costs. These measurements cover one unchanged harness checkout and do not estimate savings for larger repositories, edited working trees or full workflow runs. The [adaptive pilot](adaptive-evals.md) recorded roughly 61–111 seconds per delivered task, so defer a planner cache unless profiling a caller that plans repeatedly shows a material cumulative cost. Reuse would need to account for working-tree edits and changes to active workflow state even when the goal and commit stay the same.
+
 ## Compare cold and warm runs
 
 Run the same representative focused command three times per condition on the same machine, using separate temporary cache directories. Record cold setup, restoration, compilation, fixture preparation, test time, total wall time, size, hit rate and output parity when observable. Include a repeat after a normal source edit and after a lockfile or fixture-generator change to verify invalidation. For a parallel lane run two workers and verify outputs and databases stay isolated. Adopt a cache only if the net time and maintenance cost justify it, then execute full CI for the candidate before integration.
