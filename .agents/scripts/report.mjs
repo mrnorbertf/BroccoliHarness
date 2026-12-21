@@ -2,6 +2,7 @@ import {
 	lstatSync, mkdirSync, mkdtempSync, readdirSync, renameSync, writeFileSync,
 } from "node:fs";
 import { basename, resolve } from "node:path";
+import { usageReport } from "./usage.mjs";
 import { ensure, read } from "./tasks.mjs";
 
 const stat = (path) => lstatSync(path, { throwIfNoEntry: false });
@@ -40,7 +41,10 @@ export function verificationTiming(event) {
 		...(isDuration(timing.sourceDurationMs) ? { sourceDurationMs: timing.sourceDurationMs } : {}),
 		steps: steps.filter(step => typeof step?.name === "string" && isDuration(step.durationMs) &&
 			["passed", "failed", "reused"].includes(step.status))
-			.map(({ name, durationMs, status }) => ({ name, durationMs, status })),
+			.map(({ name, durationMs, status, sourceEvidence }) => ({ name, durationMs, status,
+				...(status === "reused" && typeof sourceEvidence === "string" && /^run-[a-zA-Z0-9_-]+$/.test(sourceEvidence)
+					? { sourceEvidence } : {}),
+			})),
 	};
 }
 
@@ -78,6 +82,15 @@ export function writeReport(state) {
 		`**${plain(state.status)}** · ${plain(state.route)} · ${plain(state.stage)}`, "",
 	];
 	if (state.status === "done") lines.push(plain(last.result), "");
+	const { recommendation, effective, deviations } = state.adaptive ?? {};
+	if (recommendation && effective) {
+		const choices = plan => [plan.route, plan.mode, plan.size].map(plain).join(" · ");
+		lines.push("## Adaptive plan", "", "Recommended — " + choices(recommendation), "",
+			"Effective — " + choices(effective), "");
+		for (const reason of [...(recommendation.reasons ?? []), ...(deviations ?? [])]) lines.push("- " + plain(reason));
+		lines.push("");
+	}
+	lines.push(...usageReport(state.history, plain));
 	lines.push("## Agent and stage results", "");
 	for (const event of state.history) {
 		if (["start", "work", "verify", "integration"].includes(event.action)) continue;
@@ -100,7 +113,8 @@ export function writeReport(state) {
 				plain(timing.reason), "");
 			if (timing.sourceDurationMs !== undefined) lines.push("Original focused run · " + timing.sourceDurationMs + " ms", "");
 			for (const step of timing.steps)
-				lines.push(`- ${plain(step.name)} · ${step.status} · ${step.durationMs} ms`);
+				lines.push(`- ${plain(step.name)} · ${step.status} · ${step.durationMs} ms` +
+					(step.sourceEvidence ? " · " + plain(step.sourceEvidence) : ""));
 			lines.push("");
 		}
 		if (event.scenarios?.length) {

@@ -54,3 +54,29 @@ Generic stop notifications lack an outcome. Filter them upstream. Raw observatio
 If a local process crashed, inspect the checkpoint and roadmap, then run `node .agents/scripts/adaptive-runtime.mjs recover ID PID` with the exact PID from the writer file on the same host. Recovery refuses a changed PID or live process. It only removes the abandoned writer file. Inspect interrupted roadmap changes separately before retrying.
 
 For a finish or cancellation, include the launch event ID as `launchId` in the event command or `launch_id` in the stream. It is mandatory when the same agent has worked more than once during a stage attempt. Any supplied role must match the launch. Close manual assignments with manual commands.
+
+### Measure one Codex exec run
+
+In Bash or Zsh, stream one run directly to the local reducer. Keep pipeline failure handling enabled so a failed client cannot produce a successful measurement.
+
+```sh
+set -o pipefail
+if usage=$(codex exec --json "Summarize README" | node .agents/scripts/usage.mjs); then
+  printf '%s\n' "$usage"
+else
+  echo "Discarding incomplete measurement" >&2
+fi
+```
+
+The reducer reads token counts from one final `turn.completed` and discards all other content. To repeat the measurement from a private file outside the project, run `node .agents/scripts/usage.mjs < "$private_jsonl"`. Check the original process exit status separately. Never send the raw stream to a workflow command. If the client separately measured execution and queue times, pass one argument such as `'{"elapsedMs":1200,"waitMs":30}'` to the reducer. Omit unobserved values.
+
+Attach the resulting object as `usage` on the corresponding outcome event or stream row. For example, with a trusted finish event in `event` and successful reducer output in `usage`, run the following from the initiating checkout.
+
+```sh
+measured=$(node -e 'console.log(JSON.stringify({...JSON.parse(process.argv[1]), usage: JSON.parse(process.argv[2])}))' "$event" "$usage") &&
+  pnpm workflow event ID "$measured"
+```
+
+Report each observation once. Retry transmission with the identical event ID and measurements. Use distinct IDs for actual repeated work. Supply only an observed `model` identifier, integer `inputTokens`, `cachedInputTokens` (included in input), `outputTokens`, execution `elapsedMs`, queue `waitMs` and billed `costUsd`. All numbers must be finite and nonnegative. Keep prompts, credentials and transcripts out of IDs, results and metadata. Never infer a model from a recommendation or a charge from pricing estimates.
+
+`pnpm workflow report ID` shows observations and sums across attempts. Missing measurements are unavailable. A partial total covers only the client outcomes that reported that field. Unmeasured launches are excluded. Execution times can overlap and their sum differs from wall-clock stage duration.
