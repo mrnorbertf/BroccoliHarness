@@ -166,3 +166,49 @@ test("Late outcomes cannot close a restarted client or manual review", t => {
 	assert.match(send("late-again", "finish", { launchId: "second" }, reject), /client launch/);
 	run("cancel", "alice", "Withdrawn");
 });
+
+test("[adaptive-execution] Execution records observed usage and timing", t => {
+	const { run, reject, cwd, state } = fixture(t);
+	const handoff = JSON.parse(run("handoff"));
+	const { stage, attempt, revision } = handoff;
+	const event = { stage, attempt, revision, id: "turn-1", action: "block", result: "Dependency unavailable" };
+	const usage = { model: "gpt-5", inputTokens: 10, cachedInputTokens: 7, outputTokens: 4,
+		waitMs: 0, elapsedMs: 15, costUsd: 0.02 };
+	const emit = (values, command = run) => command("event", JSON.stringify({ ...event, usage: values }));
+	for (const patch of [{ model: "raw text" }, { inputTokens: 1 }, { waitMs: -1 }, { costUsd: "0" },
+		{ outputTokens: 1.5 }, { transcript: "secret" }]) assert.match(emit({ ...usage, ...patch }, reject), /usage/);
+	emit(usage);
+	assert.match(emit(Object.fromEntries(Object.entries(usage).reverse())), /Already recorded/);
+	assert.match(emit({ ...usage, waitMs: 1 }, reject), /Conflicting/);
+	assert.deepEqual(state().history.at(-1).usage, usage);
+	run("resume", "Restored dependency");
+	event.id = "turn-2";
+	event.attempt = JSON.parse(run("handoff")).attempt;
+	emit({ inputTokens: 3, outputTokens: 1 });
+	run("report");
+	const report = readFileSync(join(cwd, ".work/reports/demo/report.md"), "utf8");
+	assert.match(report, /gpt-5 \| 10 \| 7 \| 4 \| 0 \| 15 \| 0.02/);
+	assert.match(report, /13 \| 7 \(partial\) \| 5 \| 0 \(partial\)/);
+});
+
+test("[adaptive-execution] Unavailable usage and timing remain explicit without retaining transcripts", t => {
+	const { run, cwd } = fixture(t);
+	const ingest = input => spawnSync(process.execPath, [".agents/scripts/usage.mjs"], { cwd, input, encoding: "utf8" });
+	const raw = '{"type":"item.completed","text":"secret"}\n' +
+		'{"type":"turn.completed","usage":{"input_tokens":0,"cached_input_tokens":0,"output_tokens":4,"text":"secret"}}';
+	const result = ingest(raw);
+	assert.equal(result.status, 0, result.stderr);
+	const usage = JSON.parse(result.stdout);
+	assert.deepEqual(usage, { inputTokens: 0, cachedInputTokens: 0, outputTokens: 4 });
+	for (const bad of ["secret", raw + "\n" + raw, '{"type":"turn.failed"}']) {
+		const failed = ingest(bad);
+		assert.equal(failed.status, 1);
+		assert.doesNotMatch(failed.stderr + failed.stdout, /secret/);
+	}
+	const { stage, attempt, revision } = JSON.parse(run("handoff"));
+	run("event", JSON.stringify({ stage, attempt, revision, id: "partial", action: "block", result: "Blocked", usage }));
+	run("report");
+	const report = readFileSync(join(cwd, ".work/reports/demo/report.md"), "utf8");
+	assert.match(report, /unavailable \| 0 \| 0 \| 4 \| unavailable \| unavailable \| unavailable/);
+	assert.doesNotMatch(report + readFileSync(join(cwd, ".work/demo.yaml"), "utf8"), /secret/);
+});

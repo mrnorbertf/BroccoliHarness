@@ -164,8 +164,8 @@ function run([action, id, ...args]) {
 	const options = start && state.route === "adaptive" ? {} : null;
 	while (start && args.length > 1) {
 		const [flag, value] = args.splice(1, 2);
-		if (options && ["--files", "--route", "--model", "--effort"].includes(flag)) {
-			const key = flag.slice(2);
+		if (options && ["--files", "--route", "--model", "--effort", "--source", "--reason", "--max-agents"].includes(flag)) {
+			const key = flag === "--max-agents" ? "maxAgents" : flag.slice(2);
 			ensure(value && !Object.hasOwn(options, key), "Invalid or duplicate " + flag);
 			options[key] = key === "files" ? value.split(",") : value;
 			continue;
@@ -240,6 +240,7 @@ function run([action, id, ...args]) {
 		if (!event) return console.log("Already recorded");
 		action = event.action;
 		args = event.command;
+		if (event.usage) actor.usage = event.usage;
 		if (event.launchId) actor.launchId = event.launchId;
 		Object.assign(actor, { eventId: event.eventId, eventDigest: event.eventDigest });
 	}
@@ -356,6 +357,7 @@ function run([action, id, ...args]) {
 			actor.fromRoute = state.route;
 			actor.toRoute = "feature";
 			state.route = actor.toRoute;
+			if (state.adaptive?.effective) state.adaptive.effective.route = state.route;
 			if (state.mode === "solo") delete state.size;
 			const nextStages = route(state.route);
 			validateRoles(state, nextStages);

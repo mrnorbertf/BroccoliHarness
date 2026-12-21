@@ -1,3 +1,4 @@
+import { validateUsage } from "./usage.mjs";
 import { spawnSync } from "node:child_process";
 import { createInterface } from "node:readline";
 import { lstatSync, mkdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
@@ -14,7 +15,7 @@ export function adapt(state, root, options) {
 	const changed = previous ? changedPaths(root, state.verificationBase, state) : [];
 	const inputs = options ?? previous.inputs;
 	const result = plan({
-		...inputs, root, id: state.change, goal: state.goal,
+		...inputs, source: previous ? undefined : inputs.source, root, id: state.change, goal: state.goal,
 		failures: state.history.filter(e => e.action === "verify" && e.status === "blocked").length,
 		route: state.route === "adaptive" ? inputs.route : state.route,
 		files: union(inputs.files, changed), scopes: state.scope ?? [], roles: state.roles ?? [],
@@ -34,7 +35,12 @@ export function adapt(state, root, options) {
 	delete state.size;
 	if (state.mode === "auto" || (state.mode === "solo" && risk === "low" && result.size === "small"))
 		state.size = result.size;
-	state.adaptive = { inputs, risk, gates, agents: result.agents, skills: result.skills };
+	const origin = previous ?? result;
+	state.adaptive = {
+		inputs, risk, gates, agents: result.agents, skills: result.skills,
+		effective: { route: result.route, mode: result.mode, size: result.size },
+		...(origin.recommendation && { recommendation: origin.recommendation, deviations: origin.deviations }),
+	};
 	return growing;
 }
 
@@ -42,6 +48,7 @@ export function handoff(state, revision) {
 	const { change, stage, status, goal, next, adaptive, history } = state;
 	return { change, stage, status, goal, next, revision, attempt: attempt(state),
 		agents: adaptive?.agents, gates: adaptive?.gates,
+		recommendation: adaptive?.recommendation, effective: adaptive?.effective, deviations: adaptive?.deviations,
 		crew: [...currentCrew(state).values()].map(({ agent, role, action }) => ({ agent, role, action })),
 		last: history.at(-1)?.result, stale: revision !== state.revision };
 }
@@ -50,14 +57,16 @@ export function clientEvent(state, revision, args) {
 	ensure(args.length === 1, "Expected one client event");
 	const event = JSON.parse(args[0]);
 	ensure(event && typeof event === "object" && !Array.isArray(event) &&
-		Object.keys(event).every(key => ["id", "stage", "attempt", "action", "agent", "role", "result", "revision", "launchId"].includes(key)),
+		Object.keys(event).every(key => ["id", "stage", "attempt", "action", "agent", "role", "result", "revision", "launchId", "usage"].includes(key)),
 		"Invalid client event fields");
 	const { id, stage, attempt: index, action, agent, role, result } = event;
 	ensure(typeof id === "string" && /^[\w.:/-]{1,160}$/.test(id), "Expected a stable event ID");
 	ensure(typeof agent === "string" || !["work", "finish", "cancel"].includes(action), "Expected an agent ID");
 	ensure(action !== "work" || typeof role === "string", "Expected a role");
 	ensure(action !== "pass" || agent === undefined || agent === "lead", "Only the lead can advance a stage");
-	const digest = sessionKey(JSON.stringify(event, Object.keys(event).sort()));
+	if (event.usage !== undefined) validateUsage(event.usage);
+	const keys = [...Object.keys(event), ...Object.keys(event.usage ?? {})].sort();
+	const digest = sessionKey(JSON.stringify(event, keys));
 	const prior = state.history.find(item => item.eventId === id);
 	if (prior) {
 		ensure(prior.eventDigest === digest, "Conflicting event ID");
@@ -79,7 +88,7 @@ export function clientEvent(state, revision, args) {
 	}
 	const command = action === "work" ? [agent, role, result] :
 		["finish", "cancel"].includes(action) ? [agent, result] : [result];
-	return { action, command, eventId: id, eventDigest: digest, launchId: event.launchId };
+	return { action, command, eventId: id, eventDigest: digest, launchId: event.launchId, usage: event.usage };
 }
 
 // Serialize checkpoint read/modify/write across manual commands and client callbacks.
@@ -114,6 +123,7 @@ function translate(id, row) {
 	if (type.startsWith("Subagent")) ensure(agent_id && agent_id !== "lead", "Expected a specialist ID");
 	if (action === "pass") ensure(agent_id === "lead", "Stage satisfaction requires lead approval");
 	const event = { id: event_id, stage, attempt, revision, action, agent: agent_id, result };
+	if (row.usage !== undefined) event.usage = validateUsage(row.usage);
 	if (agent_type !== undefined) event.role = agent_type.replace(/^broccoli_/, "");
 	if (action === "finish" || action === "cancel") event.launchId = row.launch_id;
 	if (action === "work") {

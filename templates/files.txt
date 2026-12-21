@@ -47,6 +47,7 @@
 .agents/scripts/test-results.mjs
 .agents/scripts/ui.mjs
 .agents/scripts/upstream.mjs
+.agents/scripts/usage.mjs
 .agents/scripts/verification-plan.mjs
 .agents/scripts/verification.mjs
 .agents/scripts/verify-candidate.mjs
