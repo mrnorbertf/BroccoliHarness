@@ -110,3 +110,68 @@ The first revised card and workout sessions exited successfully, but the reducer
 Queue wait and billed cost were unavailable throughout. These sessions did not run the full workflow or compare execution modes. The timings show run-to-run variation and cannot establish savings.
 
 See [Cache options](cache-options.md) for the cache comparison.
+
+## Historical bugfix mode comparison
+
+The local runner repeats historical bugfixes through the generated workflow with explicit Solo, Auto and Team choices. Within each case, the pre-fix source and shared task prompt matched across modes. The stage contract and role instructions varied with the plan. It records workflow phases, the sessions that actually ran, and the candidate that passed verification and reached delivery. The earlier historical replay above measured individual implementer sessions.
+
+### Run the comparison
+
+Use the [harness prerequisites](../README.md#run-the-starter), the harness dependencies from `pnpm install --frozen-lockfile`, and an authenticated Codex CLI with access to `gpt-6.3-astra`. Set `CODEX_APP_RUNTIME_CLI_PATH` to that executable. Provide a trusted local fixture module outside the checkout, with any test dependencies already installed. The fixture executes as the local coordinator, with the coordinator's filesystem and process permissions. Use only fixtures you have reviewed and are authorized to run. Keep the fixture, source revisions, tests and run records private.
+
+The fixture exports a synchronous `prepare(task, directory)` that writes the pre-fix files to the supplied empty directory and returns the following:
+
+- `files` lists the relative paths each implementer may edit. Use regular files with no symlinks.
+- `goal`, `scope`, `brief` and `guide` describe the bug, planner scope, acceptance criteria and local guidance. An optional `title` sets the scenario title.
+- `check(candidateDirectory)` grades a fresh copy of the declared candidate files against the fixed held-out tests and returns `{ ok, passed, failed, status, summary }`. Keep the test code, expected values and historical fix out of the agent's working directory and prompts. Return the check status as the process exit code, with `1` for the expected pre-fix failure and `0` for a passing candidate.
+
+The same module must support local execution as `node fixture.mjs check TASK CANDIDATE_DIRECTORY`. Print one JSON check result to stdout and exit with the check status. Before launching models, confirm that the same check package fails on the pre-fix files and passes on the historical fix. The coordinator requires an actual failing baseline with zero passing checks, then requires the same number of tests to pass on the candidate.
+
+```sh
+node scripts/mode-evals.mjs "$fixture" "$task" solo --prepare
+for mode in solo auto team; do
+  node scripts/mode-evals.mjs "$fixture" "$task" "$mode" >> "$results"
+done
+node scripts/mode-evals.mjs --report < "$results"
+```
+
+Use absolute paths for the fixture and results file. Repeat the loop for each case, appending all attempts, including failures and retries, to the same JSON Lines file. The optional `--prepare` generates the workflow and opens a checkpoint in a disposable directory, then cleans up without launching models or checking the fixture boundary. The report matches evidence by case, source and grader fingerprints, shared prompt, model and effort. Keep the grader inputs and dependencies fixed across the modes since some of those dependencies live outside the fingerprinted fixture module. The report includes failed comparable attempts in mode totals and leaves aggregate metrics unavailable when required measurements are missing.
+
+### What ran
+
+The coordinator creates a fresh generated project, previews the plan, opens the checkpoint and drives its stage transitions. Each model-backed stage starts a fresh Codex CLI process at low effort, including stages assigned to the lead. These role sessions run serially within each attempt and do not use persistent native delegates. Only implementation can write to the candidate source folder. The coordinator copies declared files into the generated project, records assignments and their results, and checks that review, verification and delivery refer to the same candidate. The complex case keeps the independent reviewer required by the concurrency gate, including in Solo.
+
+The card-order case uses one held-out Chromium test for keyboard focus, drag ordering, reset and reload, with narrow and wide views plus dark mode and reduced motion. The receipt case uses three held-out Vitest checks for committed receipt shape, unresolved effects and optional MCP approval revision. The concurrent workout case uses one held-out Chromium test for stale-link keyboard recovery, offline resume and persistence. Product dependencies and supporting files come from the local fixture. The generated project's full verification invokes the held-out boundary in isolation through its own CI script, so this measures a complete workflow on a reduced product fixture. The trials cover the stated acceptance boundaries of those historical changes.
+
+Elapsed time includes project preparation, CLI starts, model sessions, local checks and workflow transitions. Cached input, uncached input and output are client-reported token counts. Queue wait and billed cost per attempt and per accepted delivery are unavailable. The sample comprises three selected bugfixes with one initial attempt per mode and fresh attempts after failed runs. Timing includes device and cache effects and cannot establish production CI performance, parallel Team throughput or average mode savings.
+
+### Results
+
+The first attempts delivered three of three cases in Solo, two in Auto and one in Team. We retried each failed pairing once from a fresh fixture. Both Team retries delivered. The Auto retry stopped at the same QA gate as its first attempt. All three modes delivered the same changed-file digest for cards.
+
+| Case | Mode | Elapsed (s) | Sessions by role | Uncached input | Cached input | Output | Held-out | Outcome |
+| --- | --- | ---: | --- | ---: | ---: | ---: | ---: | --- |
+| Small cards | Solo | 71.817 | Lead ×2 | 14,345 | 100,359 | 901 | 1/1 | Delivered |
+| Small cards | Auto | 76.551 | Lead ×2 | 14,199 | 100,182 | 855 | 1/1 | Delivered |
+| Small cards | Team | 122.358 | Implementer ×2, architect, QA | 28,213 | 164,616 | 1,408 | 1/1 | Delivered |
+| Medium receipt | Solo | 88.327 | Lead ×2, contract | 25,848 | 161,837 | 1,131 | 3/3 | Delivered |
+| Medium receipt | Auto | 133.016 | Implementer, lead ×2, contract | 31,450 | 181,016 | 1,418 | 3/3 | Delivered |
+| Medium receipt | Team | 273.833 | Implementer, architect | Unavailable | Unavailable | Unavailable | — | Architect session failed |
+| Medium receipt | Team retry | 143.395 | Implementer ×2, architect, QA, contract | 40,551 | 224,872 | 1,667 | 3/3 | Delivered |
+| Complex workout | Solo | 126.220 | Lead ×2, reviewer | 24,276 | 191,299 | 2,384 | 1/1 | Delivered |
+| Complex workout | Auto | 134.276 | Implementer, lead ×2, QA | 30,565 | 217,817 | 2,294 | 1/1 | QA verdict blocked |
+| Complex workout | Auto retry | 147.038 | Implementer, lead ×2, QA | 31,447 | 216,418 | 2,433 | 1/1 | QA verdict blocked |
+| Complex workout | Team | 153.275 | Implementer ×2, architect, QA | 31,079 | 215,703 | 2,628 | 1/1 | No affirmative QA verdict |
+| Complex workout | Team retry | 163.134 | Implementer ×2, architect, QA, reviewer | 36,152 | 248,507 | 2,269 | 1/1 | Delivered |
+
+The medium Team attempt ended during the architect session before testing a candidate. The first complex Team attempt reached QA with a passing candidate check, but its record does not distinguish an explicit block from an invalid verdict format. Both complex Auto attempts passed the held-out check and returned the QA verdict `BLOCKED`. That code records the stage decision without its rationale, so it cannot establish a model refusal or a defect. The independent reviewer was retained in the plan and ran on both delivered complex attempts. No failed attempt bypassed the QA or reviewer gate.
+
+The following totals sum attempts, including failures and retries. Elapsed time sums each trial's duration and can exceed the time spent running overlapping trials.
+
+| Mode | Delivered / attempts | Sessions | Elapsed (s) | Uncached input | Cached input | Output |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Solo | 3/3 | 8 | 286.364 | 64,469 | 453,495 | 4,416 |
+| Auto | 2/4 | 14 | 490.881 | 107,661 | 715,433 | 7,000 |
+| Team | 3/5 | 20 | 855.995 | Unavailable | Unavailable | Unavailable |
+
+The 19 Team sessions with token records report a subtotal of 144,652 uncached input, 895,325 cached input and 8,294 output. One architect session from the first medium Team attempt lacks all three token counts. The subtotal is a lower bound on recorded Team usage.
