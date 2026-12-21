@@ -1,6 +1,6 @@
 # Cache experiments for development and CI
 
-Start with one cache per experiment. These candidates use local timings from individual runs, with different workloads and environments. Step timings can overlap. The timings show where to investigate, with no measured cache savings yet.
+Start with one cache per experiment. These candidates use local timings from individual runs, with different workloads and environments. Step timings can overlap. The first table records baselines. The pilot results below measure specific cache and scheduling changes.
 
 | Where | Evidence | First experiment |
 | --- | --- | --- |
@@ -15,6 +15,16 @@ Use fixture keys derived from source fixture content, generator version and conf
 For agent work, keep stable instruction and tool-definition text in a consistent prefix where supported. Load only current task context and relevant references after it. Key any local reference index by repository revision and scope, and refresh evidence when the candidate or permissions change. Never include secrets or reuse a previous agent answer as acceptance evidence. Compare observed cached input tokens, cost when reported and time per accepted result. Leave absent telemetry unmeasured.
 
 A runtime experiment is warranted only if profiling finds repeated filesystem JSON parsing on the same project revision. The TypeScript product has a filesystem workspace repository that parses JSON on read. Try a bounded in-process cache for immutable parsed snapshots when an authoritative revision is available. Include workspace identity and revision in the key, check access on each request, and evict on write or deletion. Test an external writer and simultaneous reads before introducing reuse. No runtime bottleneck has been measured here.
+
+## Isolated pilot results
+
+| Pilot | Observed result | Scope |
+| --- | --- | --- |
+| Rust integration tests in a disposable product copy | An offline Cargo suite ran in 9.390 s cold and 1.320 s on unchanged input at a fresh path. Adding a probe test took 1.308 s and restoring the original source took 1.614 s. Warm runs rebuilt the affected crate and reused dependencies. The same four original tests passed in all runs, with one extra passing test on the edited input. | One suite and toolchain. Times include cache inventory and locking. |
+| Synthetic media inputs in a disposable product copy | Three same-process rounds had median fixture preparation times of 529 ms disabled, 553 ms cold and 374 ms warm, a 29% reduction from disabled. Source digests matched at 25 fps and changed consistently at 24 fps. All 31 suite tests passed with caching disabled and enabled. | Fixed execution order. The timings cover fixture preparation, and suite timing varied with imports. |
+| Independent lanes during local check retries | Two targeted runs went from 29.340 s to 23.002 s and from 15.470 s to 12.055 s. Workspace tests and build started alongside the retried Harness tests. All five configured gates passed in every run. | Narrowed test suites with existing dependencies on a shared machine. |
+
+These isolated measurements cover the commands above. Full CI, fresh worker performance and provider-reported cost were unmeasured. For adoption and gate behavior, see [synthetic fixture caching](fixture-cache.md), [verification levels](harness.md#verification-levels) and [task context reuse](adaptive-runtime.md#reuse-task-context).
 
 ## Adaptive planner repeats
 

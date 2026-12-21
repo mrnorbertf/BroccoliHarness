@@ -26,12 +26,14 @@
 .agents/role-sources.yaml
 .agents/scripts/adaptive-runtime.mjs
 .agents/scripts/capacity.mjs
+.agents/scripts/cargo-cache.mjs
 .agents/scripts/check-runner.mjs
 .agents/scripts/codex-hook.mjs
 .agents/scripts/dashboard.mjs
 .agents/scripts/execution.mjs
 .agents/scripts/feedback-snapshot.mjs
 .agents/scripts/feedback.mjs
+.agents/scripts/fixture-cache.mjs
 .agents/scripts/guidance.mjs
 .agents/scripts/plan.mjs
 .agents/scripts/preflight.mjs
@@ -44,6 +46,7 @@
 .agents/scripts/scenario-evidence.mjs
 .agents/scripts/skill-updates.mjs
 .agents/scripts/skills.mjs
+.agents/scripts/task-context.mjs
 .agents/scripts/task-worktree.mjs
 .agents/scripts/tasks.mjs
 .agents/scripts/test-results.mjs
