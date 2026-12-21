@@ -64,11 +64,12 @@ set -o pipefail
 if usage=$(codex exec --json "Summarize README" | node .agents/scripts/usage.mjs); then
   printf '%s\n' "$usage"
 else
+  unset usage
   echo "Discarding incomplete measurement" >&2
 fi
 ```
 
-The reducer reads token counts from one final `turn.completed` and discards all other content. To repeat the measurement from a private file outside the project, run `node .agents/scripts/usage.mjs < "$private_jsonl"`. Check the original process exit status separately. Never send the raw stream to a workflow command. If the client separately measured execution and queue times, pass one argument such as `'{"elapsedMs":1200,"waitMs":30}'` to the reducer. Omit unobserved values.
+The reducer reads token counts from one final `turn.completed` and rejects token fields in metadata. A reconnect notice can precede completion. A failed turn, multiple completions or malformed JSON invalidate the measurement. To repeat the measurement from a private file outside the project, run `node .agents/scripts/usage.mjs < "$private_jsonl"`. Check the original process exit status separately. Never send the raw stream to a workflow command. If the client separately measured execution and queue times, pass one argument such as `'{"elapsedMs":1200,"waitMs":30}'` to the reducer. Omit unobserved values.
 
 Attach the resulting object as `usage` on the corresponding outcome event or stream row. For example, with a trusted finish event in `event` and successful reducer output in `usage`, run the following from the initiating checkout.
 

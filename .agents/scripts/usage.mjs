@@ -38,11 +38,12 @@ if (import.meta.main) {
 	try {
 		if (process.argv.length > 3) throw new Error();
 		const usage = validateUsage(JSON.parse(process.argv[2] ?? "{}"));
+		if (Object.keys(usage).some(key => key.endsWith("Tokens"))) throw new Error();
 		let completed = false;
 		for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
 			if (!line.trim()) continue;
 			const row = JSON.parse(line);
-			if (row.type === "turn.failed" || row.type === "error" || completed) throw new Error();
+			if (row.type === "turn.failed" || typeof row.type !== "string" || completed) throw new Error();
 			if (row.type !== "turn.completed") continue;
 			completed = true;
 			for (const [source, key] of Object.entries({

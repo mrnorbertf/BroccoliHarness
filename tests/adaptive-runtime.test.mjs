@@ -212,3 +212,22 @@ test("[adaptive-execution] Unavailable usage and timing remain explicit without 
 	assert.match(report, /unavailable \| 0 \| 0 \| 4 \| unavailable \| unavailable \| unavailable/);
 	assert.doesNotMatch(report + readFileSync(join(cwd, ".work/demo.yaml"), "utf8"), /secret/);
 });
+
+test("Codex usage accepts recovered turns and reserves tokens for the final completion", () => {
+	const ingest = (input, metadata = {}) => spawnSync(process.execPath,
+		[".agents/scripts/usage.mjs", JSON.stringify(metadata)], { input, encoding: "utf8" });
+	const recovered = '{"type":"error","message":"Reconnecting..."}\n{"type":"turn.completed"}';
+	const result = ingest(recovered, { waitMs: 0 });
+	assert.equal(result.status, 0, result.stderr);
+	assert.deepEqual(JSON.parse(result.stdout), { waitMs: 0 });
+	const completed = '{"type":"turn.completed","usage":{"input_tokens":10}}';
+	for (const key of ["inputTokens", "cachedInputTokens", "outputTokens"])
+		assert.equal(ingest(completed, { [key]: 2 }).status, 1);
+	assert.equal(ingest('{"type":"turn.failed"}\n' + completed).status, 1);
+	assert.equal(ingest('{"type":"error"}').status, 1);
+	const pipeline = spawnSync("bash", ["-o", "pipefail", "-c",
+		'if usage=$( (cat; exit 7) | "$1" .agents/scripts/usage.mjs); then echo "$usage"; else exit 1; fi',
+		"test", process.execPath], { input: completed, encoding: "utf8" });
+	assert.equal(pipeline.status, 1);
+	assert.equal(pipeline.stdout, "");
+});
