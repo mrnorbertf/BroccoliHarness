@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { lstatSync, realpathSync } from "node:fs";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import {
 	check,
 	digest,
@@ -74,7 +74,6 @@ function executionPlan(card, root) {
 		root,
 		goal: card.brief,
 		route: card.route,
-		mode: "solo",
 		scopes: card.ui ? ["ui", "web", "e2e"] : [],
 		maxAgents: 1,
 		model,
@@ -112,13 +111,17 @@ function startArguments(card) {
 	});
 	check(adaptive || !roles.includes("reviewer"),
 		"This plan requires independent review. Upgrade the project runner or use a manual workflow with a separate reviewer.");
+	const runner = join(card.checkout, ".agents/scripts/workflow.mjs");
+	const capacity = adaptive && lstatSync(runner).isFile() && realpathSync(runner) === runner &&
+		readFileSync(runner, "utf8").includes("--max-agents");
 	return [
 		adaptive ? "adaptive" : route,
 		card.brief,
-		"--mode", mode,
+		...(capacity ? ["--max-agents", "1"] : ["--mode", mode]),
 		...(scopes.length ? ["--scope", scopes.join(",")] : []),
 		...(roles.length ? ["--roles", roles.join(",")] : []),
-		...(adaptive ? ["--route", route, "--size", size] : []),
+		...(adaptive ? ["--route", route] : []),
+		...(adaptive && !capacity ? ["--size", size] : []),
 		...(adaptive && model ? ["--model", model] : []),
 	];
 }
@@ -381,6 +384,7 @@ export function openWorkspace({ directory, launch = codex, budgetMinutes = 30, r
 	}
 	async function execute(card, p, control) {
 		const run = latest(card);
+		const started = performance.now();
 		let timer;
 		try {
 			prepare(card, p);
@@ -412,6 +416,20 @@ export function openWorkspace({ directory, launch = codex, budgetMinutes = 30, r
 				stop(card, "Time limit reached.").catch((e) => fail(card, e, true));
 			}, budgetMinutes * 60000);
 			const result = await handle.done;
+			const {
+				model = null,
+				inputTokens = null,
+				cachedInputTokens = null,
+				outputTokens = null,
+				elapsedMs,
+			} = result.usage ?? {};
+			Object.assign(run.usage, {
+				model,
+				inputTokens,
+				cachedInputTokens,
+				outputTokens,
+				elapsedMs: elapsedMs ?? Math.round(performance.now() - started),
+			});
 			if (control.cancelled) return;
 			if (!result.ok) throw new Error(result.error || "Agent failed");
 			move(card, "stopped");
@@ -441,7 +459,6 @@ export function openWorkspace({ directory, launch = codex, budgetMinutes = 30, r
 					);
 				}
 			}
-			persist();
 		} catch (error) {
 			if (!control.cancelled)
 				fail(
@@ -451,6 +468,8 @@ export function openWorkspace({ directory, launch = codex, budgetMinutes = 30, r
 				);
 		} finally {
 			clearTimeout(timer);
+			run.usage.elapsedMs ??= Math.round(performance.now() - started);
+			persist();
 			if (active.get(card.id) === control) active.delete(card.id);
 			if (!control.cancelled) setImmediate(pump);
 		}
@@ -485,7 +504,24 @@ export function openWorkspace({ directory, launch = codex, budgetMinutes = 30, r
 			)
 				return;
 			state.queue.splice(index, 1);
-			card.runs.push({ id: randomUUID(), at: now(), version: card.version, state: "starting" });
+			const at = now();
+			const wait = Date.parse(at) - Date.parse(card.queuedAt);
+			delete card.queuedAt;
+			card.runs.push({
+				id: randomUUID(),
+				at,
+				version: card.version,
+				state: "starting",
+				usage: {
+					model: null,
+					inputTokens: null,
+					cachedInputTokens: null,
+					outputTokens: null,
+					waitMs: wait >= 0 ? wait : null,
+					elapsedMs: null,
+					costUsd: null,
+				},
+			});
 			card.state = "starting";
 			card.reason = "";
 			card.question = false;
@@ -520,6 +556,7 @@ export function openWorkspace({ directory, launch = codex, budgetMinutes = 30, r
 	function queue(card) {
 		check(!state.queue.includes(card.id), "Already queued.");
 		card.state = "queued";
+		card.queuedAt = now();
 		card.reason = "";
 		if (card.owned) state.queue.unshift(card.id);
 		else state.queue.push(card.id);

@@ -80,3 +80,9 @@ measured=$(node -e 'console.log(JSON.stringify({...JSON.parse(process.argv[1]), 
 Report each observation once. Retry transmission with the identical event ID and measurements. Use distinct IDs for actual repeated work. Supply only an observed `model` identifier, integer `inputTokens`, `cachedInputTokens` (included in input), `outputTokens`, execution `elapsedMs`, queue `waitMs` and billed `costUsd`. All numbers must be finite and nonnegative. Keep prompts, credentials and transcripts out of IDs, results and metadata. Never infer a model from a recommendation or a charge from pricing estimates.
 
 `pnpm workflow report ID` shows observations and sums across attempts. Missing measurements are unavailable. A partial total covers only the client outcomes that reported that field. Unmeasured launches are excluded. Execution times can overlap and their sum differs from wall-clock stage duration.
+
+### Workspace run measurements
+
+The local Workspace journal records measurements automatically for newly dispatched runs. The task snapshot exposes them as `runs[].usage`. Queue wait covers enqueue to dispatch, and execution time uses the Codex turn duration when provided or local elapsed time from dispatch to the adapter result. A value of `null` marks an unavailable observation. A measured zero stays zero.
+
+The model is the identifier confirmed by the session response. For a fresh thread, Workspace keeps the latest cumulative token snapshot for the active turn. Cached input is already part of input. Resumed threads leave token counts unavailable because the protocol can include usage from earlier turns. Cost is unavailable. Usage measurements contain only compact fields from the protocol and local timing.

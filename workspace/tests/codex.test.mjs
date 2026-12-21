@@ -22,7 +22,12 @@ const assert = require("node:assert/strict");
 const emit = message => console.log(JSON.stringify(message));
 const threadId = "thread", turnId = "turn";
 const notify = (method, params) => emit({method,params:{threadId,turnId,...params}});
-const finish = status => notify("turn/completed",{turn:{id:turnId,status}});
+const finish = (status, durationMs) => notify("turn/completed",{turn:{id:turnId,status,durationMs}});
+const usage = (inputTokens, cachedInputTokens, outputTokens, overrides) =>
+	notify("thread/tokenUsage/updated", {
+		tokenUsage:{total:{inputTokens,cachedInputTokens,outputTokens,private:"transcript"},last:{inputTokens:1}},
+		...overrides
+	});
 let prompt;
 require("node:readline").createInterface({input:process.stdin}).on("line", line => {
 	const {method,params,id,error} = JSON.parse(line);
@@ -38,13 +43,27 @@ require("node:readline").createInterface({input:process.stdin}).on("line", line 
 			const sandbox = {type:"workspaceWrite",networkAccess:false,writableRoots:[],excludeTmpdirEnvVar:true,excludeSlashTmp:true};
 			if(params.sandbox==="read-only")sandbox.type="readOnly";
 			if(params.threadId==="unsafe")sandbox.networkAccess=true;
-			respond({cwd:process.cwd(),approvalPolicy:"never",thread:{id:params.threadId || threadId},sandbox});
+			respond({cwd:process.cwd(),approvalPolicy:"never",thread:{id:params.threadId || threadId},model:"test-model",sandbox});
 			break;
 		}
 		case "turn/start":
 			prompt=params.input[0].text;
 			assert.equal(params.sandboxPolicy.networkAccess,false);
+			if(prompt==="usage") usage(2, 0, 0, {});
 			respond({turn:{id:turnId,status:"inProgress"}});
+			if(prompt==="usage") {
+				usage(6, 3, 1, {});
+				usage(6, 3, 1, {});
+				usage(99, 0, 99, {turnId:"previous-turn"});
+				usage(99, 0, 99, {threadId:"another"});
+				finish("completed", 0);
+				break;
+			}
+			if(prompt==="partial") {
+				usage(undefined, 0, -1, {});
+				finish("completed");
+				break;
+			}
 			notify("item/completed",{threadId:"another",item:{type:"agentMessage",text:"private"}});
 			notify("item/completed",{item:{type:"agentMessage",phase:"commentary",text:"Starting"}});
 			if(prompt==="stop") break;
@@ -129,4 +148,24 @@ test("startup cancellation and missing clients do not leak pending calls", async
 	await assert.rejects(starting, /cancelled/);
 	rmSync(join(config.cwd, "codex"));
 	await assert.rejects(launch({ ...config, prompt: "start" }), /Codex/);
+});
+
+test("Execution records observed usage and timing", async t => {
+	const run = await launch({ ...fixture(t), prompt: "usage" });
+	assert.deepEqual(await run.done, {
+		ok: true,
+		usage: { model: "test-model", inputTokens: 6, cachedInputTokens: 3, outputTokens: 1, elapsedMs: 0 },
+	});
+});
+
+test("Unavailable usage and timing remain explicit without retaining transcripts", async t => {
+	const config = fixture(t);
+	const partial = await launch({ ...config, prompt: "partial" });
+	assert.deepEqual((await partial.done).usage, {
+		model: "test-model", inputTokens: null, cachedInputTokens: 0, outputTokens: null, elapsedMs: null,
+	});
+	const resumed = await launch({ ...config, prompt: "usage", threadId: "thread" });
+	assert.deepEqual((await resumed.done).usage, {
+		model: "test-model", inputTokens: null, cachedInputTokens: null, outputTokens: null, elapsedMs: 0,
+	});
 });

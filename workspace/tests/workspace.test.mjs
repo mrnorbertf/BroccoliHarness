@@ -350,3 +350,16 @@ test("a detached worker cannot lose a local managed prerequisite", async (t) => 
 	assert.equal(get(32).state, "queued");
 	assert.deepEqual(get(32).waiting, ["task-1"]);
 });
+
+test("Workspace persists the run measurement and exposes it in the snapshot", async (t) => {
+	const { workers, send, get, reopen } = fixture(t);
+	await send("start", { ids: ids.slice(0, 1), readOnly: true });
+	await until(() => workers.length === 1);
+	const usage = { model: "test-model", inputTokens: 5, cachedInputTokens: 0, outputTokens: 2, elapsedMs: 0 };
+	workers[0].resolve({ ok: true, usage: { ...usage, private: "transcript" } });
+	await until(() => get().runs[0].state === "done");
+	const { waitMs } = get().runs[0].usage;
+	assert.ok(Number.isSafeInteger(waitMs) && waitMs >= 0);
+	await reopen();
+	assert.deepEqual(get().runs[0].usage, { ...usage, waitMs, costUsd: null });
+});

@@ -19,6 +19,11 @@ const overrides = [
 	"shell_environment_policy.ignore_default_excludes=false",
 ];
 
+const tokenUsageMethod = "thread/tokenUsage/updated";
+const count = (value) => Number.isSafeInteger(value) && value >= 0 ? value : null;
+const modelId = (value) =>
+	typeof value === "string" && /^(?!sk-)[a-z0-9][a-z0-9._:-]{0,95}$/i.test(value) ? value : null;
+
 function input(text) {
 	if (typeof text !== "string" || !text.trim()) throw new Error("Expected nonempty Codex input.");
 	return [{ type: "text", text, text_elements: [] }];
@@ -73,6 +78,14 @@ export async function launch({ cwd, prompt, onEvent, readOnly = false, threadId,
 		deadline,
 		runTimer;
 	const early = [];
+	const freshThread = !threadId;
+	const usage = {
+		model: null,
+		inputTokens: null,
+		cachedInputTokens: null,
+		outputTokens: null,
+		elapsedMs: null,
+	};
 
 	function kill() {
 		try {
@@ -84,7 +97,7 @@ export async function launch({ cwd, prompt, onEvent, readOnly = false, threadId,
 	}
 	function finish(error) {
 		if (result) return;
-		result = error ? { ok: false, error } : { ok: true };
+		result = error ? { ok: false, error, usage } : { ok: true, usage };
 		clearTimeout(runTimer);
 		clearTimeout(deadline);
 		signal?.removeEventListener("abort", abort);
@@ -121,10 +134,19 @@ export async function launch({ cwd, prompt, onEvent, readOnly = false, threadId,
 		if (params?.threadId !== threadId) return;
 		if (method === "turn/completed" && params.turn?.id === turnId) {
 			const status = params.turn.status;
+			usage.elapsedMs = count(params.turn.durationMs);
 			if (stopping || status === "interrupted") finish("Codex turn interrupted.");
 			else if (status === "completed") finish();
 			else
 				finish("Codex turn failed. Check sign-in, model availability, connectivity and usage limits.");
+		} else if (method === tokenUsageMethod && freshThread && params.turnId === turnId) {
+			// A fresh thread has no earlier turns. Each update replaces its cumulative snapshot.
+			const total = params.tokenUsage?.total;
+			usage.inputTokens = count(total?.inputTokens);
+			usage.cachedInputTokens = count(total?.cachedInputTokens);
+			if (usage.inputTokens !== null && usage.cachedInputTokens > usage.inputTokens)
+				usage.cachedInputTokens = null;
+			usage.outputTokens = count(total?.outputTokens);
 		} else if (method === "item/completed" && params.turnId === turnId) {
 			const item = params.item;
 			if (item?.type !== "agentMessage") return;
@@ -145,7 +167,8 @@ export async function launch({ cwd, prompt, onEvent, readOnly = false, threadId,
 				}
 				write({ id, error: { code: -32601, message: "Interactive requests unavailable." } });
 			} else if (method) {
-				if (method !== "turn/completed" && method !== "item/completed") return;
+				if (method !== "turn/completed" && method !== "item/completed" && method !== tokenUsageMethod)
+					return;
 				if (!turnId) early.push([method, params]);
 				else notify(method, params);
 			} else {
@@ -191,6 +214,7 @@ export async function launch({ cwd, prompt, onEvent, readOnly = false, threadId,
 		if (!session.thread?.id || (threadId && session.thread.id !== threadId))
 			throw new Error("Unexpected Codex thread.");
 		threadId = session.thread.id;
+		usage.model = modelId(session.model);
 		const { turn } = await rpc("turn/start", {
 			threadId,
 			input: initial,
