@@ -21,22 +21,48 @@ const run = (cwd, command, ...args) => execFileSync(command, args, { cwd, encodi
 const teamOwners = ["implementer", "architect", "implementer", "qa"];
 const measured = value => Number.isFinite(value) && value >= 0;
 
+const live = r => r.status !== "prepared" && !(r.status === "incomplete" && !r.phases?.length && !r.sessions?.length);
+const nonempty = text => typeof text === "string" && !!text.trim();
+const token = n => Number.isSafeInteger(n) && n >= 0;
+
+function tokens(session) {
+	const { inputTokens: input, cachedInputTokens: cached, outputTokens: output } = session.usage ?? {};
+	const valid = token(input) && token(cached) && cached <= input &&
+		(session.uncached == null || session.uncached === input - cached);
+	return { uncached: valid ? input - cached : null, cached: valid ? cached : null, output: token(output) ? output : null };
+}
+
+export function verdict(stage, note) {
+	if (/^\s*BLOCKED\b/i.test(note)) return "declined";
+	if (stage === "verify" && !/^\s*APPROVED\b/i.test(note)) return "format";
+	return null;
+}
+
 function delivered(row) {
 	const { mode, phases, sessions, checks, revision, required } = row;
 	if (!modes.includes(mode) || row.status !== "done" || row.reason || !revision ||
 		!measured(row.elapsedMs) || !Number.isInteger(checks?.baseline) || checks.baseline < 1 ||
 		checks.passed !== checks.baseline || checks.full !== true || checks.isolated !== true ||
 		checks.delivered !== revision || !Array.isArray(required) || !Array.isArray(sessions)) return false;
-	if (!stages.every((stage, i) => phases?.[i]?.stage === stage && phases[i].ok === true &&
-		measured(phases[i].elapsedMs))) return false;
-	if (!["design", "implement"].every(stage => sessions.some(s => s.stage === stage))) return false;
+	const route = mode === "solo" && row.entry === "implement" && !required.length ? stages.slice(2) : stages;
+	if (phases?.length !== route.length || !route.every((stage, i) =>
+		phases[i]?.stage === stage && phases[i].ok === true && measured(phases[i].elapsedMs))) return false;
+	if (!route.filter(stage => ["design", "implement"].includes(stage)).every(stage =>
+		sessions.some(s => s.stage === stage && (s.role === "lead" || s.role === teamOwners[stages.indexOf(stage)])))) return false;
 	if (mode === "team" && !teamOwners.every((role, i) => sessions.some(s =>
 		s.role === role && s.stage === stages[i] && s.assigned && s.agent !== "lead"))) return false;
-	return sessions.every(s => s.ok === true && s.role && s.agent && s.prompt && s.exit === 0 && measured(s.elapsedMs) &&
-		(s.assigned ? s.work && s.finish && (s.stage !== "verify" || (s.work === revision && s.finish === revision))
-			: s.role === "lead") && (s.role !== "reviewer" || (s.agent !== "lead" &&
-				!sessions.some(other => other.agent === s.agent && other.stage === "implement")))) &&
-		required.every(({ role, stage }) => sessions.some(s => s.role === role && s.stage === stage && s.assigned));
+	return sessions.every(s => {
+		if (s.ok !== true || !nonempty(s.agent) || !nonempty(s.prompt) || s.exit !== 0 ||
+			!measured(s.elapsedMs) || !route.includes(s.stage)) return false;
+		if (s.role === "lead") return s.assigned === false && s.agent === "lead";
+		if (s.assigned !== true || !nonempty(s.work) || !nonempty(s.finish) ||
+			!required.some(job => job.role === s.role && job.stage === s.stage)) return false;
+		if (s.stage !== "implement" && s.work !== s.finish) return false;
+		if (["verify", "implement"].includes(s.stage) && s.finish !== revision) return false;
+		if (s.role === "reviewer" && s.stage !== "verify") return false;
+		if (mode === "solo" && s.role !== "reviewer") return s.agent === "lead";
+		return s.agent !== "lead" && !sessions.some(other => other !== s && other.agent === s.agent);
+	}) && required.every(({ role, stage }) => sessions.some(s => s.role === role && s.stage === stage && s.assigned));
 }
 
 export function summarize(runs) {
@@ -44,8 +70,8 @@ export function summarize(runs) {
 		const { task, input, prompt, grader, model, effort } = row;
 		const matches = runs.filter(r => r.task === task && r.input === input && r.prompt === prompt &&
 			r.grader === grader && r.model === model && r.effort === effort);
-		const comparable = [task, input, prompt, grader, model, effort].every(Boolean) &&
-			modes.every(m => matches.some(r => r.mode === m));
+		const comparable = live(row) && [task, input, prompt, grader, model, effort].every(Boolean) &&
+			modes.every(m => matches.some(r => live(r) && r.mode === m));
 		const accepted = comparable && delivered(row);
 		return { ...row, comparable, accepted,
 			reason: accepted ? null : row.reason ?? (comparable ? "missing evidence" : "unmatched inputs") };
@@ -55,14 +81,14 @@ export function summarize(runs) {
 export function report(runs) {
 	const attempts = summarize(runs);
 	const totals = modes.map(mode => {
-		const rows = attempts.filter(r => r.mode === mode);
+		const rows = attempts.filter(r => r.comparable && r.mode === mode);
 		const accepted = rows.filter(r => r.accepted).length;
-		const sessions = rows.flatMap(r => r.sessions ?? []);
+		const sessions = rows.flatMap(r => r.sessions ?? []).map(tokens);
 		const sum = values => values.length && values.every(measured) ? values.reduce((a, b) => a + b, 0) : null;
 		const costUsd = sum(rows.map(r => r.costUsd));
 		return { mode, attempts: rows.length, accepted, elapsedMs: sum(rows.map(r => r.elapsedMs)),
-			uncached: sum(sessions.map(s => s.uncached)), cached: sum(sessions.map(s => s.usage?.cachedInputTokens)),
-			output: sum(sessions.map(s => s.usage?.outputTokens)), costUsd,
+			uncached: sum(sessions.map(s => s.uncached)), cached: sum(sessions.map(s => s.cached)),
+			output: sum(sessions.map(s => s.output)), costUsd,
 			costPerAcceptedUsd: accepted && costUsd !== null ? costUsd / accepted : null };
 	});
 	return { attempts, totals };
@@ -129,6 +155,8 @@ test(${JSON.stringify("[trial] " + title)}, () => {
 	requireThat(!plan.blockers.length && plan.mode === mode);
 	workflow("start", "adaptive", goal, ...options, "--worktree", "off");
 	const state = () => parse(read(join(project, ".work/trial.yaml")));
+	row.entry = state().stage;
+	requireThat(row.entry === plan.stages[0]);
 	row.required = state().adaptive.agents.filter(a => a.role !== "lead").map(({ role, stage }) => ({ role, stage }));
 	for (const role of state().roles ?? []) {
 		if (!row.required.some(a => a.role === role))
@@ -178,20 +206,20 @@ export async function trial(path, task, mode, prepareOnly = false) {
 		const fixture = { ...await import(pathToFileURL(path)), path };
 		const { source, project, spec, workflow, state, common } = setup(dir, fixture, task, mode, row);
 		row.setupMs = elapsed(start);
-		if (prepareOnly) return row;
+		if (prepareOnly) return { ...row, status: "prepared", elapsedMs: elapsed(start) };
 		let evidence = "";
-		for (const stage of stages) {
+		for (const stage of stages.slice(stages.indexOf(row.entry))) {
 			const phase = { stage };
 			row.phases.push(phase);
 			const begin = performance.now();
 			try {
 				step = stage;
 				requireThat(state().stage === stage);
-				if (stage === "diagnose" || stage === "verify") {
+				if (stage === row.entry || stage === "verify") {
 					step = stage + "-boundary";
 					const result = spec.check(project);
 					phase.testMs = elapsed(begin);
-					if (stage === "diagnose") {
+					if (stage === row.entry) {
 						requireThat(!result.ok && result.status === 1 && result.failed > 0 && !result.passed);
 						row.checks.baseline = result.failed;
 					} else {
@@ -228,7 +256,12 @@ export async function trial(path, task, mode, prepareOnly = false) {
 						workflow("finish", agent, note);
 						record.finish = state().history.at(-1).revision;
 					}
-					requireThat(stage === "verify" ? /^\s*APPROVED\b/i.test(note) : !/^\s*BLOCKED/i.test(note));
+					const rejection = verdict(stage, note);
+					if (rejection) {
+						step = stage + "-" + role + "-" + rejection;
+						record.ok = false;
+						throw Error("Stage result rejected");
+					}
 					evidence = (evidence + "\n" + note).slice(-3800);
 				}
 				step = stage + "-transition";
