@@ -106,3 +106,7 @@ Append `--wait 120` to `work` or `event` to wait up to 120 seconds and retry aut
 When full without a wait, or after timeout, the command exits unsuccessfully with a queue position. Retry the same command or identical event after a short delay. Retry at least once every five minutes to keep the place. Later requests cannot claim an earlier request’s place. If abandoning a queued request, use `pnpm workflow cancel ID AGENT "Withdraw request"`. A queued request records no work or stage evidence. Read a fresh handoff after a stage, attempt or client revision change.
 
 The next admission counts active assignments in saved checkpoints. Finish or cancel a launched worker explicitly, even after a client disconnect. Slow work never expires. A block ends the attempt, so stop workers before blocking. Local SQLite locks release on process exit. After an interrupted command, check handoff and retry the same request. To disable the pool, drain active assignments, withdraw pending requests and remove `.work/specialist-limit` and `.work/specialist-queue.json` while idle.
+
+## Browser evidence
+
+Two attempts at a browser check timed out while clicking a link in a stale tab. A separate probe passed after the tab had synchronized and the link had disappeared, confirming that the completed status persisted after reload. The original check results remained failed.

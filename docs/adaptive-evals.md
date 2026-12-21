@@ -108,3 +108,5 @@ Both workout runs that reached Playwright failed the original check (0/1 each) w
 The first revised card and workout sessions exited successfully, but the reducer rejected their streams before tests ran. The reducer now handles reconnect notifications. We could not confirm what caused either rejection.
 
 Queue wait and billed cost were unavailable throughout. These sessions did not run the full workflow or compare execution modes. The timings show run-to-run variation and cannot establish savings.
+
+See [Cache options](cache-options.md) for the cache comparison.

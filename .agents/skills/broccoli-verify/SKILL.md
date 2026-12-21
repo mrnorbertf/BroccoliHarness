@@ -18,3 +18,5 @@ Use `pnpm workflow status ID` if the stage or assignment state is unclear. Obtai
 Check the task directory printed by status. Run `pnpm preflight` there to diagnose prerequisites. Start workflow verification from the initiating checkout. Resolve isolation failures before retrying. Record a [reusable lesson](../../CONTEXT.md#workflow-feedback) when a failure reveals a preventable issue.
 
 For [adaptive review](../../../docs/adaptive-runtime.md), check independent reviewer identity, launch and outcome on this attempt and revision. Report manual attestations as such. A stopped agent supplies no approval. Run the ordinary verification command even when the client streams other stage results.
+
+- Reviewed lesson · e2e · Keep failed browser checks in the results and report follow-up probes separately. · docs/adaptive-runtime.md#L112 · a4db03b37d9fc5c5
