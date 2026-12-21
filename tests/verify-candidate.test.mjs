@@ -213,3 +213,30 @@ for (const row of rows) require("node:fs").appendFileSync(process.env.BROCCOLI_C
 	assert.equal(check([{ name: "Custom", status: "failed" }], {}).kind, "failed");
 	assert.equal(check([], {}).kind, "passed");
 });
+
+test("focused retries rerun checks when the candidate inventory differs", t => {
+	const { cwd, put, run } = fixture(t);
+	const scripts = ".agents/scripts/";
+	mkdirSync(join(cwd, scripts), { recursive: true });
+	for (const file of ["check-runner.mjs", "test-results.mjs", "verify-candidate.mjs", "check-inventory.mjs",
+		"verification-plan.mjs", "cargo-cache.mjs"]) {
+		put(scripts + file, readFileSync(new URL("../" + scripts + file, import.meta.url)));
+	}
+	const bin = mkdtempSync(join(tmpdir(), "broccoli-inventory-"));
+	t.after(() => rmSync(bin, { recursive: true, force: true }));
+	writeFileSync(join(bin, "pnpm"), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+	function retry() {
+		const steps = [];
+		const result = run({
+			env: { ...process.env, PATH: bin + ":" + process.env.PATH }, steps,
+			plan: { level: "focused", project: "harness", groups: ["docs"] },
+			reuse: [{ name: "OpenSpec", durationMs: 1, status: "reused" }],
+		});
+		assert.equal(result.kind, "passed", result.detail);
+		return steps.find(step => step.name === "OpenSpec").status;
+	}
+	assert.equal(retry(), "reused");
+	const inventory = scripts + "check-inventory.mjs";
+	put(inventory, readFileSync(join(cwd, inventory), "utf8").replace('"spec:validate"', '"custom:validate"'));
+	assert.equal(retry(), "passed");
+});

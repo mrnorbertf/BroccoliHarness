@@ -27,6 +27,7 @@
 .agents/scripts/adaptive-runtime.mjs
 .agents/scripts/capacity.mjs
 .agents/scripts/cargo-cache.mjs
+.agents/scripts/check-inventory.mjs
 .agents/scripts/check-runner.mjs
 .agents/scripts/codex-hook.mjs
 .agents/scripts/dashboard.mjs

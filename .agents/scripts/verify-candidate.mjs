@@ -1,4 +1,4 @@
-import { requiredFullChecks } from "./check-runner.mjs";
+import { requiredFullChecks } from "./check-inventory.mjs";
 import { standardProject } from "./verification-plan.mjs";
 import { withCargoCache } from "./cargo-cache.mjs";
 import { spawnSync } from "node:child_process";
@@ -119,7 +119,8 @@ function runCheck(cwd, env, revision, sha, isolated, plan, steps, reuse = [], ba
 	const first = steps.length;
 	const command = focused ? process.execPath : "pnpm";
 	// Older or customized candidates run their own CLI without partial reuse.
-	if (!focused || (reuse.length && !["check-runner.mjs", "verify-candidate.mjs"].every(file =>
+	if (!focused || (reuse.length && !["check-runner.mjs", "check-inventory.mjs", "verify-candidate.mjs"].every(file =>
+		existsSync(join(cwd, ".agents/scripts", file)) &&
 		readFileSync(join(cwd, ".agents/scripts", file)).equals(readFileSync(new URL(file, import.meta.url)))))) reuse = [];
 	const args = reuse.length ? [".agents/scripts/verify-candidate.mjs"] : focused
 		? [".agents/scripts/check-runner.mjs", plan.project, "focused", ...plan.groups]

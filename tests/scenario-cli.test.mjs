@@ -1,7 +1,7 @@
-import { requiredFullChecks } from "../.agents/scripts/check-runner.mjs";
+import { requiredFullChecks } from "../.agents/scripts/check-inventory.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import test from "node:test";
@@ -35,18 +35,15 @@ function fixture(t, compact = false) {
 			'#!/bin/sh\ncase "$1" in --version) echo ' + version + ';; install) [ "$2" = --frozen-lockfile ];; check:ci) exec node .agents/scripts/check-runner.mjs full;; *) exit 2;; esac\n',
 			{ mode: 0o755 });
 	}
-	copyFileSync(join(project, ".agents/scripts/check-runner.mjs"), join(project, ".agents/scripts/fixture-runner.mjs"));
 	writeFileSync(join(project, ".agents/scripts/check-runner.mjs"), [
-		'export { requiredFullChecks } from "./fixture-runner.mjs";',
-		'if (import.meta.main) {',
-		'const { appendFileSync, readFileSync } = await import("node:fs");',
+		'import { appendFileSync, readFileSync } from "node:fs";',
+		'if (!import.meta.main) throw new Error("Custom check runner is CLI-only");',
 		`if (process.argv[2] === "full") for (const name of ${JSON.stringify(requiredFullChecks("product", project, {}).filter(name => name !== "Web checks"))})`,
 		'  appendFileSync(process.env.BROCCOLI_CHECK_TIMINGS_FILE, JSON.stringify({ name, durationMs: 1, status: "passed" }) + "\\n");',
 		'const passedTests = JSON.parse(readFileSync("apps/web/src/scenario-fixture.json"));',
 		'appendFileSync(process.env.BROCCOLI_CHECK_TIMINGS_FILE, JSON.stringify({',
 		'  name: "Web checks", durationMs: 1, status: "passed", passedTests,',
 		'}) + "\\n");',
-		'}',
 	].join("\n"));
 	const git = (...args) => invoke(project, "git", [
 		"-c", "core.hooksPath=/dev/null", "-c", "user.name=Fixture",
