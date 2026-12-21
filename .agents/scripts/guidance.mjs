@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { parse } from "yaml";
+import { basename, join, resolve } from "node:path";
 import { ensure } from "./tasks.mjs";
 
 export const knownScopes =
@@ -71,15 +72,37 @@ export function guidance(files, scopes, budget = 16) {
 }
 
 const normalize = text => text.toLowerCase().replace(/[^\p{L}0-9]/gu, "");
-export function promote(args) {
-	const [scope, kind, lesson, reviewed, evidence] = args;
-	ensure(args.length === 5 && reviewed === "--reviewed" && Object.hasOwn(destinations, kind) &&
-		valid(scope, lesson, evidence), "Expected scoped, sanitized guidance and reviewed evidence");
-	const files = project(".");
-	const digest = fingerprint(files, evidence);
-	ensure(digest, "Missing local evidence");
-	const journal = ".work/feedback.jsonl";
-	const work = lstatSync(".work", { throwIfNoEntry: false });
+// Never follow a path supplied by a checkout. Only accept reciprocal Git metadata
+// beneath the expected ancestor, paired with the workflow registration token.
+function feedbackOrigin() {
+	const cwd = process.cwd();
+	const root = resolve("../../..");
+	const id = basename(cwd);
+	if (cwd !== join(root, ".work/trees", id)) return;
+	const files = project(root);
+	const tree = ".work/trees/" + id;
+	const pointer = files.read(tree + "/.git").trimEnd();
+	const admin = ".git/worktrees/" + basename(pointer);
+	const error = "Cannot verify task worktree registration";
+	ensure(/^[a-z][a-z0-9-]*$/.test(id) && /^\.git\/worktrees\/[a-z0-9-]+$/.test(admin) &&
+		pointer === "gitdir: " + join(root, admin) &&
+		files.read(admin + "/gitdir").trimEnd() === join(cwd, ".git"), error);
+	let task;
+	try {
+		task = parse(files.read(".work/" + id + ".yaml"), { maxAliasCount: 0 });
+	} catch {
+		throw new Error(error);
+	}
+	const { token, attempt } = task?.worktree ?? {};
+	ensure(task?.change === id && typeof token === "string" && token &&
+		files.read(admin + "/broccoli-task") === token && Number.isSafeInteger(attempt) && attempt > 0 &&
+		files.read(admin + "/HEAD").trimEnd() === "ref: refs/heads/codex/" + id + (attempt > 1 ? "-" + attempt : ""), error);
+	return root;
+}
+
+function checkJournal(root, lesson) {
+	const journal = join(root, ".work/feedback.jsonl");
+	const work = lstatSync(join(root, ".work"), { throwIfNoEntry: false });
 	ensure(!work || work.isDirectory(), "Unsafe feedback directory");
 	const log = lstatSync(journal, { throwIfNoEntry: false });
 	if (log) {
@@ -97,6 +120,18 @@ export function promote(args) {
 			}
 		}
 	}
+}
+
+export function promote(args) {
+	const [scope, kind, lesson, reviewed, evidence] = args;
+	ensure(args.length === 5 && reviewed === "--reviewed" && Object.hasOwn(destinations, kind) &&
+		valid(scope, lesson, evidence), "Expected scoped, sanitized guidance and reviewed evidence");
+	const files = project(".");
+	const digest = fingerprint(files, evidence);
+	ensure(digest, "Missing local evidence");
+	checkJournal(".", lesson);
+	const origin = feedbackOrigin();
+	if (origin) checkJournal(origin, lesson);
 	ensure(!guidance(files, [scope], Infinity).some(s => normalize(s.excerpt.split(" · ")[2]) === normalize(lesson)),
 		"Already promoted");
 	const target = destinations[kind];

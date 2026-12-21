@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { linkSync, cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { realpathSync, linkSync, cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -264,4 +264,29 @@ test("generated planner checks scoped Unicode guidance against current test evid
 	assert.ok(preview().includes(lesson));
 	rmSync(join(cwd, source));
 	assert.ok(!preview().includes(lesson));
+});
+
+test("task promotions check both journals and fail closed on stale registration", t => {
+	const {root, put} = fixture(t);
+	const origin = realpathSync(root);
+	const cwd = join(origin, ".work/trees/sample");
+	const admin = ".git/worktrees/sample";
+	const token = "4fec8c2b-81c0-4a5e-b92b-1b20c35c2bef";
+	put(".work/sample.yaml", JSON.stringify({change:"sample",worktree:{token,attempt:1}}));
+	put(".work/trees/sample/.git", "gitdir: " + join(origin, admin));
+	put(admin + "/gitdir", join(cwd, ".git"));
+	put(admin + "/HEAD", "ref: refs/heads/codex/sample");
+	put(admin + "/broccoli-task", token);
+	put(".work/trees/sample/docs/results.md", "Check passed.");
+	put(".work/trees/sample/docs/operations.md", "# Guide");
+	const original = "Keep this initial observation local.";
+	const local = "Keep this second observation local.";
+	put(".work/feedback.jsonl", JSON.stringify({proposal:original}));
+	put(".work/trees/sample/.work/feedback.jsonl", JSON.stringify({proposal:local}));
+	const run = lesson => execFileSync(process.execPath, [join(process.cwd(), ".agents/scripts/feedback.mjs"),
+		"promote", "api", "guide", lesson, "--reviewed", "docs/results.md#L1"], {cwd, stdio:"pipe"});
+	for (const lesson of [original,local]) assert.throws(() => run(lesson), /Rewrite private feedback/);
+	run("Check retries after a timeout.");
+	put(admin + "/broccoli-task", "mismatch");
+	assert.throws(() => run("Check for stale registrations."), /registration/);
 });
