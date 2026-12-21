@@ -13,25 +13,34 @@ function fixture(t) {
 	t.after(() => rmSync(cwd, { recursive: true, force: true }));
 	const trace = join(cwd, "trace.jsonl");
 	const timings = join(cwd, "timings.jsonl");
+	const launches = join(cwd, "launches.jsonl");
 	for (const tool of ["pnpm", "cargo"]) {
 		writeFileSync(join(cwd, tool), `#!${process.execPath}
 const args = process.argv.slice(2);
 require("node:fs").appendFileSync(process.env.TRACE, JSON.stringify({
 	tool: ${JSON.stringify(tool)}, args, timingFile: process.env.BROCCOLI_CHECK_TIMINGS_FILE,
 }) + "\\n");
+if (args.includes("workspace:test") && process.env.HARNESS_READY) {
+	const deadline = Date.now() + 5000;
+	while (!require("node:fs").existsSync(process.env.HARNESS_READY)) {
+		if (Date.now() > deadline) throw new Error("Harness blocked by Workspace");
+		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+	}
+}
 if (args.includes(process.env.FAIL)) process.exitCode = 1;
 `, { mode: 0o755 });
 	}
 	const records = path => readFileSync(path, "utf8").trimEnd().split("\n").map(JSON.parse);
 	return {
 		cwd,
-		run: (args, input = {}) => spawnSync(process.execPath, [runner, ...args], {
+		run: (args, input = {}, nodeArgs = []) => spawnSync(process.execPath, [...nodeArgs, runner, ...args], {
 			cwd,
 			env: {
 				...process.env,
 				NODE_TEST_CONTEXT: undefined,
 				PATH: cwd + delimiter + process.env.PATH,
 				TRACE: trace,
+				LAUNCHES: launches,
 				BROCCOLI_CHECK_TIMINGS_FILE: timings,
 				...input,
 			},
@@ -42,6 +51,7 @@ if (args.includes(process.env.FAIL)) process.exitCode = 1;
 			return [tool, ...args].join(" ");
 		}),
 		timings: () => records(timings),
+		launches: () => records(launches),
 	};
 }
 
@@ -151,27 +161,56 @@ test("[execution-cost] Prioritize failed CI lanes without serializing independen
 	const f = fixture(t);
 	mkdirSync(join(f.cwd, "tests"));
 	writeFileSync(join(f.cwd, "tests", "fixture.test.mjs"), `
-		import fs from "node:fs";
-		const deadline = Date.now() + 5000;
-		while (!fs.readFileSync(process.env.TRACE, "utf8").includes("workspace:test")) {
-			if (Date.now() > deadline) throw new Error("Workspace blocked by Harness");
-			Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
-		}
+		import { writeFileSync } from "node:fs";
+		writeFileSync(process.env.HARNESS_READY, "");
 	`);
-	const result = f.run(["harness", "check"], { BROCCOLI_FAILED_CHECKS: "Harness tests" });
+	const preload = join(f.cwd, "launch-trace.cjs");
+	writeFileSync(preload, String.raw`
+		const childProcess = require("node:child_process");
+		const { appendFileSync } = require("node:fs");
+		const { syncBuiltinESMExports } = require("node:module");
+		const spawn = childProcess.spawn;
+		childProcess.spawn = (command, args, options) => {
+			appendFileSync(process.env.LAUNCHES, JSON.stringify(args[0]) + "\n");
+			return spawn(command, args, options);
+		};
+		syncBuiltinESMExports();
+	`);
+	const result = f.run(["harness", "check"], {
+		BROCCOLI_FAILED_CHECKS: "Workspace tests",
+		HARNESS_READY: join(f.cwd, "harness-ready"),
+	}, ["--require", preload]);
 	assert.equal(result.status, 0, result.stdout + result.stderr);
+	assert.deepEqual(f.launches().slice(0, 2), ["spec:validate", "workspace:test"]);
 	assert.deepEqual(f.timings().map(step => step.name).sort(),
 		["Harness tests", "OpenSpec", "Workspace build", "Workspace tests"]);
 });
 
 test("[execution-cost] Run every required final CI check", t => {
 	const f = fixture(t);
-	const result = f.run(["product", "check"], {
-		BROCCOLI_FAILED_CHECKS: "Web checks", BROCCOLI_REUSE: "Rust tests", FAIL: "test",
-	});
-	assert.equal(result.status, 1);
-	assert.equal(f.timings().find(step => step.name === "Rust tests").status, "failed");
-	assert.equal(f.timings().find(step => step.name === "Web checks").status, "passed");
+	writeFileSync(join(f.cwd, "README.md"), "# Product\n");
+	const retry = { BROCCOLI_FAILED_CHECKS: "Web checks", BROCCOLI_REUSE: "Rust tests,Playwright" };
+	const checkNames = [
+		"Markdown", "OpenSpec", "Product profile", "Rust Clippy", "Rust format", "Rust tests",
+		"Web checks", "Workflow rules",
+	];
+	const ciNames = ["API build", "Dashboard build", "Playwright", "Web build"];
+	const statuses = steps => Object.fromEntries(steps.map(({ name, status }) => [name, status]));
+	const passed = names => Object.fromEntries(names.map(name => [name, "passed"]));
+
+	let result = f.run(["product", "check"], retry);
+	assert.equal(result.status, 0, result.stdout + result.stderr);
+	assert.equal(f.timings().length, checkNames.length);
+	assert.deepEqual(statuses(f.timings()), passed(checkNames));
+	result = f.run(["product", "ci"], retry);
+	assert.equal(result.status, 0, result.stdout + result.stderr);
+	assert.equal(f.timings().length, checkNames.length + ciNames.length);
+	assert.deepEqual(statuses(f.timings().slice(checkNames.length)), passed(ciNames));
+
+	result = f.run(["product", "check"], { ...retry, FAIL: "test" });
+	assert.equal(result.status, 1, result.stdout + result.stderr);
+	assert.deepEqual(statuses(f.timings().slice(checkNames.length + ciNames.length)),
+		{ ...passed(checkNames), "Rust tests": "failed" });
 });
 
 
