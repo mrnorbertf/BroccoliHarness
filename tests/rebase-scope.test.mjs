@@ -7,7 +7,7 @@ import test from "node:test";
 import { adapt } from "../.agents/scripts/adaptive-runtime.mjs";
 import { changedPaths, planFor } from "../.agents/scripts/verification-plan.mjs";
 
-function stack(t, file) {
+function stack(t, file, mergeUpstream = false) {
 	const cwd = mkdtempSync(join(tmpdir(), "stacked-"));
 	t.after(() => rmSync(cwd, { recursive: true, force: true }));
 	const git = (...args) => execFileSync("git", ["-c", "user.name=Fixture", "-c",
@@ -32,8 +32,13 @@ function stack(t, file) {
 	put(file, "task");
 	commit("task");
 	git("switch", "-q", "main");
+	if (mergeUpstream) git("switch", "-qc", "upstream");
 	put("permissions.js", "upstream");
 	commit("upstream");
+	if (mergeUpstream) {
+		git("switch", "-q", "main");
+		git("merge", "--no-ff", "-qm", "integrate upstream", "upstream");
+	}
 	git("switch", "-q", "task");
 	git("rebase", "main");
 	return { cwd, git, put, state, paths: () => changedPaths(cwd, verificationBase, state) };
@@ -61,16 +66,26 @@ test("[adaptive-execution] Rebase preserves owned scope and verifies the compose
 });
 
 test("[adaptive-execution] Rebase excludes changes inherited from the upstream workflow", t => {
-	const { cwd, git, state, paths } = stack(t, "README.md");
+	const { cwd, git, state, paths } = stack(t, "README.md", true);
 	assert.deepEqual(paths(), ["README.md"]);
 	assert.equal(adapt(state, cwd), false);
 	assert.equal(planFor({ ...state, scope: ["web"] }, cwd).missingImplementation, true);
-	assert.equal(planFor(state, cwd, true).level, "full");
+	assert.equal(planFor(state, cwd).level, "full");
 	git("switch", "-q", "main");
 	git("commit", "--allow-empty", "-qm", "next");
 	git("switch", "-q", "task");
 	assert.deepEqual(paths(), ["README.md"]);
 	git("branch", "-D", "main");
+	assert.ok(paths().includes("permissions.js"));
+	assert.equal(planFor(state, cwd).level, "full");
+});
+
+test("Merges inside the task retain conservative scope after rebase", t => {
+	const { cwd, git, state, paths } = stack(t, "README.md");
+	git("switch", "-qc", "side");
+	git("commit", "--allow-empty", "-qm", "side");
+	git("switch", "-q", "task");
+	git("merge", "--no-ff", "-qm", "merge side", "side");
 	assert.ok(paths().includes("permissions.js"));
 	assert.equal(planFor(state, cwd).level, "full");
 });

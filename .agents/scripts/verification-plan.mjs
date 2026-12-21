@@ -34,7 +34,7 @@ function comparePaths(cwd, base) {
 // A unique shared ancestor also covers a base branch that has advanced again.
 function attribution(cwd, base, state, composed) {
 	const ref = state?.worktree?.base;
-	if (!composed || !state?.worktree || base !== state.verificationBase || composed.merged)
+	if (!composed || !state?.worktree || base !== state.verificationBase)
 		return { owned: composed };
 	const uncertain = { owned: composed, full: "Uncertain task ancestry" };
 	if (typeof ref !== "string" || !ref.startsWith("refs/heads/")) return uncertain;
@@ -47,7 +47,9 @@ function attribution(cwd, base, state, composed) {
 		if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(upstream)) return uncertain;
 		git("merge-base", "--is-ancestor", base, upstream);
 		const owned = comparePaths(cwd, upstream);
-		return owned ? { owned, full: "Rebased candidate requires composed verification" } : uncertain;
+		// Merges already on the registered branch belong to upstream.
+		if (!owned || owned.merged) return uncertain;
+		return { owned, full: "Rebased candidate requires composed verification" };
 	} catch { return uncertain; }
 }
 
