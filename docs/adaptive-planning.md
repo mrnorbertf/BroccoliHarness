@@ -15,6 +15,8 @@ Status and handoff retain the original `recommendation` and reasons, the selecte
 
 The preview can also simulate a client with `--models`, `--active-files` and `--failures`. Resolve overlaps before editing. Assignments run in stage order and can reuse slots. Routine lead work suggests Sol medium. High risk or prior failures suggest Astra high. Other assignments use installed role defaults. Suggestions are advisory. Confirm availability and any escalation in the client. Explicit unavailable models block selection. Planning never launches a model or changes its configuration.
 
+In managed worktrees, a rebase onto the registered local base branch keeps upstream-only files out of task risk and implementation evidence. Committed, staged, unstaged and untracked task edits count, including changes to an upstream file. If the base branch advances again, the unique common ancestor identifies the incorporated revision. Missing refs, ambiguous ancestry and merge commits retain conservative scope. Verification uses the original starting revision and runs full CI on the combined candidate after a rebase.
+
 Solo can fold planning into implementation for eligible small changes. Local stages, sensitive changes and required roles preserve planning. Access, concurrent writes, payments, migration and large changes require independent review even in Solo. Arrange an external reviewer if delegation is unavailable. Check the [runtime guide](adaptive-runtime.md) for replan and recovery.
 
 ## Local context

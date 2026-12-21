@@ -30,6 +30,27 @@ function comparePaths(cwd, base) {
 	} catch { return null; }
 }
 
+// Narrow only the task evidence. Check selection always sees the original base.
+// A unique shared ancestor also covers a base branch that has advanced again.
+function attribution(cwd, base, state, composed) {
+	const ref = state?.worktree?.base;
+	if (!composed || !state?.worktree || base !== state.verificationBase || composed.merged)
+		return { owned: composed };
+	const uncertain = { owned: composed, full: "Uncertain task ancestry" };
+	if (typeof ref !== "string" || !ref.startsWith("refs/heads/")) return uncertain;
+	const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
+	try {
+		git("check-ref-format", ref);
+		const tip = git("show-ref", "--verify", "--hash", ref);
+		const upstream = git("merge-base", "--all", tip, "HEAD");
+		if (upstream === base) return { owned: composed };
+		if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(upstream)) return uncertain;
+		git("merge-base", "--is-ancestor", base, upstream);
+		const owned = comparePaths(cwd, upstream);
+		return owned ? { owned, full: "Rebased candidate requires composed verification" } : uncertain;
+	} catch { return uncertain; }
+}
+
 export function inheritedPaths(cwd, base) {
 	const comparison = comparePaths(cwd, base);
 	if (!comparison) return null;
@@ -37,7 +58,7 @@ export function inheritedPaths(cwd, base) {
 }
 
 export function changedPaths(cwd, base, state) {
-	const comparison = comparePaths(cwd, base);
+	const { owned: comparison } = attribution(cwd, base, state, comparePaths(cwd, base));
 	if (!comparison) return null;
 	const inherited = state?.inheritedPaths;
 	if (!inherited || comparison.merged || base !== state.verificationBase) return comparison.files;
@@ -103,6 +124,7 @@ export function planFor(state, cwd, force = false) {
 	catch { pkg = {}; }
 	const project = pkg?.name === "broccoli-harness" ? "harness" : "product";
 	const comparison = comparePaths(cwd, state.verificationBase);
+	const { owned, full: ancestry } = attribution(cwd, state.verificationBase, state, comparison);
 	const files = comparison?.files;
 	const runner = "node .agents/scripts/check-runner.mjs " + project;
 	let plan = selectChecks(project, files);
@@ -110,6 +132,7 @@ export function planFor(state, cwd, force = false) {
 		plan = full("Explicit full or release verification");
 	else if (state.adaptive && state.inheritedPaths === null)
 		plan = full("Unavailable initial workspace comparison");
+	else if (ancestry) plan = full(ancestry);
 	else if (comparison?.merged)
 		plan = full("Merged history requires composed verification");
 	else if (pkg?.scripts?.["check:ci:project"] !== "pnpm check:project && " + runner + " ci" ||
@@ -120,7 +143,7 @@ export function planFor(state, cwd, force = false) {
 		plan = full("Contract or product agent scope");
 	// An unknown comparison still takes the legacy full-CI path. A known
 	// empty diff or planning-only change contradicts declared application work.
-	const implementation = implementationFiles(comparison);
+	const implementation = implementationFiles(owned);
 	const declared = state.scope?.some(scope => implementationScopes.has(scope));
 	const inherited = implementation && (state.inheritedPaths
 		? implementation.every(file => state.inheritedPaths[file] === fingerprint(cwd, [file]))
