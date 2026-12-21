@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import {
-	chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
+	appendFileSync, chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
 	readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -86,10 +86,23 @@ function copyCandidate(source, target, env) {
 	if (![0, 1].includes(refreshed.status)) throw new Error("Git could not refresh the candidate index");
 }
 
-function runCheck(cwd, env, revision, sha, isolated, plan, steps) {
+// Private subprocess for validated focused retries. The public check runner
+// accepts no skip flags or environment overrides.
+if (import.meta.main) {
+	const { runChecks } = await import("./check-runner.mjs");
+	const { project, groups, reuse } = JSON.parse(readFileSync(0, "utf8"));
+	const passed = await runChecks({ project, groups, reuse, onStep: step =>
+		appendFileSync(process.env.BROCCOLI_CHECK_TIMINGS_FILE, JSON.stringify(step) + "\n") });
+	process.exitCode = passed ? 0 : 1;
+}
+
+function runCheck(cwd, env, revision, sha, isolated, plan, steps, reuse = []) {
 	const focused = plan?.level === "focused";
 	const command = focused ? process.execPath : "pnpm";
-	const args = focused
+	// Older or customized candidates run their own CLI without partial reuse.
+	if (!focused || (reuse.length && !["check-runner.mjs", "verify-candidate.mjs"].every(file =>
+		readFileSync(join(cwd, ".agents/scripts", file)).equals(readFileSync(new URL(file, import.meta.url)))))) reuse = [];
+	const args = reuse.length ? [".agents/scripts/verify-candidate.mjs"] : focused
 		? [".agents/scripts/check-runner.mjs", plan.project, "focused", ...plan.groups]
 		: ["check:ci"];
 	const dir = mkdtempSync(join(tmpdir(), "broccoli-timings-"));
@@ -98,13 +111,20 @@ function runCheck(cwd, env, revision, sha, isolated, plan, steps) {
 	let result;
 	try {
 		result = spawnSync(command, args, {
-			cwd, stdio: "inherit", env: { ...env, BROCCOLI_CHECK_TIMINGS_FILE: timingFile },
+			...(reuse.length && { input: JSON.stringify({ project: plan.project, groups: plan.groups,
+				reuse: reuse.map(step => step.name) }) }),
+			cwd, stdio: reuse.length ? ["pipe", "inherit", "inherit"] : "inherit",
+			env: { ...env, BROCCOLI_CHECK_TIMINGS_FILE: timingFile },
 		});
 		const info = lstatSync(timingFile, { throwIfNoEntry: false });
 		if (info?.isFile() && info.size && info.size < 65536) {
 			for (const line of readFileSync(timingFile, "utf8").trim().split("\n")) {
 				const { name, durationMs, status, passedTests } = JSON.parse(line);
-				if (typeof name === "string" && Number.isSafeInteger(durationMs) && durationMs >= 0 &&
+				if (status === "reused") {
+					const original = reuse.find(step => step.name === name);
+					if (!original) throw new Error("Unexpected reused check");
+					steps.push({ ...original, status });
+				} else if (typeof name === "string" && Number.isSafeInteger(durationMs) && durationMs >= 0 &&
 					["passed", "failed"].includes(status)) {
 					const step = { name, durationMs, status };
 					if (status === "passed" && Array.isArray(passedTests) &&
@@ -119,12 +139,13 @@ function runCheck(cwd, env, revision, sha, isolated, plan, steps) {
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}
+	if (revision(cwd) !== sha) return { isolated, status: result.status, kind: "changed" };
 	if (result.status !== 0)
 		return { isolated, status: result.status, kind: "failed", ...(result.signal ? { detail: result.signal } : {}) };
-	return { isolated, status: 0, kind: revision(cwd) === sha ? "passed" : "changed" };
+	return { isolated, status: 0, kind: "passed" };
 }
 
-export function verifyCandidate({ env, revision, sha, plan, steps = [] }) {
+export function verifyCandidate({ env, revision, sha, plan, steps = [], reuse = [] }) {
 	const source = realpathSync(process.cwd());
 	const cleanEnv = gitEnv(env);
 	const root = executeGit(source, cleanEnv, ["rev-parse", "--show-toplevel"]);
@@ -157,7 +178,7 @@ export function verifyCandidate({ env, revision, sha, plan, steps = [] }) {
 		}
 		if (revision(target) !== sha)
 			return { isolated: true, status: null, kind: "changed", detail: "Dependency setup changed the candidate" };
-		return runCheck(target, checkEnv, revision, sha, true, plan, steps);
+		return runCheck(target, checkEnv, revision, sha, true, plan, steps, reuse);
 	} catch (error) {
 		return { isolated: true, status: null, kind: "isolation", detail: error.message };
 	} finally {

@@ -47,6 +47,17 @@ function evidenceDigest(id, name) {
 	} catch { return undefined; }
 }
 
+function validCache(id, previous, key) {
+	if (previous?.key !== key) return false;
+	const { checksum, ...record } = previous;
+	return checksum === digest(record) && Array.isArray(record.steps) && record.steps.length &&
+		record.sources?.[record.evidence] && record.steps.every(step =>
+			(step?.status === "reused" && record.sources[step.sourceEvidence]) ||
+			(!record.complete && step?.status === "failed")) &&
+		Object.entries(record.sources).every(([name, hash]) =>
+			hash && hash === evidenceDigest(id, name));
+}
+
 export function failureContext(state, level, steps) {
 	const failed = steps.filter(step => step.status === "failed").map(step => step.name);
 	const base = state.verificationBase;
@@ -100,14 +111,14 @@ export function verifyTask({ state, cwd, sha, revision, inDirectory, actor, forc
 		state.adaptive && [state.mode, state.scope, state.roles, state.adaptive.risk, state.adaptive.gates],
 		actor.roadmapDigest, versions, process.platform, process.arch,
 		Object.keys(env).sort().map(name => [name, env[name]])]);
+	delete env.BROCCOLI_FAILED_CHECKS;
+	const cached = level === "focused" && validCache(state.change, previous, key);
 	if (problems.length) {
 		check = { kind: "preflight", detail: problems.join(" ") };
-	} else if (level === "focused" && previous?.key === key && previous.captures &&
-		previous.steps?.length && previous.steps.every(step => step.status === "passed") &&
-		previous.captures === evidenceDigest(state.change, previous.evidence)) {
+	} else if (cached && previous.complete) {
 		actor.evidence = previous.evidence;
 		sourceDurationMs = previous.durationMs;
-		steps.push(...previous.steps.map(step => ({ ...step, status: "reused" })));
+		steps.push(...previous.steps);
 		check = { kind: "passed", isolated: true, status: 0 };
 		console.log("Reused", previous.steps.length, "successful steps");
 	} else {
@@ -119,11 +130,19 @@ export function verifyTask({ state, cwd, sha, revision, inDirectory, actor, forc
 		env.BROCCOLI_DOC_FILES = docs(files);
 		if (level === "focused" && project === "product" && !env.CARGO_TARGET_DIR)
 			env.CARGO_TARGET_DIR = resolve(cwd, "target", "broccoli-verify");
-		check = inDirectory(cwd, () => verifyCandidate({ env, revision, sha, plan, steps }));
+		const retry = cached ? previous.steps : [];
+		const last = level === "full" && state.history?.findLast(event =>
+			["verify", "integration"].includes(event.action));
+		const priority = last?.isolated && last.verification?.level === "full" && last.status === "blocked" &&
+			Array.isArray(last.verification.steps)
+			? last.verification.steps : retry;
+		env.BROCCOLI_FAILED_CHECKS = priority.filter(step => step?.status === "failed" && typeof step.name === "string").map(step => step.name).join(",");
+		const reuse = retry.filter(step => step.status === "reused" && step.name !== "Frozen install");
+		check = inDirectory(cwd, () => verifyCandidate({ env, revision, sha, plan, steps, reuse }));
 	}
 	if (check.kind === "failed" && state.adaptive)
 		check.detail = [check.detail, failureContext(state, level, steps)].filter(Boolean).join(". ");
-	if (check.kind === "passed" && (revision(cwd) !== sha ||
+	if (check.kind === "passed" && (revision(cwd) !== sha || (cached && !validCache(state.change, previous, key)) ||
 		actor.roadmapDigest !== verificationDigest(state))) check.kind = "changed";
 	if (plan.scenarios && check.kind === "passed") {
 		const rows = matchScenarios(state.change, plan.scenarios, steps, observations);
@@ -136,12 +155,23 @@ export function verifyTask({ state, cwd, sha, revision, inDirectory, actor, forc
 	}
 	actor.isolated = check.isolated;
 	actor.verification = { level, reason, durationMs: elapsed(start), sourceDurationMs, steps };
-	if (preview && check.kind === "passed" && check.isolated) {
+	const complete = check.kind === "passed";
+	if (level === "focused" && check.isolated && ((preview && complete) ||
+		(check.kind === "failed" && steps.some(step => step.status === "failed") &&
+			revision(cwd) === sha && actor.roadmapDigest === verificationDigest(state)))) {
 		const captures = evidenceDigest(state.change, actor.evidence);
-		if (captures) state.focused = {
-			key, captures, evidence: actor.evidence, durationMs: sourceDurationMs ?? actor.verification.durationMs,
-			steps: steps[1]?.status === "reused" ? previous.steps : steps.slice(1),
-		};
+		if (captures && (!cached || validCache(state.change, previous, key))) {
+			const sources = { [actor.evidence]: captures };
+			const results = steps.slice(1).map(step => {
+				if (step.status === "failed") return step;
+				const sourceEvidence = step.sourceEvidence ?? actor.evidence;
+				if (step.sourceEvidence) sources[sourceEvidence] = previous.sources[sourceEvidence];
+				return { ...step, status: "reused", sourceEvidence };
+			});
+			const record = { key, complete, sources, evidence: actor.evidence,
+				durationMs: sourceDurationMs ?? actor.verification.durationMs, steps: results };
+			state.focused = { ...record, checksum: digest(record) };
+		}
 	}
 	return check;
 }

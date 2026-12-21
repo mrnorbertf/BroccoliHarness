@@ -107,7 +107,21 @@ function execute(step, cwd, env, scenarioId) {
 	});
 }
 
-async function runBatches(batches, cwd, env, onStep) {
+async function runBatches(batches, cwd, env, onStep, reuse = []) {
+	// A prior failure can change order only within a batch. Preserve serial lanes.
+	const priority = new Set((env.BROCCOLI_FAILED_CHECKS ?? "").split(","));
+	const failed = lane => lane.some(step => priority.has(step.name));
+	// Publish prior evidence even when the first retried lane fails again.
+	// Always recreate build artifacts in the new checkout before Playwright.
+	const pending = step => {
+		if ([webBuild, apiBuild, playwright].includes(step) || !reuse.includes(step.name)) return true;
+		onStep({ name: step.name, status: "reused" });
+		return false;
+	};
+	const ordered = batches.flatMap(batch => {
+		const lanes = batch.map(lane => lane.filter(pending)).filter(lane => lane.length);
+		return [lanes.filter(failed), lanes.filter(lane => !failed(lane))];
+	});
 	// A nested test or generated project has its own runs. The parent step
 	// measures their combined wall time.
 	const childEnv = { ...env };
@@ -115,7 +129,8 @@ async function runBatches(batches, cwd, env, onStep) {
 	delete childEnv.BROCCOLI_SCENARIO_ID;
 	delete childEnv.BROCCOLI_DOC_FILES;
 	delete childEnv.BROCCOLI_QUICK_FILES;
-	for (const lanes of batches) {
+	delete childEnv.BROCCOLI_FAILED_CHECKS;
+	for (const lanes of ordered) {
 		const results = await Promise.all(lanes.map(async lane => {
 			for (const step of lane) {
 				const started = performance.now();
@@ -137,7 +152,7 @@ function assertProject(project) {
 }
 
 export async function runChecks({
-	cwd = process.cwd(), env = process.env, project, groups, mode = "focused", onStep = () => {},
+	cwd = process.cwd(), env = process.env, project, groups, mode = "focused", reuse, onStep = () => {},
 }) {
 	assertProject(project);
 	const product = project === "product";
@@ -181,7 +196,7 @@ export async function runChecks({
 	const cheap = lane => docs.includes(lane) || productChecks.includes(lane) || lane[0] === rustFormat;
 	const batches = [lanes.filter(cheap), lanes.filter(lane => !cheap(lane))];
 	if (groups.includes("browser")) batches.push([[playwright]]);
-	return runBatches(batches, cwd, env, onStep);
+	return runBatches(batches, cwd, env, onStep, reuse);
 }
 
 if (import.meta.main ?? (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)) {

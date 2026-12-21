@@ -135,3 +135,14 @@ test("removed documentation cannot leave an inbound link broken", t => {
 	assert.equal(result.status, 1);
 	assert.match(result.stderr, /README\.md.*before\.md/);
 });
+
+test("full retries prioritize a failing build and still require every gate after recovery", t => {
+	const f = fixture(t);
+	const priority = { BROCCOLI_FAILED_CHECKS: "API build", BROCCOLI_REUSE: "API build,Playwright" };
+	assert.equal(f.run(["product", "ci"], { ...priority, FAIL: "build" }).status, 1);
+	assert.deepEqual(f.commands(), ["cargo build --locked"]);
+	assert.equal(f.run(["product", "ci"], priority).status, 0);
+	assert.equal(f.commands()[1], "cargo build --locked");
+	assert.deepEqual(f.commands().slice(2, -1).sort(), ["pnpm --filter web build", "pnpm dashboard:build"]);
+	assert.equal(f.commands().at(-1), "pnpm exec playwright test");
+});

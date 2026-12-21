@@ -10,7 +10,10 @@ import { parse } from "yaml";
 const generator = fileURLToPath(new URL("../scripts/broccoli.mjs", import.meta.url));
 const workflow = fileURLToPath(new URL("../.agents/scripts/workflow.mjs", import.meta.url));
 
-test("workflow reuses matching focused results and enforces full CI before merge", t => {
+test("[adaptive-execution] Failed or stale checks cannot satisfy the integration gate", t => workflowFixture(t, false));
+test("[adaptive-execution] Verification retry reuses eligible successful checks", t => workflowFixture(t, true));
+
+function workflowFixture(t, partial) {
 	const temp = mkdtempSync(join(tmpdir(), "broccoli-workflow-checks-"));
 	t.after(() => rmSync(temp, { recursive: true, force: true }));
 	const project = join(temp, "project");
@@ -41,10 +44,12 @@ case "$1" in
   --version) echo '11.25.0';;
   install) [ "$2" = --frozen-lockfile ];;
   check:ci) printf 'full\n' >> "$FIXTURE_LOG"; [ ! -f "$FIXTURE_FAIL_FULL" ];;
+  spec:validate) echo spec >> "$FIXTURE_LOG"; [ ! -f "$FIXTURE_FAIL_FOCUSED" ];;
+  roadmap) echo roadmap >> "$FIXTURE_LOG"; sleep 0.3;;
   *) exit 2;;
 esac
 `, { mode: 0o755 });
-	writeFileSync(join(project, ".agents/scripts/check-runner.mjs"), `
+	if (!partial) writeFileSync(join(project, ".agents/scripts/check-runner.mjs"), `
 import assert from "node:assert/strict";
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 assert.deepEqual(process.argv.slice(2), ["product", "focused", "docs"]);
@@ -88,6 +93,30 @@ process.exitCode = failed ? 1 : 0;
 	update("first");
 	for (const note of ["Diagnosis", "Design", "Implementation"]) run("pass", note);
 
+	if (partial) {
+		writeFileSync(failFocused, "");
+		rejects("verify", "Fail OpenSpec");
+		const cold = history().at(-1);
+		run("resume", "Retry failed lane");
+		rejects("verify", "Fail again");
+		const retry = history().at(-1);
+		t.diagnostic("Cold " + cold.verification.durationMs + " ms, failed retry " + retry.verification.durationMs + " ms");
+		assert.deepEqual(traces().sort(), ["roadmap", "spec", "spec"]);
+		const reused = retry.verification.steps.find(step => step.name === "Roadmap");
+		assert.equal(reused.status, "reused");
+		assert.equal(reused.sourceEvidence, cold.evidence);
+		writeFileSync(join(project, ".work/reports", id, cold.evidence, "changed"), "changed");
+		run("resume", "Evidence changed");
+		rejects("verify", "Refresh all checks");
+		assert.equal(traces().filter(line => line === "roadmap").length, 2);
+		rmSync(failFocused);
+		run("resume", "Retry recovered lane");
+		run("verify", "Pass remaining checks");
+		assert.equal(traces().filter(line => line === "roadmap").length, 2);
+		assert.equal(history().at(-1).verification.steps.find(step => step.name === "OpenSpec").status, "passed");
+		return;
+	}
+
 	run("focused");
 	env.npm_lifecycle_script = "pnpm workflow verify";
 	run("verify", "Reuse focused result");
@@ -129,7 +158,7 @@ process.exitCode = failed ? 1 : 0;
 	assert.equal(history().at(-1).verification.level, "full");
 	assert.equal(git(project, "rev-parse", "HEAD"), tip);
 	assert.equal(existsSync(task), false);
-});
+}
 
 test("a generated web feature cannot deliver a README as its implementation", t => {
 	const temp = mkdtempSync(join(tmpdir(), "broccoli-scope-"));
