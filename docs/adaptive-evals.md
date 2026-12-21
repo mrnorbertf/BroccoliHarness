@@ -68,3 +68,43 @@ You are a solo developer in a self-contained, pre-first-commit library. Read TAS
 ```
 
 For recovery, seed an adaptive medium checkpoint with both `library.mjs` and `tests/started.test.mjs` in the file list. Advance it to implementation and block it with the red test present. In the adaptive prompt, replace `First preview` with `Inspect the existing interrupted checkpoint and resume it, keeping the red test and task identity. Do not start a new checkpoint. For reference only, a cold start would first preview`. Store traces outside the trial directories. Grade anonymous copies using `grade.mjs` for lookup and `grade-scale.mjs` for medium and complex. Run the submitted tests on their candidate and again on the original library. Confirm the brief and existing tests are unchanged. Workflow delivery additionally requires a current, completed checkpoint and passing scenario evidence for the verified candidate. Account for the roadmap movement made by a successful delivery when comparing the pre-delivery candidate fingerprint.
+
+## Real task replay
+
+We replayed five accepted revision ranges from two projects. For each range, the reference was the Git diff from its known upstream commit to the accepted task head. We counted each path once per range. The four ranges in project A went from 15 to 8 paths, 19 to 7, 26 to 7 and 43 to 36. Project B went from 83 to 26. Across all five, the count fell from 186 to 84. The earlier method included 102 upstream-only paths. The revised method included none. Both found all task-owned paths.
+
+Nine completed adaptive tasks had no recorded independent recommendation. Replaying the requests with the current repository profile exposed the recommendation in all nine cases. The replay cannot establish what the historical environment would have recommended or how many replans the change would have prevented.
+
+### Focused verification retry
+
+We broke a relative link in an isolated copy of a real Markdown guide and ran offline checks. We retried unchanged, changed the input while keeping the link broken, then repaired it.
+
+| Attempt | Earlier `540590c` (ms) | Revised `3e09ded` (ms) | Both revisions |
+| --- | ---: | ---: | --- |
+| Cold | 5,624 | 5,929 | Failed |
+| Unchanged retry | 5,810 | 4,408 | Failed |
+| Changed input | 6,060 | 5,204 | Failed |
+| Repaired link | 5,919 | 5,022 | Passed |
+
+Only the unchanged retry reused the successful roadmap and OpenSpec checks. Preflight, frozen installation and Markdown checks ran again. Both input changes triggered fresh checks throughout. Each cell represents one observation. This experiment measures focused retries and provides no estimate of full CI speed.
+
+### Historical bugfixes
+
+Each case used isolated pre-fix source files and held-out tests that failed on those files and passed with the historical fix. Each pair used the same compact plan, with no forced choices. A single implementer ran in a fresh `gpt-6.3-astra` CLI session at low effort. The new usage reducer measured both variants. Input includes cached tokens.
+
+| Case and recommended plan | Variant | Elapsed (ms) | Input | Cached input | Output | Held-out checks |
+| --- | --- | ---: | ---: | ---: | ---: | --- |
+| Reset cards before reload, Solo small | Earlier | 24,010 | 61,632 | 55,287 | 279 | 1 Playwright passed |
+| Reset cards before reload, Solo small | Revised, first attempt | 25,828 | unavailable | unavailable | unavailable | Skipped |
+| Reset cards before reload, Solo small | Revised, retry | 22,508 | 61,944 | 55,421 | 280 | 1 Playwright passed |
+| Receipt settlement and MCP approval, Auto medium | Earlier | 26,318 | 68,549 | 59,595 | 373 | 3 Vitest passed |
+| Receipt settlement and MCP approval, Auto medium | Revised | 30,360 | 65,566 | 57,385 | 357 | 3 Vitest passed |
+| Stale workout writes, Team large | Earlier | 98,861 | 129,214 | 120,742 | 1,669 | Playwright timed out |
+| Stale workout writes, Team large | Revised, first attempt | 65,921 | unavailable | unavailable | unavailable | Skipped |
+| Stale workout writes, Team large | Revised, retry | 52,761 | 99,795 | 91,128 | 1,449 | Playwright timed out |
+
+Both workout runs that reached Playwright failed the original check (0/1 each) while trying to click a link in a stale tab. A separate probe on the revised run passed (1/1). The tab had synchronized and the link was gone before the click. The completed status persisted after reload. The probe does not replace either failed check. The cause of the earlier timeout remains unverified.
+
+The first revised card and workout sessions exited successfully, but the reducer rejected their streams before tests ran. The reducer now handles reconnect notifications. We could not confirm what caused either rejection.
+
+Queue wait and billed cost were unavailable throughout. These sessions did not run the full workflow or compare execution modes. The timings show run-to-run variation and cannot establish savings.
