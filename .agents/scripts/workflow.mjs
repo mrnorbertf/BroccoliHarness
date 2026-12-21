@@ -234,7 +234,7 @@ function run([action, id, ...args], ticket) {
 	const closed = state.status === "done";
 	const cwd = closed ? process.cwd() : taskDirectory(state, action === "handoff");
 	let sha = closed ? state.revision : revision(cwd);
-	if (action === "handoff") return console.log(JSON.stringify(handoff(state, sha)));
+	if (action === "handoff") return console.log(JSON.stringify(handoff(state, sha, cwd, args)));
 	const actor = {};
 	if (action === "event") {
 		const event = clientEvent(state, sha, args);

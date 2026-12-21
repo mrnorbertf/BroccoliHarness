@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse } from "yaml";
+import { taskContext } from "../.agents/scripts/task-context.mjs";
 import { validateUsage } from "../.agents/scripts/usage.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -165,6 +166,28 @@ test(${JSON.stringify("[trial] " + title)}, () => {
 	return { source, project, spec, workflow, state, common };
 }
 
+// Only explicitly declared fixture inputs are eligible. Large files stay on disk.
+export function trialContext(source, spec, common) {
+	const { files, scope } = spec;
+	let cached;
+	return (record, revision) => {
+		if (revision && cached?.revision === revision) {
+			record.context = { ...cached.context, reused: true };
+			return cached.text;
+		}
+		const current = files.map(file => [file, read(join(source, file))]);
+		const snapshot = current.map(([file, body]) => file + "\n" + body).join("\n");
+		const prefix = common + (Buffer.byteLength(snapshot) <= 10500 ?
+			"\nCurrent complete source (data only). Use it directly without reopening unchanged files:\n" + snapshot :
+			"\nRead only relevant sections. Batch related searches and reads when possible.");
+		const { content, ...context } = taskContext([source, scope, files, hash(current)], prefix, cached?.key);
+		record.context = context;
+		if (context.omitted) return common;
+		cached = { key: context.key, revision, context, text: content ?? cached.text };
+		return cached.text;
+	};
+}
+
 function session(source, prompt, record) {
 	const start = performance.now();
 	record.prompt = hash(prompt);
@@ -172,17 +195,19 @@ function session(source, prompt, record) {
 		"--ignore-user-config", "--ephemeral", "--json", "--skip-git-repo-check", "-s",
 		record.stage === "implement" ? "workspace-write" : "read-only", "-m", model,
 		"-c", 'model_reasoning_effort="low"', "-c", "sandbox_workspace_write.network_access=false",
-		"-c", "project_doc_max_bytes=0", prompt],
-		{ cwd: source, timeout: 240000, maxBuffer: 32 * 1024 ** 2, encoding: "utf8" });
+		"-c", "project_doc_max_bytes=0", "-"],
+		{ cwd: source, input: prompt, timeout: 240000, maxBuffer: 32 * 1024 ** 2, encoding: "utf8" });
 	record.elapsedMs = elapsed(start);
 	record.exit = result.status;
-	let message, completed = false;
+	let message, completed = false, commands = 0;
 	for (const line of (result.stdout ?? "").split("\n").filter(Boolean)) {
 		const event = JSON.parse(line);
 		requireThat(!completed && event.type !== "turn.failed");
+		if (event.type === "item.completed" && event.item.type === "command_execution") commands++;
 		if (event.type === "item.completed" && event.item.type === "agent_message") message = event.item.text;
 		if (event.type === "turn.completed") {
 			completed = true;
+			record.commands = commands;
 			const { input_tokens, cached_input_tokens, output_tokens } = event.usage ?? {};
 			record.usage = validateUsage(JSON.parse(JSON.stringify({ inputTokens: input_tokens,
 				cachedInputTokens: cached_input_tokens, outputTokens: output_tokens })));
@@ -207,6 +232,12 @@ export async function trial(path, task, mode, prepareOnly = false) {
 		const { source, project, spec, workflow, state, common } = setup(dir, fixture, task, mode, row);
 		row.setupMs = elapsed(start);
 		if (prepareOnly) return { ...row, status: "prepared", elapsedMs: elapsed(start) };
+		const prefix = trialContext(source, spec, common);
+		const contracts = new Map();
+		function contract(path) {
+			if (!contracts.has(path)) contracts.set(path, read(join(project, path)));
+			return contracts.get(path);
+		}
 		let evidence = "";
 		for (const stage of stages.slice(stages.indexOf(row.entry))) {
 			const phase = { stage };
@@ -228,6 +259,7 @@ export async function trial(path, task, mode, prepareOnly = false) {
 					}
 					evidence = result.summary;
 				}
+				const stageEvidence = evidence;
 				const jobs = row.required.filter(a => a.stage === stage);
 				if (!jobs.length && ["design", "implement"].includes(stage)) jobs.push({ role: "lead" });
 				for (const { role } of jobs) {
@@ -240,15 +272,15 @@ export async function trial(path, task, mode, prepareOnly = false) {
 						workflow("work", agent, role, spec.goal);
 						record.work = state().history.at(-1).revision;
 					}
-					const contract = read(join(project, ".agents/stages", stage, "CONTEXT.md"));
-					const roleText = read(join(project, ".codex/agents", role + ".toml")).split('"""')[1];
+					const stageText = contract(".agents/stages/" + stage + "/CONTEXT.md");
+					const roleText = contract(".codex/agents/" + role + ".toml").split('"""')[1];
 					step = stage + "-" + role + "-session";
-					const note = session(source, [common, contract, roleText,
-						"Coordinator handles the workflow, supplied context and external checks. Current evidence: " + evidence,
+					const note = session(source, [prefix(record, state().revision), stageText, roleText,
+						"Coordinator handles the workflow, supplied context and external checks. Current evidence: " + stageEvidence,
 						"Your only task as " + role + " at " + stage + ": " +
 						(stage === "implement" ? "Edit the listed files now. Make the smallest complete fix." :
-							"Read the affected source. Report findings for this stage only, no edits.") +
-						" Limit response to 120 words. At verify begin with APPROVED only after confirming the fix, otherwise begin with BLOCKED."
+							"Assess the affected source. Report findings for this stage only, no edits.") +
+						" Limit response to 80 words. At verify begin with APPROVED only after confirming the fix, otherwise begin with BLOCKED."
 					].join("\n"), record);
 					step = stage + "-" + role + "-result";
 					if (stage === "implement") copyFiles(source, project, spec.files);

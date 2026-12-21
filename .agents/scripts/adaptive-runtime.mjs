@@ -1,3 +1,4 @@
+import { handoffContext } from "./task-context.mjs";
 import { pooled, withCapacity } from "./capacity.mjs";
 import { validateUsage } from "./usage.mjs";
 import { spawnSync } from "node:child_process";
@@ -45,13 +46,19 @@ export function adapt(state, root, options) {
 	return growing;
 }
 
-export function handoff(state, revision) {
+export function handoff(state, revision, root, args = []) {
+	ensure(!args.length || (args[0] === "--context" && args.length <= 2 &&
+		(args.length === 1 || /^[a-f0-9]{64}$/.test(args[1]))), "workflow handoff ID [--context [KEY]]");
 	const { change, stage, status, goal, next, adaptive, history } = state;
+	const event = history.at(-1);
+	const peer = stage === "verify" && event?.stage === stage && ["finish", "cancel"].includes(event.action);
 	return { change, stage, status, goal, next, revision, attempt: attempt(state),
 		agents: adaptive?.agents, gates: adaptive?.gates,
 		recommendation: adaptive?.recommendation, effective: adaptive?.effective, deviations: adaptive?.deviations,
 		crew: [...currentCrew(state).values()].map(({ agent, role, action }) => ({ agent, role, action })),
-		last: history.at(-1)?.result, stale: revision !== state.revision };
+		context: args.length ? handoffContext(state, root, args[1]) : undefined,
+		last: peer ? undefined : event?.result?.slice(0, 1800),
+		stale: revision !== state.revision };
 }
 
 export function clientEvent(state, revision, args) {

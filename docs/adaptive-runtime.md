@@ -110,3 +110,13 @@ The next admission counts active assignments in saved checkpoints. Finish or can
 ## Browser evidence
 
 Two attempts at a browser check timed out while clicking a link in a stale tab. A separate probe passed after the tab had synchronized and the link had disappeared, confirming that the completed status persisted after reload. The original check results remained failed.
+
+## Reuse task context
+
+Run `pnpm workflow handoff ID --context` in the initiating checkout. Retain the returned `context.content` and `context.key` together in the current task client. Load the applicable guide excerpts once using the listed paths. On the next handoff run `pnpm workflow handoff ID --context KEY` with that key.
+
+- When `context.reused` is true, reuse the matching local content and excerpts. If the client lost them, request a fresh copy without the key.
+- On a miss replace the previous entry. The key covers the task root, goal, route, gates, scope, declared paths and readable inputs, guide fingerprints and up to four validated scoped lessons. The reader skips linked, missing and oversized files. Check these separately when relevant. For content above 16 KiB, `context.omitted` signals a manual read.
+- Always read the live stage, assignment, revision, attempt and stale flag. Recheck evidence for the current candidate, load the current contract and role, and share only the recipient's scope. The last result preview is limited to 1,800 characters. During verification peer assignment outcomes are withheld. Keep full history with the lead.
+
+The optional key describes client reuse and grants no authority. Never persist code or decisions with it. Evaluation sessions use the same size limit and retain a single prefix per trial. The coordinator supplies declared source up to 10,500 bytes, refreshes it after candidate changes and sends the same independent check summary to each verifier. Larger files require focused reads. Session records distinguish prefix reuse and completed shell commands from provider-reported cached input.

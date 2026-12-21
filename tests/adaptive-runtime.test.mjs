@@ -1,3 +1,7 @@
+import { createHash } from "node:crypto";
+import { handoff } from "../.agents/scripts/adaptive-runtime.mjs";
+import { taskContext } from "../.agents/scripts/task-context.mjs";
+import { trialContext, verdict } from "../scripts/mode-evals.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -230,4 +234,75 @@ test("Codex usage accepts recovered turns and reserves tokens for the final comp
 		"test", process.execPath], { input: completed, encoding: "utf8" });
 	assert.equal(pipeline.status, 1);
 	assert.equal(pipeline.stdout, "");
+});
+
+test("[execution-cost] Reuse bounded scoped context across handoffs and mode evaluations", t => {
+	const { cwd, run, reject } = fixture(t);
+	const handoff = (...args) => JSON.parse(run("handoff", "--context", ...args));
+	const first = handoff();
+	assert.equal(first.context.reused, false);
+	assert.ok(first.context.bytes <= 16384);
+	assert.equal(first.context.content.goal, first.goal);
+	run("pass", "Implemented and checked");
+	const next = handoff(first.context.key);
+	assert.equal(next.stage, "verify");
+	assert.equal(next.context.reused, true);
+	assert.equal(next.context.content, undefined);
+	assert.equal(next.last, "Implemented and checked");
+	assert.match(reject("handoff", "--context", "bad"), /KEY/);
+	const guide = join(cwd, "AGENTS.md");
+	writeFileSync(guide, readFileSync(guide, "utf8") + "\nUpdated guidance\n");
+	const changed = handoff(first.context.key);
+	assert.equal(changed.context.reused, false);
+	assert.notEqual(changed.context.key, first.context.key);
+	assert.equal(changed.stale, true);
+
+	const spec = { files: ["AGENTS.md"], scope: "web" };
+	const prefix = trialContext(cwd, spec, "Task");
+	const cold = {}, warm = {};
+	assert.equal(prefix(cold, changed.revision), prefix(warm, changed.revision));
+	assert.equal(cold.context.reused, false);
+	assert.equal(warm.context.reused, true);
+	assert.equal(JSON.stringify(warm).includes("Updated guidance"), false);
+	assert.equal(taskContext("id", "€".repeat(6000)).omitted, true);
+});
+
+test("[execution-cost] Refresh changed evidence and preserve independent verdicts", t => {
+	const { cwd, state } = fixture(t);
+	const task = state();
+	task.stage = "verify";
+	task.scope = ["web"];
+	const fingerprint = createHash("sha256").update("example").digest("hex").slice(0, 16);
+	task.adaptive.inputs.files = ["docs/sample.md"];
+	writeFileSync(join(cwd, "docs/sample.md"), "example");
+	writeFileSync(join(cwd, "docs/operations.md"),
+		"- Reviewed lesson · web · Check the current layout · docs/sample.md#L1 · " + fingerprint + "\n");
+	task.history.push({ stage: "verify", action: "finish", role: "qa", agent: "qa", result: "APPROVED" });
+	const read = key => handoff(task, "candidate", cwd, key ? ["--context", key] : ["--context"]);
+	const initial = read();
+	assert.doesNotMatch(JSON.stringify(initial), /APPROVED/);
+	assert.equal(initial.context.content.lessons.length, 1);
+	task.scope = ["backend"];
+	const backend = read(initial.context.key).context;
+	assert.equal(backend.reused, false);
+	assert.deepEqual(backend.content.lessons, []);
+	task.scope = ["web"];
+	writeFileSync(join(cwd, "docs/sample.md"), "new example");
+	const changed = read(initial.context.key).context;
+	assert.equal(changed.reused, false);
+	assert.deepEqual(changed.content.lessons, []);
+	task.history.push({ stage: "verify", action: "block", result: "Missing evidence" });
+	assert.equal(read().last, "Missing evidence");
+
+	const spec = { files: ["example.js"], scope: "web" };
+	const file = join(cwd, spec.files[0]);
+	writeFileSync(file, "before");
+	const prefix = trialContext(cwd, spec, "Task");
+	assert.match(prefix({}, "first"), /before/);
+	writeFileSync(file, "after");
+	const record = {};
+	assert.match(prefix(record, "second"), /after/);
+	assert.equal(record.context.reused, false);
+	assert.equal(verdict("verify", "BLOCKED"), "declined");
+	assert.equal(verdict("verify", "No decision"), "format");
 });
