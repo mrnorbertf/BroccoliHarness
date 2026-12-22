@@ -6,6 +6,7 @@ const identity = ["task", "input", "prompt", "grader", "model", "effort"];
 const rates = { uncached: 200, cached: 10, output: 1000 };
 const nonempty = value => typeof value === "string" && value.trim().length > 0;
 const token = value => Number.isSafeInteger(value) && value >= 0;
+const positiveCount = value => Number.isSafeInteger(value) && value > 0;
 const sum = values => values.length && values.every(value => Number.isFinite(value) && value >= 0)
     ? values.reduce((total, value) => total + value, 0) : null;
 
@@ -26,9 +27,10 @@ function armMetrics(row, delivered) {
     const sessions = hasSessions ? [...row.sessions, ...(failed ?? [])] : null;
     const usage = sessions?.map(countUsage) ?? [];
     const baseline = row.checks?.baseline;
+    const validCheck = row.mode === "plain" ? row.status === "done" : row.reason !== "verify-boundary";
     return {
         mode: row.mode,
-        primaryAccepted: Number(Number.isSafeInteger(baseline) && baseline > 0 && row.checks.passed === baseline),
+        primaryAccepted: Number(validCheck && positiveCount(baseline) && row.checks.passed === baseline),
         workflowDelivered: row.mode === "plain" ? null : Number(delivered),
         elapsedMs: sum([row.elapsedMs]),
         sessions: sessions?.length ?? null,
@@ -69,6 +71,8 @@ export function costReport(rows) {
         const plain = arms.get("plain");
         if (arms.size !== modes.length || [...arms.values()].some(row => identity.some(field => row[field] !== plain[field])))
             throw Error("Unmatched cost report arms");
+        const baselines = [...arms.values()].map(row => row.checks?.baseline).filter(positiveCount);
+        if (new Set(baselines).size > 1) throw Error("Unmatched baseline check counts");
         const workflows = modes.slice(1).map(mode => arms.get(mode));
         if (workflows.some(row => row.criteria !== workflows[0].criteria))
             throw Error("Unmatched workflow criteria");

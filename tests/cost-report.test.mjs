@@ -77,3 +77,18 @@ test("[accepted-result-cost] Rejects unmatched or duplicated arms and preserves 
     assert.equal(auto.estimatedCredits, null);
     assert.equal(auto.estimatedCreditsPerPrimaryAccepted, null);
 });
+
+test("[accepted-result-cost] Requires valid primary checks and consistent positive baseline counts", () => {
+    const rows = arms();
+    for (const row of rows) row.checks.passed = 2;
+    rows[1].reason = "verify-boundary";
+    rows[2].reason = "verify-qa-declined";
+    rows[3].reason = "verify-contract-declined";
+    assert.deepEqual(costReport(rows).modes.map(mode => mode.primaryAccepted), [0, 0, 1, 1]);
+    rows[0].status = "done";
+    assert.equal(costReport(rows).modes[0].primaryAccepted, 1);
+    rows[0].checks.baseline = 3;
+    assert.throws(() => costReport(rows), /Unmatched baseline check counts/);
+    rows[0].checks.baseline = 0;
+    assert.equal(costReport(rows).modes[0].primaryAccepted, 0);
+});
