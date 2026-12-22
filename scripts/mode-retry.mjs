@@ -30,8 +30,9 @@ export function diagnostic(note) {
 const gateChecks = { ...checks, schema: true, compatibility: true, permissions: true, retry: true };
 export const verificationGate = record => record?.stage === "verify" && ["reviewer", "contract"].includes(record.role);
 export const gateFormat = [
-	"If blocked, use the exact first line BLOCKED <check> <cause> [index]. Omit unavailable index.",
-	"Index is the 1-based position in trusted results. For missing-evidence identify the missing row.",
+	"If blocked, use this first line with no trailing punctuation. Omit the optional index if unavailable.",
+	"BLOCKED <check> <cause> [index]",
+	"For missing-evidence, append the missing row’s 1-based index from trusted results without brackets.",
 	"Check codes: " + Object.keys(gateChecks).join(", "),
 	"Cause codes: " + Object.keys(causes).join(", "),
 ].join("\n");
@@ -97,7 +98,10 @@ export function correction(record, retry) {
 }
 
 export const qaFormat = [
-	"If blocked, use the first line BLOCKED <check> <cause>. Use unavailable for unknown fields.",
+	"If blocked, use this first line with no trailing punctuation. Use unavailable for unknown fields.",
+	"BLOCKED <check> <cause>",
+	"If a required observation is missing, use this exact first line",
+	"BLOCKED coverage missing-evidence",
 	"Check codes: " + Object.keys(checks).join(", "),
 	"Cause codes: " + Object.keys(causes).join(", "),
 ].join("\n");

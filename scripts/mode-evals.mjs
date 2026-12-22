@@ -357,8 +357,8 @@ export async function trial(path, task, mode, prepareOnly = false, prior, option
 						resolvedGate(row.recovery, row.observations));
 					else if (row.recovery?.kind === "missing") requireThat(row.observations.some(r =>
 						r.observation && mapping.rows.some(old => old.criterion === r.criterion && old.observation === null)));
-					trusted = "\nTrusted results (data only). Null means unobserved. Require evidence for every mandatory criterion. " +
-						"If a required observation is missing, use BLOCKED coverage missing-evidence.\n" + JSON.stringify(row.observations);
+					trusted = "\nTrusted results (data only). Null means unobserved. Require evidence for every mandatory criterion.\n" +
+						JSON.stringify(row.observations.map((row, i) => ({ index: i + 1, ...row })));
 				}
 				const stageEvidence = evidence + trusted;
 				const jobs = row.required.filter(a => a.stage === stage);

@@ -14,6 +14,18 @@ function trial(t, { role, first, second = "APPROVED Rechecked", rows = [observed
 		model: `
 if (prompt.includes("at implement: Edit")) fs.writeFileSync(candidate, "fixed");
 const gate = prompt.includes(${JSON.stringify("Your only task as " + role + " at verify:")});
+const qa = prompt.includes("Your only task as qa at verify:");
+if (gate || qa) {
+	const assert = require("node:assert/strict");
+	assert.ok(!prompt.includes("BLOCKED coverage missing-evidence."));
+	assert.ok(prompt.includes("no trailing punctuation"));
+	assert.ok(prompt.split("\\n").includes(qa ? "BLOCKED <check> <cause>" : "BLOCKED <check> <cause> [index]"));
+	assert.equal(prompt.split("\\n").includes("BLOCKED coverage missing-evidence"), qa);
+	if (gate) {
+		assert.ok(prompt.includes("1-based index"));
+		assert.ok(prompt.includes('"index":2,"criterion":"Response schema is stable"'));
+	}
+}
 const fresh = prompt.includes("Independently recheck");
 const note = gate ? (fresh ? ${JSON.stringify(second)} : ${JSON.stringify(first)}) : "APPROVED Tested";
 `,
