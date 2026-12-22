@@ -66,7 +66,7 @@ The report includes `byStageRole` for each case and arm and for the arm totals. 
 
 ### Observed results
 
-The replay used evaluator commit `50babfc`, the same reduced source, shared prompts and grader, and Astra at low effort. The reduced fixtures ran their own verification without full product CI. All 12 trials passed their primary checks, and eight of nine Harness trials reached delivery. Elapsed seconds sum individual trial durations. Estimated credits include failed and superseded work.
+The replay used evaluator commit `50babfc`, the same reduced source, shared prompts, primary grader, criteria and probe, and Astra at low effort. The opt-in flag changed the policy hash for all nine Harness trials. The reduced fixtures ran their own verification without full product CI. All 12 trials passed their primary checks, and eight of nine Harness trials reached delivery. Elapsed seconds sum individual trial durations. Estimated credits include failed and superseded work.
 
 | Arm | Primary passes | Workflow deliveries | Seconds | Sessions | Est. total credits | Credits per primary pass | Credits per delivery |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -79,12 +79,12 @@ Estimated credits per primary pass were 2.58×, 3.28× and 3.51× Plain for Solo
 
 | Task | Plain seconds / credits | Solo seconds / credits | Auto seconds / credits | Team seconds / credits |
 | --- | ---: | ---: | ---: | ---: |
-| Card order | 25.50 / 2.02 | 40.53 / 3.70 | 40.13 / 3.55 | 80.71 / 7.97 |
-| Offline recovery | 53.53 / 4.07 | 81.45 / 8.64 | 117.44 / 12.68 | 100.20 / 9.98 |
-| Settlement receipt | 24.29 / 2.93 | 104.70 / 10.88 | 135.11 / 13.39 | 127.74 / 13.68 |
+| Card order | 25.504 / 2.02 | 40.529 / 3.70 | 40.127 / 3.55 | 80.710 / 7.97 |
+| Offline recovery | 53.535 / 4.07 | 81.455 / 8.64 | 117.440 / 12.68 | 100.198 / 9.98 |
+| Settlement receipt | 24.288 / 2.93 | 104.704 / 10.88 | 135.110 / 13.39 | 127.740 / 13.68 |
 
-Team went from two deliveries to three, 18 sessions to 16, and three superseded sessions to zero. Summed elapsed time fell from 373.14 to 308.65 seconds, and estimated credits per delivery fell from 19.67 to 10.54. The same required roles participated in final verification, with the order of reviewer and contract checks changing for settlement. In the replay, design and diagnosis cost 10.13 estimated credits across six sessions. Implementation cost 8.06 across three sessions, and QA, reviewer and contract verification cost 13.43 across seven sessions.
+Team went from two deliveries to three, 18 sessions to 16, and three superseded sessions to zero. Summed elapsed time fell from 373.14 to 308.65 seconds, and estimated credits per delivery fell from 19.67 to 10.54. The final plans required the same Team roles for each matched task. In the historical card-order trial, QA declined before the reviewer ran. The reviewer and contract checks ran in a different order for settlement. In the replay, design and diagnosis cost 10.13 estimated credits across six sessions. Implementation cost 8.06 across three sessions, and QA, reviewer and contract verification cost 13.43 across seven sessions.
 
-Solo and Auto resolved a missing schema observation for settlement through reactive recovery. Solo resolved a missing reset observation in offline recovery, then stopped at independent review over a keyboard stale-state concern. The primary check passed. The reviewer concern remained unresolved and the run did not establish a defect.
+Solo and Auto had historically stopped at the settlement contract gate. In the replay, both resolved a missing schema observation through reactive recovery and proceeded through fresh independent review. Solo resolved a missing reset observation in offline recovery, then stopped at independent review over a keyboard stale-state concern. The primary check passed. The reviewer concern remained unresolved and the run did not establish a defect.
 
 The observed reduction was in repeated Team verification and supports collecting known evidence gaps ahead of the first verification assignment. The sample does not isolate the effect of the precheck from differences in model output, ordering or trial conditions and gives no basis for removing diagnosis, design, QA, contract or independent review.
