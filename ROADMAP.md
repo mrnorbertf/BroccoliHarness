@@ -8,8 +8,6 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Now
 
-- `release-0-5-0` (after accepted-result-cost) Update the README and publish BroccoliHarness 0.5.0 on GitHub with a verified source release.
-
 ## Next
 
 - `pilot-reading-list` (after pilot-workflow) P1. Run the [first application scenario](docs/architecture.md#first-application-pilot) with PostgreSQL, two users, concurrent updates, lost responses, retries, deletion, migration and recovery.
@@ -29,6 +27,7 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Done
 
+- `release-0-5-0` (after accepted-result-cost) Update the README and publish BroccoliHarness 0.5.0 on GitHub with a verified source release. [GitHub release](https://github.com/mrnorbertf/BroccoliHarness/releases/tag/v0.5.0) · pnpm check:ci ✓ 2026-12-22
 - `accepted-result-cost` (after qa-evidence-recovery) P1. Compare BroccoliHarness with plain Codex on the same three tasks across Solo, Auto and Team under identical independent acceptance criteria. Measure observed tokens and cost per accepted result, include failed attempts and retries, and record measurement limits. [Cost comparison](docs/cost-comparison.md) · pnpm check:ci ✓ 2026-12-22
 - `qa-evidence-recovery` (after qa-failure-diagnostics) P0. **Criterion evidence and QA handoff.** Give QA the current candidate, each acceptance criterion, its check and result, and the evidence location. **Selective failed-stage repair.** Return failures to the responsible stage, retain evidence that still applies, and require fresh affected checks and acceptance gates before delivery. Prove both in one verification flow. · pnpm check:ci ✓ 2026-12-22
 - `project-knowledge-index` (after execution-cost) P1. Compare scoped reference discovery with a revision-aware project index and check that changed guides and access rules refresh results. Revisit planner caching only if repeated planning shows a material cost. [Cache experiments](docs/cache-options.md#adaptive-planner-repeats) · pnpm check:ci ✓ 2026-12-22
