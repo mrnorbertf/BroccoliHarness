@@ -176,7 +176,7 @@ test("[qa-failure-diagnostics] Retry the reported QA objection on a fresh candid
 	current.retryOf = retry.id;
 	current.recheck = retry.check;
 	qa.rechecked = retry.check;
-	const result = () => report([...matrix(), row, current]).attempts.at(-1);
+	const result = () => report([...matrix().slice(0, 2), row, current]).attempts.at(-1);
 	assert.equal(result().retryOf, row.failureId);
 	assert.ok(result().accepted);
 	assert.ok(!report([...matrix(), current]).attempts.at(-1).accepted);
@@ -216,4 +216,21 @@ test("[qa-failure-diagnostics] Reject stale retry controls and preserve existing
 	assert.ok(attempts.every(r => r.comparable));
 	assert.equal(attempts[8].reason, "verify-qa-declined");
 	assert.deepEqual(totals.map(r => [r.attempts, r.accepted]), [[3, 3], [3, 3], [3, 2]]);
+});
+
+test("[qa-failure-diagnostics] A retry cannot supply a missing first attempt", () => {
+	const controls = matrix().slice(0, 2);
+	const orphan = { ...sample("team"), retryOf: "0".repeat(64), recheck: "reset" };
+	orphan.sessions.at(-1).rechecked = "reset";
+	const rejected = { ...sample("team"), status: "failed", reason: "retry-controls", sessions: [], phases: [] };
+	const recheckedOnly = { ...sample("team"), sessions: orphan.sessions };
+	for (const attempt of [orphan, recheckedOnly, rejected]) {
+		const { attempts, totals } = report([...controls, attempt]);
+		assert.ok(attempts.every(r => !r.comparable && !r.accepted));
+		assert.ok(totals.every(r => r.attempts === 0));
+	}
+	const complete = report([...controls, qaDecline(), rejected]);
+	assert.ok(complete.attempts.slice(0, 3).every(r => r.comparable));
+	assert.equal(complete.attempts.at(-1).comparable, false);
+	assert.deepEqual(complete.totals.map(r => [r.attempts, r.accepted]), [[1, 1], [1, 1], [1, 0]]);
 });

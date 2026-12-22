@@ -24,7 +24,10 @@ const run = (cwd, command, ...args) => execFileSync(command, args, { cwd, encodi
 const teamOwners = ["implementer", "architect", "implementer", "qa"];
 const measured = value => Number.isFinite(value) && value >= 0;
 
-const live = r => r.status !== "prepared" && !(r.status === "incomplete" && !r.phases?.length && !r.sessions?.length);
+const live = r => r.status !== "prepared" && r.reason !== "retry-controls" &&
+	!(r.status === "incomplete" && !r.phases?.length && !r.sessions?.length);
+const assisted = r => "retryOf" in r || "recheck" in r ||
+	(Array.isArray(r.sessions) && r.sessions.some(s => s?.rechecked !== undefined));
 const nonempty = text => typeof text === "string" && !!text.trim();
 const token = n => Number.isSafeInteger(n) && n >= 0;
 
@@ -49,8 +52,7 @@ function delivered(row, runs) {
 		!measured(row.elapsedMs) || !Number.isInteger(checks?.baseline) || checks.baseline < 1 ||
 		checks.passed !== checks.baseline || checks.full !== true || checks.isolated !== true ||
 		checks.delivered !== revision || !Array.isArray(required) || !Array.isArray(sessions)) return false;
-	const assisted = "retryOf" in row || "recheck" in row || sessions.some(s => s.rechecked !== undefined);
-	if (assisted && !confirmed(row, runs)) return false;
+	if (assisted(row) && !confirmed(row, runs)) return false;
 	const route = mode === "solo" && row.entry === "implement" && !required.length ? stages.slice(2) : stages;
 	if (phases?.length !== route.length || !route.every((stage, i) =>
 		phases[i]?.stage === stage && phases[i].ok === true && measured(phases[i].elapsedMs))) return false;
@@ -78,7 +80,7 @@ export function summarize(runs) {
 		const matches = runs.filter(r => r.task === task && r.input === input && r.prompt === prompt &&
 			r.grader === grader && r.model === model && r.effort === effort);
 		const comparable = live(row) && [task, input, prompt, grader, model, effort].every(Boolean) &&
-			modes.every(m => matches.some(r => live(r) && r.mode === m));
+			modes.every(m => matches.some(r => live(r) && !assisted(r) && r.mode === m));
 		const accepted = comparable && delivered(row, runs);
 		const { diagnostic: _, ...visible } = row;
 		return { ...visible, comparable, accepted,
