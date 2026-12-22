@@ -10,6 +10,9 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Next
 
+- `repeat-product-outcomes` (after product-outcomes) P1. Balance repetitions across modes and cover more task sizes. Measure accepted outcomes, defects, false rejections and developer interventions alongside cost, elapsed time and effort.
+- `knowledge-ablation` (after repeat-product-outcomes) P1. Compare plain Codex, project knowledge alone through skills, guides and references, project knowledge plus workflow stages, and the full Harness under the same independent acceptance criteria.
+- `longitudinal-outcomes` (after repeat-product-outcomes, knowledge-ablation) P1. Run 10–20 related changes in each isolated comparison arm. Measure how earlier work affects later changes, regressions and the cost of follow-up work.
 - `pilot-reading-list` (after pilot-workflow) P1. Run the [first application scenario](docs/architecture.md#first-application-pilot) with PostgreSQL, two users, concurrent updates, lost responses, retries, deletion, migration and recovery.
 - `architecture-boundaries` (after pilot-reading-list) P1. Fail CI on forbidden imports, dependency cycles, bypassed access checks and incompatible contracts using positive and negative fixtures from the pilot.
 
@@ -26,6 +29,7 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Done
 
+- `product-outcomes` P0. Implement a measurement method and run the first full-project historical pilot in personalOS and FilmSpec with plain Codex, Solo, Auto and Team. Use independent held-out acceptance checks, blinded quality assessment and product CI. Report accepted outcomes, cost and elapsed time per accepted result including failed attempts and retries, developer effort and explicit measurement unknowns. Keep reduced fixtures for fast regression checks. [Measurement method and pilot](docs/product-outcomes.md) · pnpm check:ci ✓ 2026-12-22
 - `diagnosis-design-cost` (after team-stage-cost) P0. Reduce repeated diagnosis and design work while preserving required specialist ownership and independent gates. Repeat the same three historical fixes with plain Codex, Solo, Auto and Team and compare actual planning and delivery costs, elapsed time and independently accepted outcomes. The profile remains opt-in after 7/9 deliveries fell below the 8/9 floor. [Measured results](docs/cost-comparison.md#planning-model-cohort) · pnpm check:ci ✓ 2026-12-22
 - `team-stage-cost` (after gate-failure-diagnostics) P0. Measure selective reductions in Team stage overhead while preserving stage ownership and independent acceptance gates. Repeat the matched comparison of plain Codex, Solo, Auto and Team on the same three historical fixes with the same models and acceptance criteria. Compare assignments, time, observed cost and independently accepted outcomes, including failures and retries. [Cost comparison](docs/cost-comparison.md#team-precheck-cohort) · pnpm check:ci ✓ 2026-12-22
 - `gate-failure-diagnostics` P0. Give reviewers and contract checkers a way to record actionable, privacy-safe rejection reasons. Prove that bounded recovery can reuse valid evidence on the same candidate revision and that independent review and contract gates still reject unresolved failures. [Evaluation plan](docs/adaptive-evals.md) · pnpm check:ci ✓ 2026-12-22
