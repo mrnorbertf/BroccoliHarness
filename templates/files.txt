@@ -39,6 +39,7 @@
 .agents/scripts/plan.mjs
 .agents/scripts/preflight.mjs
 .agents/scripts/profile.mjs
+.agents/scripts/qa.mjs
 .agents/scripts/report.mjs
 .agents/scripts/roadmap.mjs
 .agents/scripts/role-plan.mjs

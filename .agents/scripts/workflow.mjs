@@ -1,3 +1,4 @@
+import { observe, preview, qaHandoff, recover } from "./qa.mjs";
 import { admit, checkQueuedEvent, withdraw } from "./capacity.mjs";
 import { adapt, clientEvent, handoff, withWriter } from "./adaptive-runtime.mjs";
 import { cleanupTree, createTree, sweepTrees, taskDirectory } from "./task-worktree.mjs";
@@ -26,7 +27,7 @@ import { checkSkills, parseScopes, showSkills } from "./skills.mjs";
 import { checkRoles } from "./roles.mjs";
 import { checkAssignments, showRoles, validateRoles } from "./role-plan.mjs";
 
-import { ensure, route, routes, compactSolo, roleFor, currentCrew, loadTask, agentId, modeOf, sessionKey, contextKey } from "./tasks.mjs";
+import { attempt, ensure, route, routes, compactSolo, roleFor, currentCrew, loadTask, agentId, modeOf, sessionKey, contextKey } from "./tasks.mjs";
 
 // New generated projects need a stable candidate even before git init.
 function projectFiles() {
@@ -234,6 +235,12 @@ function run([action, id, ...args], ticket) {
 	const closed = state.status === "done";
 	const cwd = closed ? process.cwd() : taskDirectory(state, action === "handoff");
 	let sha = closed ? state.revision : revision(cwd);
+	if (action === "handoff" && args.length === 1 && args[0] === "--qa")
+		return console.log(JSON.stringify(qaHandoff(state, sha)));
+	if (action === "observe") {
+		observe(state, sha, args);
+		return saveCheck(file, state);
+	}
 	if (action === "handoff") return console.log(JSON.stringify(handoff(state, sha, cwd, args)));
 	const actor = {};
 	if (action === "event") {
@@ -267,7 +274,12 @@ function run([action, id, ...args], ticket) {
 			"Use workflow quick ID or workflow focused ID during implementation or verification");
 		if (action === "quick") return quickCheck(state, cwd);
 		const actor = {};
+		if (state.qa?.matches.length) {
+			state.qa.matches = [];
+			saveCheck(file, state);
+		}
 		const check = verifyTask({ state, cwd, sha, revision, inDirectory, actor, preview: true });
+		if (check.kind === "passed") preview(state, sha, actor.scenarios);
 		saveCheck(file, state);
 		ensure(check.kind === "passed", check.detail || "Focused checks " + check.kind);
 		console.log("Focused checks passed in", actor.verification.durationMs, "ms");
@@ -284,7 +296,7 @@ function run([action, id, ...args], ticket) {
 			args.length === 1 && args[0].trim() && withdraw(state, agent))
 			return console.log("Queued request withdrawn");
 		const role = action === "work" ? args.shift() : previous?.role;
-		const external = state.adaptive && stage === "verify" && role === "reviewer" && state.roles?.includes(role);
+		const external = (state.adaptive || state.recovery) && stage === "verify" && role === "reviewer" && state.roles?.includes(role);
 		ensure(state.mode !== "solo" || agent === "lead" || external, "Solo allows only lead");
 		ensure(role && /^[a-z]+$/.test(role) && existsSync(`.codex/agents/${role}.toml`), "Unknown role");
 		ensure(action === "work" || previous?.action === "work", "No active assignment");
@@ -304,6 +316,7 @@ function run([action, id, ...args], ticket) {
 		if (ds) actor.ds = ds;
 	}
 	const target = action === "back" ? args.shift() : null;
+	if (action === "back" && args.length === 3) actor.recovery = recover(state, sha, target, args);
 	const note = args[0]?.trim();
 	ensure(
 		args.length === 1 && note,
@@ -314,9 +327,9 @@ function run([action, id, ...args], ticket) {
 	let status = "active";
 	let verification;
 	let result = note;
-	if (["pass", "verify", "reclassify", "replan"].includes(action)) {
+	if (["pass", "verify", "reclassify", "replan"].includes(action) || actor.recovery) {
 		ensure(
-			state.status === "active",
+			state.status === "active" || actor.recovery,
 			"Resolve the blocker first and run resume",
 		);
 		ensure(
@@ -377,6 +390,11 @@ function run([action, id, ...args], ticket) {
 				(stage === "verify") === (action === "verify"),
 				"For verify use workflow verify, for other stages use pass",
 			);
+			if (state.recovery && stage === "verify") {
+				ensure(force, "Recovery requires workflow verify ID Evidence --full");
+				ensure(state.recovery.kind !== "defect" || state.recovery.revision !== sha,
+					"Fix the verified defect before verification");
+			}
 			checkAssignments(state, sha);
 			if (state.scenarios && ["requirements", "design", "implement"].includes(stage)) {
 				const names = readScenarios(cwd, id);
@@ -388,6 +406,8 @@ function run([action, id, ...args], ticket) {
 			}
 			if (action === "verify") {
 				const check = verifyTask({ state, cwd, sha, revision, inDirectory, actor, force, manual });
+				if (state.recovery && check.kind === "passed")
+					ensure(check.isolated && actor.verification.level === "full", "Recovery requires isolated full CI");
 				verification = "verify." + check.kind;
 				const label = actor.verification.level === "full" ? "pnpm check:ci" : "Focused checks";
 				result = check.kind === "preflight" ? "Preflight failed — " + note :
@@ -402,6 +422,12 @@ function run([action, id, ...args], ticket) {
 				}
 			}
 			if (stage === "deliver") {
+				if (state.recovery) {
+					const accepted = state.history[attempt(state)];
+					ensure(accepted.action === "verify" && accepted.status === "active" &&
+						accepted.isolated && accepted.verification?.level === "full",
+						"Return to verify for fresh independent review and isolated full CI");
+				}
 				ensure(
 					state.history.findLast((item) => item.action === "verify")
 						?.revision === sha,
@@ -448,6 +474,10 @@ function run([action, id, ...args], ticket) {
 				: status === "blocked"
 					? result
 					: `.agents/stages/${state.stage}/CONTEXT.md`;
+		// Carry an implementation preview only across the immediate verification entry.
+		if (action === "pass" && stage === "implement" && state.stage === "verify" &&
+			state.qa?.revision === sha && state.qa.attempt === attempt(state))
+			state.qa.attempt = state.history.length;
 		state.history.push({
 			at: new Date().toISOString(),
 			stage,

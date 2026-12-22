@@ -146,7 +146,7 @@ export function checkAssignments(state, revision) {
 				const repeated = history.some(item => item !== start && item.agent === job.agent && item.action === "work");
 				if (!start?.eventId || ((repeated || job.launchId) && job.launchId !== start.eventId)) return false;
 			}
-			if (state.adaptive && role === "reviewer") {
+			if ((state.adaptive || state.recovery) && role === "reviewer") {
 				if (!observedReviewer(state, start, job) || job.agent === "lead" || state.history.some(event =>
 					event.agent === job.agent && event.role === "implementer")) return false;
 				// Never combine an observed lifecycle with unobserved review notes.

@@ -18,6 +18,20 @@ Before advancing, the runner compares the plan against changes from the task bas
 
 Use `pnpm workflow handoff ID` to read the current JSON checkpoint summary including the attempt, revision, last result and open assignments. After a block, resolve the cause, then run `pnpm workflow resume ID "Resolution"` and read the new attempt. Use `status` for full history. If a writer is busy, retry after it exits. After a crash, check the PID in `.work/ID.writer`, confirm the writer has stopped and inspect the checkpoint and roadmap before removing that stale writer file.
 
+## QA evidence and targeted recovery
+
+At implementation or verification, run `pnpm workflow focused ID` when eligible. Use `pnpm workflow observe ID "Exact scenario" "Public observation"` for a lead observation. Supply only a short, single-line observation without private paths or decisions. This record grants no approval or manual exception.
+
+Give QA the output of `pnpm workflow handoff ID --qa`. It lists up to 32 OpenSpec criteria with a check, observation and source. A current passing focused check takes precedence over a lead observation. A gap has a null observation. The omitted count covers overflow and titles unsuitable for sharing. An implementation preview carries into verification on immediate pass of the same revision. Other attempt changes or edits invalidate observations. A failed focused refresh retires prior matches.
+
+From verification or delivery, stop outstanding workers and choose the return that matches the evidence.
+
+- For a missing observation, run `pnpm workflow back ID verify "Reason" --missing "Exact scenario"`. Refresh the evidence on the same candidate.
+- For a confirmed defect, run `pnpm workflow back ID implement "Reason" --defect "Exact scenario"`. Fix the candidate before verification.
+- Investigate ambiguous results before choosing either return.
+
+Without a delta, name the affected criterion directly. Both returns preserve history and start a new attempt. Assign an independent reviewer even in Solo, repeat all required verification assignments on the current revision, then run `pnpm workflow verify ID "Evidence" --full`. Delivery requires successful isolated full CI. After further edits or another return, repeat review and verification.
+
 ## Client event bridge
 
 Pass a single JSON object to `pnpm workflow event ID "$event"`. A trusted client translates an explicit stage outcome into an event such as the following, substituting current handoff fields and a unique source event ID.
