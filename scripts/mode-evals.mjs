@@ -8,6 +8,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse } from "yaml";
 import { taskContext } from "../.agents/scripts/task-context.mjs";
 import { validateUsage } from "../.agents/scripts/usage.mjs";
+import { confirmed, correction, diagnostic, failureId, qaFormat, retryContext, verificationQA } from "./mode-retry.mjs";
+export { correction, diagnostic, failureId, retryContext };
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const model = "gpt-6.3-astra";
@@ -22,7 +24,10 @@ const run = (cwd, command, ...args) => execFileSync(command, args, { cwd, encodi
 const teamOwners = ["implementer", "architect", "implementer", "qa"];
 const measured = value => Number.isFinite(value) && value >= 0;
 
-const live = r => r.status !== "prepared" && !(r.status === "incomplete" && !r.phases?.length && !r.sessions?.length);
+const live = r => r.status !== "prepared" && r.reason !== "retry-controls" &&
+	!(r.status === "incomplete" && !r.phases?.length && !r.sessions?.length);
+const assisted = r => "retryOf" in r || "recheck" in r ||
+	(Array.isArray(r.sessions) && r.sessions.some(s => s?.rechecked !== undefined));
 const nonempty = text => typeof text === "string" && !!text.trim();
 const token = n => Number.isSafeInteger(n) && n >= 0;
 
@@ -33,18 +38,21 @@ function tokens(session) {
 	return { uncached: valid ? input - cached : null, cached: valid ? cached : null, output: token(output) ? output : null };
 }
 
-export function verdict(stage, note) {
+export function verdict(stage, note, record, retry) {
 	if (/^\s*BLOCKED\b/i.test(note)) return "declined";
+	if (retry && verificationQA(record) && note.trimStart().split(/\r?\n/, 1)[0].trimEnd() !== "APPROVED " + retry.check)
+		return "format";
 	if (stage === "verify" && !/^\s*APPROVED\b/i.test(note)) return "format";
 	return null;
 }
 
-function delivered(row) {
+function delivered(row, runs) {
 	const { mode, phases, sessions, checks, revision, required } = row;
 	if (!modes.includes(mode) || row.status !== "done" || row.reason || !revision ||
 		!measured(row.elapsedMs) || !Number.isInteger(checks?.baseline) || checks.baseline < 1 ||
 		checks.passed !== checks.baseline || checks.full !== true || checks.isolated !== true ||
 		checks.delivered !== revision || !Array.isArray(required) || !Array.isArray(sessions)) return false;
+	if (assisted(row) && !confirmed(row, runs)) return false;
 	const route = mode === "solo" && row.entry === "implement" && !required.length ? stages.slice(2) : stages;
 	if (phases?.length !== route.length || !route.every((stage, i) =>
 		phases[i]?.stage === stage && phases[i].ok === true && measured(phases[i].elapsedMs))) return false;
@@ -72,9 +80,17 @@ export function summarize(runs) {
 		const matches = runs.filter(r => r.task === task && r.input === input && r.prompt === prompt &&
 			r.grader === grader && r.model === model && r.effort === effort);
 		const comparable = live(row) && [task, input, prompt, grader, model, effort].every(Boolean) &&
-			modes.every(m => matches.some(r => live(r) && r.mode === m));
-		const accepted = comparable && delivered(row);
-		return { ...row, comparable, accepted,
+			modes.every(m => matches.some(r => live(r) && !assisted(r) && r.mode === m));
+		const accepted = comparable && delivered(row, runs);
+		const { diagnostic: _, recheck: _recheck, ...visible } = row;
+		if (Array.isArray(visible.sessions)) {
+			visible.sessions = visible.sessions.map(session => {
+				if (!session || !Object.hasOwn(session, "rechecked")) return session;
+				const { rechecked: _, ...publicSession } = session;
+				return publicSession;
+			});
+		}
+		return { ...visible, comparable, accepted,
 			reason: accepted ? null : row.reason ?? (comparable ? "missing evidence" : "unmatched inputs") };
 	});
 }
@@ -219,7 +235,7 @@ function session(source, prompt, record) {
 	return message.slice(0, 1800);
 }
 
-export async function trial(path, task, mode, prepareOnly = false) {
+export async function trial(path, task, mode, prepareOnly = false, prior) {
 	requireThat(/^[a-z][a-z0-9-]*$/.test(task) && modes.includes(mode));
 	const dir = realpathSync(mkdtempSync(join(tmpdir(), "mode-eval-")));
 	const row = { task, mode, model, effort: "low", status: "incomplete", sessions: [], phases: [],
@@ -230,6 +246,12 @@ export async function trial(path, task, mode, prepareOnly = false) {
 		row.grader = hash(read(path));
 		const fixture = { ...await import(pathToFileURL(path)), path };
 		const { source, project, spec, workflow, state, common } = setup(dir, fixture, task, mode, row);
+		step = "retry-controls";
+		const retry = prior === undefined ? null : retryContext(prior, row);
+		if (retry) {
+			row.retryOf = retry.id;
+			row.recheck = retry.check;
+		}
 		row.setupMs = elapsed(start);
 		if (prepareOnly) return { ...row, status: "prepared", elapsedMs: elapsed(start) };
 		const prefix = trialContext(source, spec, common);
@@ -280,20 +302,23 @@ export async function trial(path, task, mode, prepareOnly = false) {
 						"Your only task as " + role + " at " + stage + ": " +
 						(stage === "implement" ? "Edit the listed files now. Make the smallest complete fix." :
 							"Assess the affected source. Report findings for this stage only, no edits.") +
-						" Limit response to 80 words. At verify begin with APPROVED only after confirming the fix, otherwise begin with BLOCKED."
-					].join("\n"), record);
+						" Limit response to 80 words. At verify begin with APPROVED only after confirming the fix, otherwise begin with BLOCKED.",
+						verificationQA(record) ? qaFormat : "", correction(record, retry),
+					].filter(Boolean).join("\n"), record);
 					step = stage + "-" + role + "-result";
 					if (stage === "implement") copyFiles(source, project, spec.files);
+					const rejection = verdict(stage, note, record, retry);
+					if (verificationQA(record) && rejection === "declined") row.diagnostic = diagnostic(note);
 					if (assigned) {
-						workflow("finish", agent, note);
+						workflow("finish", agent, row.diagnostic ? "QA declined the candidate." : note);
 						record.finish = state().history.at(-1).revision;
 					}
-					const rejection = verdict(stage, note);
 					if (rejection) {
 						step = stage + "-" + role + "-" + rejection;
 						record.ok = false;
 						throw Error("Stage result rejected");
 					}
+					if (retry && verificationQA(record)) record.rechecked = retry.check;
 					evidence = (evidence + "\n" + note).slice(-3800);
 				}
 				step = stage + "-transition";
@@ -321,16 +346,18 @@ export async function trial(path, task, mode, prepareOnly = false) {
 		row.elapsedMs = elapsed(start);
 		rmSync(dir, { recursive: true, force: true });
 	}
+	if (row.diagnostic) row.failureId = failureId(row);
 	return row;
 }
 
 if (import.meta.main) {
-	const [fixture, task, mode, option] = process.argv.slice(2);
+	const [fixture, task, mode, option, file, ...extra] = process.argv.slice(2);
 	if (fixture === "--report") {
 		const rows = readFileSync(0, "utf8").split("\n").filter(Boolean).map(JSON.parse);
 		console.log(JSON.stringify(report(rows), null, 2));
 	} else {
-		requireThat(option === undefined || option === "--prepare");
-		console.log(JSON.stringify(await trial(resolve(fixture), task, mode, option === "--prepare")));
+		requireThat(!extra.length && (option === "--retry" ? !!file : !file && (option === undefined || option === "--prepare")));
+		const prior = option === "--retry" ? JSON.parse(read(file)) : undefined;
+		console.log(JSON.stringify(await trial(resolve(fixture), task, mode, option === "--prepare", prior)));
 	}
 }
