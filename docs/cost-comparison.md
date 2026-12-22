@@ -63,3 +63,22 @@ Repeat the historical commands from a checkout containing the Team precheck, wit
 The report includes `byStageRole` for each case and arm and for the arm totals. Each row attributes recorded model effort to the `stage` and `role` where it occurred. `sessions` counts all sessions once, including declines. `supersededSessions` counts the subset replaced during recovery. `sessionMs` sums session durations, while arm-level `elapsedMs` also includes the coordinator's work, such as primary checks and supplemental probes.
 
 `uncached`, `cached` and `output` count tokens. `estimatedCredits` applies the same rates as the arm totals. A missing measurement makes the affected total `null`. Unrecognized stage or role identifiers appear as `unknown`. The breakdown excludes private observations and gate diagnostics.
+
+### Observed results
+
+The replay used evaluator commit `50babfc`, the same reduced source, shared prompts and grader, and Astra at low effort. The reduced fixtures ran their own verification without full product CI. All 12 trials passed their primary checks, and eight of nine Harness trials reached delivery. Elapsed seconds sum individual trial durations. Estimated credits include failed and superseded work.
+
+| Arm | Primary passes | Workflow deliveries | Seconds | Sessions | Est. total credits | Credits per primary pass | Credits per delivery |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Plain | 3/3 | — | 103.33 | 3 | 9.02 | 3.01 | — |
+| Solo | 3/3 | 2/3 | 226.69 | 11 | 23.22 | 7.74 | 11.61 |
+| Auto | 3/3 | 3/3 | 292.68 | 14 | 29.62 | 9.87 | 9.87 |
+| Team | 3/3 | 3/3 | 308.65 | 16 | 31.62 | 10.54 | 10.54 |
+
+Estimated credits per primary pass were 2.58×, 3.28× and 3.51× Plain for Solo, Auto and Team, respectively. Across the Harness arms, estimated credits rose from 81.70 to 84.46 as deliveries rose from four to eight. Estimated credits per delivery fell from 20.42 to 10.56.
+
+Team went from two deliveries to three, 18 sessions to 16, and three superseded sessions to zero. Summed elapsed time fell from 373.14 to 308.65 seconds, and estimated credits per delivery fell from 19.67 to 10.54. The same required roles participated in final verification, with the order of reviewer and contract checks changing for settlement. In the replay, design and diagnosis cost 10.13 estimated credits across six sessions. Implementation cost 8.06 across three sessions, and QA, reviewer and contract verification cost 13.43 across seven sessions.
+
+Auto resolved a missing schema observation for settlement through reactive recovery. Solo resolved a missing reset observation in offline recovery, then stopped at independent review over a keyboard stale-state concern. The primary check passed. The reviewer concern remained unresolved and the run did not establish a defect.
+
+The observed reduction was in repeated Team verification and supports collecting known evidence gaps ahead of the first verification assignment. The sample does not isolate the effect of the precheck from differences in model output, ordering or trial conditions and gives no basis for removing diagnosis, design, QA, contract or independent review.
