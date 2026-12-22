@@ -178,7 +178,11 @@ test("[qa-failure-diagnostics] Retry the reported QA objection on a fresh candid
 	qa.rechecked = retry.check;
 	const result = () => report([...matrix().slice(0, 2), row, current]).attempts.at(-1);
 	assert.equal(result().retryOf, row.failureId);
-	assert.ok(result().accepted);
+	const accepted = result();
+	assert.ok(accepted.accepted);
+	assert.doesNotMatch(JSON.stringify(accepted), /reset|stale-state/);
+	assert.equal(current.recheck, "reset");
+	assert.equal(qa.rechecked, "reset");
 	assert.ok(!report([...matrix(), current]).attempts.at(-1).accepted);
 	current.retryOf = "0".repeat(64);
 	assert.ok(!result().accepted);

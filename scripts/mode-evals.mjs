@@ -82,7 +82,14 @@ export function summarize(runs) {
 		const comparable = live(row) && [task, input, prompt, grader, model, effort].every(Boolean) &&
 			modes.every(m => matches.some(r => live(r) && !assisted(r) && r.mode === m));
 		const accepted = comparable && delivered(row, runs);
-		const { diagnostic: _, ...visible } = row;
+		const { diagnostic: _, recheck: _recheck, ...visible } = row;
+		if (Array.isArray(visible.sessions)) {
+			visible.sessions = visible.sessions.map(session => {
+				if (!session || !Object.hasOwn(session, "rechecked")) return session;
+				const { rechecked: _, ...publicSession } = session;
+				return publicSession;
+			});
+		}
 		return { ...visible, comparable, accepted,
 			reason: accepted ? null : row.reason ?? (comparable ? "missing evidence" : "unmatched inputs") };
 	});
