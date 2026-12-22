@@ -392,7 +392,7 @@ function run([action, id, ...args], ticket) {
 			);
 			if (state.recovery && stage === "verify") {
 				ensure(force, "Recovery requires workflow verify ID Evidence --full");
-				ensure(state.recovery.kind !== "defect" || state.recovery.revision !== sha,
+				ensure(!state.history.some(event => event.recovery?.kind === "defect" && event.revision === sha),
 					"Fix the verified defect before verification");
 			}
 			checkAssignments(state, sha);

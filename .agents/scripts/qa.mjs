@@ -52,7 +52,7 @@ export function recover(state, revision, target, args) {
 	const [flag, criterion] = args.splice(1);
 	ensure(["verify", "deliver"].includes(state.stage) && state.status !== "done" &&
 		((flag === "--missing" && target === "verify") || (flag === "--defect" && target === "implement")) &&
-		publicText(criterion) && (!state.scenarios?.length || state.scenarios.includes(criterion)),
+		(state.scenarios?.length ? state.scenarios.includes(criterion) : publicText(criterion)),
 		"Use back ID verify Reason --missing Scenario or back ID implement Reason --defect Scenario");
 	state.roles = [...new Set([...(state.roles ?? []), "reviewer"])];
 	if (state.adaptive && !state.adaptive.gates.includes("reviewer")) state.adaptive.gates.push("reviewer");

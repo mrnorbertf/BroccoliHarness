@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { observe, preview, qaHandoff } from "../.agents/scripts/qa.mjs";
+import { observe, preview, qaHandoff, recover } from "../.agents/scripts/qa.mjs";
 import { fixture } from "./scenario-fixture.mjs";
 
 test("[qa-evidence-recovery] QA handoff reports current criterion evidence and gaps", t => {
@@ -81,6 +81,11 @@ test("Defect recovery requires a changed candidate and fresh verification after 
 	assert.match(reject("back", "verify", "Failure", "--defect", "Case B"), /--defect/);
 	run("back", "implement", "Failure", "--defect", "Case B");
 	run("pass", "No fix");
+	run("back", "verify", "Another gap", "--missing", "Case A");
+	assert.match(reject("verify", "Still broken", "--full"), /Fix the verified defect/);
+	put(["[demo] Case B"]);
+	run("back", "verify", "Recheck", "--missing", "Case B");
+	put(["[demo] Case A"]);
 	assert.match(reject("verify", "Pending", "--full"), /Fix the verified defect/);
 	put(["[demo] Case A", "[demo] Case B"]);
 	run("work", "peer", "reviewer", "Inspect fix");
@@ -88,4 +93,15 @@ test("Defect recovery requires a changed candidate and fresh verification after 
 	run("verify", "Fixed", "--full");
 	run("back", "deliver", "Reconsider");
 	assert.match(reject("pass", "Stale"), /fresh independent review/);
+});
+
+test("Recovery accepts declared sensitive titles without publishing them", () => {
+	const scenarios = ["Reset password", "Expire token"];
+	const state = { change: "demo", stage: "verify", scenarios, history: [] };
+	for (const title of scenarios)
+		assert.equal(recover(state, "a", "implement", ["Reason", "--defect", title]).criterion, title);
+	assert.equal(qaHandoff(state, "a").omitted, 2);
+	assert.throws(() => recover(state, "a", "verify", ["Reason", "--missing", "Unknown"]));
+	state.scenarios = [];
+	assert.throws(() => recover(state, "a", "verify", ["Reason", "--missing", ".work/private"]));
 });
