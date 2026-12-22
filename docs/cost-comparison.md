@@ -77,8 +77,14 @@ The replay used evaluator commit `50babfc`, the same reduced source, shared prom
 
 Estimated credits per primary pass were 2.58×, 3.28× and 3.51× Plain for Solo, Auto and Team, respectively. Across the Harness arms, estimated credits rose from 81.70 to 84.46 as deliveries rose from four to eight. Estimated credits per delivery fell from 20.42 to 10.56.
 
+| Task | Plain seconds / credits | Solo seconds / credits | Auto seconds / credits | Team seconds / credits |
+| --- | ---: | ---: | ---: | ---: |
+| Card order | 25.50 / 2.02 | 40.53 / 3.70 | 40.13 / 3.55 | 80.71 / 7.97 |
+| Offline recovery | 53.53 / 4.07 | 81.45 / 8.64 | 117.44 / 12.68 | 100.20 / 9.98 |
+| Settlement receipt | 24.29 / 2.93 | 104.70 / 10.88 | 135.11 / 13.39 | 127.74 / 13.68 |
+
 Team went from two deliveries to three, 18 sessions to 16, and three superseded sessions to zero. Summed elapsed time fell from 373.14 to 308.65 seconds, and estimated credits per delivery fell from 19.67 to 10.54. The same required roles participated in final verification, with the order of reviewer and contract checks changing for settlement. In the replay, design and diagnosis cost 10.13 estimated credits across six sessions. Implementation cost 8.06 across three sessions, and QA, reviewer and contract verification cost 13.43 across seven sessions.
 
-Auto resolved a missing schema observation for settlement through reactive recovery. Solo resolved a missing reset observation in offline recovery, then stopped at independent review over a keyboard stale-state concern. The primary check passed. The reviewer concern remained unresolved and the run did not establish a defect.
+Solo and Auto resolved a missing schema observation for settlement through reactive recovery. Solo resolved a missing reset observation in offline recovery, then stopped at independent review over a keyboard stale-state concern. The primary check passed. The reviewer concern remained unresolved and the run did not establish a defect.
 
 The observed reduction was in repeated Team verification and supports collecting known evidence gaps ahead of the first verification assignment. The sample does not isolate the effect of the precheck from differences in model output, ordering or trial conditions and gives no basis for removing diagnosis, design, QA, contract or independent review.
