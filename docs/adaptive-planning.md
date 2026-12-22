@@ -41,16 +41,16 @@ Choose one planner scope and one destination. Use `skill` for verification pract
 
 ## Registry index trial
 
-Keep discovery as the default. In seven paired runs, even a warm index added about 10.8 ms per plan. A single CLI invocation has no later call to reuse its entry. Repeated calls still pay for Git revision lookup, reading and hashing the registry, and live access checks. Scope switches and edits require rebuilding the entry. Maintaining a list of recognized skills and stages adds work whenever the registry grows.
+Keep discovery as the default. In seven paired runs, even a warm index added about 13.8 ms per plan. A single CLI invocation has no later call to reuse its entry. Repeated calls still pay for Git revision lookup, reading and hashing the registry, and live access checks. Scope switches and edits require rebuilding the entry. Maintaining a list of recognized skills and stages adds work whenever the registry grows.
 
-Run `node scripts/knowledge-benchmark.mjs` from the harness root. The trial at revision `16b0d64716ec22bfde7641ff21e75d42d7c64cf6e6dcc29bb1c76ce0ff7e4846` used Node 24.18.0 on macOS, Apple M4. One process planned “Add API workflow planning” with API scope and a hint to this guide in a temporary Git checkout populated from harness files. The cold call includes handle creation and primes the warm call. Refresh measures the first indexed call after moving an API skill to UI scope without committing. Discovery ran on each corresponding state. All 35 timed plans matched their untimed discovery controls in full.
+Run `node scripts/knowledge-benchmark.mjs` from the harness root. The trial at revision `e273f37f007ce78a5d56bab81389213fce8fe109354aeda50d1342c848eedf60` used Node 24.18.0 on macOS, Apple M4. One process planned “Add API workflow planning” with API scope and a hint to this guide in a temporary Git checkout populated from harness files. The cold call includes handle creation and primes the warm call. Refresh measures the first indexed call after moving an API skill to UI scope without committing. Discovery ran on each corresponding state. All 35 timed plans matched their untimed discovery controls in full.
 
 | Elapsed milliseconds | 1 | 2 | 3 | 4 | 5 | 6 | 7 | Median |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Discovery | 3.447 | 2.202 | 2.199 | 1.937 | 2.073 | 1.920 | 1.936 | 2.073 |
-| Cold | 17.393 | 13.883 | 14.836 | 13.848 | 14.870 | 13.373 | 14.196 | 14.196 |
-| Warm | 13.402 | 13.138 | 12.249 | 12.965 | 12.019 | 12.888 | 12.179 | 12.888 |
-| Edited discovery | 2.538 | 2.095 | 1.991 | 2.231 | 1.832 | 1.942 | 2.071 | 2.071 |
-| Refresh | 14.874 | 13.809 | 14.032 | 12.885 | 13.930 | 13.035 | 13.340 | 13.809 |
+| Discovery | 4.820 | 3.986 | 2.781 | 3.033 | 4.514 | 4.645 | 3.094 | 3.986 |
+| Cold | 21.000 | 17.132 | 18.950 | 19.774 | 20.246 | 18.464 | 17.105 | 18.950 |
+| Warm | 19.077 | 18.501 | 17.434 | 15.954 | 17.781 | 17.510 | 18.267 | 17.781 |
+| Edited discovery | 4.498 | 3.920 | 2.953 | 3.966 | 2.070 | 2.079 | 2.725 | 2.953 |
+| Refresh | 24.838 | 19.614 | 17.477 | 17.065 | 21.481 | 16.260 | 18.181 | 18.181 |
 
 This measures one workload on one machine with a warm filesystem. It excludes process startup and gives no estimate for larger registries or end-to-end CI. For an in-process experiment only, create `const index = knowledgeIndex(root)` for a trusted checkout and call `plan(input, index)` with that root. Only scoped skill identifiers and stage lists survive alongside a digest. Guides, references, lessons, evidence and skill availability are checked again. Drop the handle and call `plan(input)` to resume discovery. Nothing persists on disk.
