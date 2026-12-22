@@ -29,3 +29,13 @@ The report SHALL compare acceptance under matched primary checks across plain Co
 - **AND** elapsed time and observed uncached input, cached input and output tokens SHALL account for failed and superseded work as well as accepted work
 - **AND** the report SHALL distinguish credit estimates derived from observed usage from billed cost and leave cost unavailable when the corresponding observations are incomplete
 - **AND** cost per accepted result SHALL use all measured effort in its numerator and accepted results in its denominator, with no value when costs are incomplete or no result was accepted
+
+### Requirement: Stage and role effort in matched evaluations
+
+Matched cohort reports MUST attribute recorded session time, tokens and credits to the stage and role where each session incurred the effort. Each session MUST contribute once regardless of its outcome. Unavailable measurements MUST be reported as unknown. Effort collection and reporting MUST keep hidden verdicts out of agent-facing inputs.
+
+#### Scenario: Stage costs include superseded and declined sessions once
+
+- **WHEN** a matched evaluation records accepted, superseded and declined sessions, including a session with an unavailable cost measurement
+- **THEN** each session contributes its measured effort exactly once to its stage and role, and the unavailable measurement remains unknown
+- **AND** agent-facing inputs exclude hidden verdicts

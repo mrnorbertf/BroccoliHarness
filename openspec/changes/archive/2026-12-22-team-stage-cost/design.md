@@ -1,0 +1,5 @@
+# Design
+
+The matched cohort accepts `--team-precheck` only with `--recover --criteria --probe`. The runner applies the policy to Team before dispatching its first verification assignment. For a green candidate, the runner uses the trusted probe once per candidate revision for known criterion gaps and binds the results to that revision. Missing or invalid results leave gaps. The runner does not repeat the probe for evidence already attempted on the same candidate. A confirmed defect still follows the existing implementation recovery path, with evidence collected on the changed candidate. The precheck creates no recovery attempt and leaves all stage owners, independent review, approvals, and delivery gates in force. Solo and Auto keep their reactive evidence collection.
+
+Aggregate recorded session effort once per session under the stage and role where it was incurred. Report time, tokens and credits separately and represent unavailable measurements as unknown. Keep hidden verdicts out of agent-facing inputs.
