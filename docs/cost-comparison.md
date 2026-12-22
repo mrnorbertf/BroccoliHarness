@@ -27,7 +27,7 @@ Estimated credits per primary pass were 2.15×, 2.76× and 4.56× Plain for Solo
 
 Four trials returned from QA for in-place corrections. Two reached delivery, one ended in a QA decline, and one ended in a reviewer decline. The five final declines across all nine Harness trials comprised two contract declines, two reviewer declines and one QA decline. Passing the primary checks establishes the measured behavior at that boundary. It gives no estimate of the rate of false rejection at broader workflow gates.
 
-The previous replay delivered six of nine Harness trials after retries, using 43 model sessions and 991.48 summed seconds. This run delivered four of nine with 38 sessions and 793.82 summed seconds for the same three Harness arms. The differing retry and gate paths and small sample limit comparisons across runs.
+The previous replay delivered six of nine Harness trials after retries, using 43 model sessions and 991.48 summed seconds. This run delivered four of nine with 38 sessions and 793.82 summed seconds for the same three Harness arms. Total estimated credits fell from 96.33 to 81.70, while estimated credits per delivery rose from 16.06 to 20.42. The differing retry and gate paths and small sample limit comparisons across runs.
 
 ## Reproduce the comparison
 
