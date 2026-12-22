@@ -166,8 +166,8 @@ function run([action, id, ...args], ticket) {
 	const options = start && state.route === "adaptive" ? {} : null;
 	while (start && args.length > 1) {
 		const [flag, value] = args.splice(1, 2);
-		if (options && ["--files", "--route", "--model", "--effort", "--source", "--reason", "--max-agents"].includes(flag)) {
-			const key = flag === "--max-agents" ? "maxAgents" : flag.slice(2);
+		if (options && ["--files", "--route", "--model", "--models", "--planning-model", "--effort", "--source", "--reason", "--max-agents"].includes(flag)) {
+			const key = { "--max-agents": "maxAgents", "--planning-model": "planningModel" }[flag] ?? flag.slice(2);
 			ensure(value && !Object.hasOwn(options, key), "Invalid or duplicate " + flag);
 			options[key] = key === "files" ? value.split(",") : value;
 			continue;
@@ -317,6 +317,9 @@ function run([action, id, ...args], ticket) {
 	}
 	const target = action === "back" ? args.shift() : null;
 	if (action === "back" && args.length === 3) actor.recovery = recover(state, sha, target, args);
+	let planningModel;
+	if (action === "replan" && args.length === 3 && args[1] === "--planning-model")
+		planningModel = args.splice(1, 2)[1];
 	const note = args[0]?.trim();
 	ensure(
 		args.length === 1 && note,
@@ -362,7 +365,9 @@ function run([action, id, ...args], ticket) {
 			break;
 		case "replan": {
 			ensure(state.adaptive, "Only adaptive starts support replan");
-			const grew = adapt(state, cwd, state.adaptive.inputs);
+			const inputs = planningModel === undefined
+				? state.adaptive.inputs : { ...state.adaptive.inputs, planningModel };
+			const grew = adapt(state, cwd, inputs);
 			validateRoles(state, stages);
 			if (grew) state.stage = stages[0];
 			else if (stage === "deliver") state.stage = "verify";

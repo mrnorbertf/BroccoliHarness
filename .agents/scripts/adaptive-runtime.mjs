@@ -6,7 +6,7 @@ import { createInterface } from "node:readline";
 import { lstatSync, mkdirSync, readFileSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { attempt, currentCrew, ensure, sessionKey } from "./tasks.mjs";
 import { changedPaths } from "./verification-plan.mjs";
-import { plan } from "./plan.mjs";
+import { plan, planningModelForStage } from "./plan.mjs";
 
 const union = (...lists) => [...new Set(lists.flat().filter(Boolean))];
 const levels = ["low", "medium", "high"];
@@ -54,6 +54,7 @@ export function handoff(state, revision, root, args = []) {
 	const peer = stage === "verify" && event?.stage === stage && ["finish", "cancel"].includes(event.action);
 	return { change, stage, status, goal, next, revision, attempt: attempt(state),
 		agents: adaptive?.agents, gates: adaptive?.gates,
+		planningModel: planningModelForStage(adaptive?.inputs?.planningModel, stage),
 		recommendation: adaptive?.recommendation, effective: adaptive?.effective, deviations: adaptive?.deviations,
 		crew: [...currentCrew(state).values()].map(({ agent, role, action }) => ({ agent, role, action })),
 		context: args.length ? handoffContext(state, root, args[1]) : undefined,

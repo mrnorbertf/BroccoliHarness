@@ -194,8 +194,12 @@ function chooseRoute(text) {
 	return "feature";
 }
 
+export function planningModelForStage(model, stage) {
+	return stage === "diagnose" || stage === "design" ? model : undefined;
+}
+
 function assignments(input, plan, owners, read) {
-	const { mode, size, stages, roles, risk, reasons, blockers } = plan;
+	const { mode, size, stages, roles, risk, reasons, blockers, planningModel } = plan;
 	const models = input.models === undefined ? null : list(input.models);
 	const agents = [];
 	const limit = Number(input.maxAgents ?? 8);
@@ -212,8 +216,9 @@ function assignments(input, plan, owners, read) {
 				: elevated
 					? "gpt-6.3-astra"
 					: (config.match(/^model\s*=\s*"([^"]+)"/m)?.[1] ?? "gpt-6.2-sol");
-		let model = input.model ?? preferred;
-		if (models && !models.includes(model)) {
+		const scopedModel = role === "lead" ? undefined : planningModel?.[stage];
+		let model = scopedModel ?? input.model ?? preferred;
+		if (!scopedModel && models && !models.includes(model)) {
 			if (input.model || !models.length) blockers.push("Requested model unavailable.");
 			else {
 				model = models.includes("gpt-6.2-sol") ? "gpt-6.2-sol" : models[0];
@@ -403,6 +408,14 @@ function select(input, summaryOnly = false, index) {
 		)
 			blockers.push(`Coordinate overlapping edits to ${path}.`);
 	const result = { route, mode, size, scopes, roles: [...roles], stages, risk, gates, reasons, blockers };
+	if (input.planningModel !== undefined) {
+		ensure(typeof input.planningModel === "string" && input.planningModel.trim(), "Expected a planning model");
+		if (input.models !== undefined && !list(input.models).includes(input.planningModel))
+			blockers.push("Requested planning model unavailable.");
+		const planningStages = stages.filter(stage => planningModelForStage(input.planningModel, stage));
+		if (planningStages.length)
+			result.planningModel = Object.fromEntries(planningStages.map(stage => [stage, input.planningModel]));
+	}
 	const agents = assignments(input, result, owners, projectFiles.read);
 	return {
 		...result,
@@ -432,6 +445,7 @@ if (import.meta.main) {
 		"scope",
 		"roles",
 		"model",
+		"planning-model",
 		"effort",
 		"models",
 		"reason",
@@ -452,6 +466,7 @@ if (import.meta.main) {
 				goal: positionals[0],
 				maxAgents: values["max-agents"],
 				activeFiles: values["active-files"],
+				planningModel: values["planning-model"],
 			}),
 			null,
 			2,
