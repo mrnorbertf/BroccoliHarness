@@ -6,22 +6,44 @@ Record primary test acceptance separately from workflow delivery. The primary ch
 
 Each arm has three tasks, with one observation per task. Parallel execution lanes can overlap and elapsed times include model and command latency. The sample describes the observed runs and cannot establish a causal cost or timing difference.
 
+## Live results
+
+All 12 submissions passed the matched primary tests with Astra low. Four of nine Harness trials completed delivery. Elapsed time sums individual trial durations, including unsuccessful trials and in-place returns.
+
+| Arm | Primary passes | Workflow deliveries | Seconds | Sessions | Uncached input | Cached input | Output | Est. total credits | Credits per primary pass | Credits per delivery |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Plain | 3/3 | — | 110.95 | 3 | 22,589 | 214,991 | 1,967 | 8.63 | 2.88 | — |
+| Solo | 3/3 | 1/3 | 184.54 | 8 | 64,769 | 259,730 | 2,978 | 18.53 | 6.18 | 18.53 |
+| Auto | 3/3 | 1/3 | 236.15 | 12 | 89,992 | 262,766 | 3,208 | 23.83 | 7.94 | 23.83 |
+| Team | 3/3 | 2/3 | 373.14 | 18 | 142,203 | 569,286 | 5,202 | 39.34 | 13.11 | 19.67 |
+
+Estimated credits per primary pass were 2.15×, 2.76× and 4.56× Plain for Solo, Auto and Team, respectively. Their summed elapsed times were 1.66×, 2.13× and 3.36× Plain.
+
+| Task | Plain seconds / credits | Solo seconds / credits | Auto seconds / credits | Team seconds / credits |
+| --- | ---: | ---: | ---: | ---: |
+| Card order | 29.25 / 2.01 | 43.91 / 4.01 | 37.49 / 3.68 | 84.85 / 8.87 |
+| Offline recovery | 53.74 / 3.93 | 76.22 / 7.35 | 121.52 / 11.73 | 134.85 / 13.96 |
+| Settlement receipt | 27.97 / 2.70 | 64.41 / 7.17 | 77.14 / 8.43 | 153.44 / 16.50 |
+
+Four trials returned from QA for in-place corrections. Two reached delivery, one ended in a QA decline, and one ended in a reviewer decline. The five final declines across all nine Harness trials comprised two contract declines, two reviewer declines and one QA decline. Passing the primary checks establishes the measured behavior at that boundary. It gives no estimate of the rate of false rejection at broader workflow gates.
+
+The previous replay delivered six of nine Harness trials after retries, using 43 model sessions and 991.48 summed seconds. This run delivered four of nine with 38 sessions and 793.82 summed seconds for the same three Harness arms. The differing retry and gate paths and small sample limit comparisons across runs.
+
 ## Reproduce the comparison
 
-From the harness checkout containing the evaluation scripts, set absolute paths to the authorized historic fixture module, criteria directory, and standalone bundled probe. The original fixture module and criteria reside under `.work/p1-live/fixtures.mjs` and `.work/p0-release/live` in the initiating checkout. The recorded probe hash covers the entry file only. Use a new private output directory for each run.
+From the harness checkout containing the evaluation scripts, set absolute paths to the authorized historic fixture module, shared criteria file, and standalone bundled probe. The recorded probe hash covers the entry file only. Run the following in a dedicated shell. The output directory must be new, and the individual JSONL files and summary are retained there.
 
 ```sh
 ABS_FIXTURE=/absolute/path/to/fixtures.mjs
-ABS_CRITERIA_DIR=/absolute/path/to/live
+ABS_CRITERIA=/absolute/path/to/criteria.json
 ABS_STANDALONE_BUNDLED_PROBE=/absolute/path/to/probe.mjs
 ABS_OUTPUT_DIR=/absolute/path/to/private/output
 
-mkdir -p "$ABS_OUTPUT_DIR"
+mkdir "$ABS_OUTPUT_DIR" || exit 1
 for TASK in cards fitness receipt; do
   ROWS="$ABS_OUTPUT_DIR/$TASK.jsonl"
   node scripts/plain-evals.mjs "$ABS_FIXTURE" "$TASK" > "$ROWS" || exit 1
   for MODE in solo auto team; do
-    ABS_CRITERIA="$ABS_CRITERIA_DIR/$TASK-$MODE.json"
     node scripts/mode-evals.mjs "$ABS_FIXTURE" "$TASK" "$MODE" \
       --criteria "$ABS_CRITERIA" --recover \
       --probe "$ABS_STANDALONE_BUNDLED_PROBE" >> "$ROWS" || exit 1
@@ -29,6 +51,7 @@ for TASK in cards fitness receipt; do
 done
 
 cat "$ABS_OUTPUT_DIR/cards.jsonl" "$ABS_OUTPUT_DIR/fitness.jsonl" \
-  "$ABS_OUTPUT_DIR/receipt.jsonl" |
-  node scripts/cost-report.mjs
+  "$ABS_OUTPUT_DIR/receipt.jsonl" > "$ABS_OUTPUT_DIR/all.jsonl" || exit 1
+node scripts/cost-report.mjs < "$ABS_OUTPUT_DIR/all.jsonl" \
+  > "$ABS_OUTPUT_DIR/summary.json" || exit 1
 ```
