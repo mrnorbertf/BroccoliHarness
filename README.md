@@ -62,22 +62,26 @@ For a solo project, keep notes in any Markdown file. Put a short goal under **Id
 
 In the generated project, fill in `docs/project-profile.md` and run `pnpm roadmap next`. The first goal is a draft. Give the agent a concrete action and a way to tell whether it worked.
 
-> Use the Broccoli feature workflow. Replace the draft first scenario with `add-task`. A user can type a title and press Enter to add a task. Reject blank titles. If the response is lost, retrying must leave exactly one row. Show me the test that proves it.
+> Use the Broccoli adaptive workflow. Replace the draft first scenario with `add-task`. A user can type a title and press Enter to add a task. Reject blank titles. If the response is lost, retrying must leave exactly one row. Show me the test that proves it.
 
 The lead uses the same ID in [the roadmap](docs/harness.md#roadmap), the workflow and the OpenSpec change. After a break, ask the next agent to resume `add-task`. It can inspect the recorded stage and compare earlier results with the current files.
 
-**Prefer the terminal?** In the project’s `ROADMAP.md`, replace the draft under **Next** with the line below. Then start the task once. Give the resulting ID to your agent. The CLI records the task. Your agent client runs the work.
+**Prefer the terminal?** In the project’s `ROADMAP.md`, replace the draft under **Next** with the line below. Preview the plan, then start the task once. Give the resulting ID to your agent. The CLI records the task. Your agent client runs the work.
 
 ```md
 - `add-task` Add a task from one line of text. Reject blank titles and prevent duplicates on retry.
 ```
 
 ```sh
-pnpm workflow start add-task feature "Add a task from one line of text" --scope api,web,ui
+goal="Add a task from one line of text and prevent duplicates on retry"
+node .agents/scripts/plan.mjs "$goal" --id add-task --scope api,web,ui
+pnpm workflow start add-task adaptive "$goal" --scope api,web,ui
 pnpm workflow status add-task
 ```
 
-| Choose a route | What the agent does first | Where it ends |
+In 0.5.0, start with [adaptive planning](docs/adaptive-planning.md) by default. It recommends a route, size and mode based on scope and risk. A solo developer can use any mode. For an explicit choice, add the same flags to both commands, such as `--mode team --source owner`.
+
+| Route | What the agent does first | Where it ends |
 | --- | --- | --- |
 | [Feature](.agents/workflows/feature.yaml) | Define observable behavior and failure cases | Verified handoff |
 | [Bugfix](.agents/workflows/bugfix.yaml) | Reproduce the defect | Verified fix |
@@ -118,7 +122,7 @@ Run `pnpm dashboard` in the project and open the [task monitor](http://127.0.0.1
 
 [![Local task monitor with sample data. Add-task is at implementation, three of six stages complete. A second research task is blocked.](docs/images/task-monitor.png)](docs/images/task-monitor.png)
 
-**Auto** delegates a substantive task by default. Choose `--size small` for a focused lead edit or `--size large` for split work and independent verification. Choose **Solo** for one agent or **Team** for a separate specialist at each non-lead stage. Set `--mode solo` or `--mode team` at start. The [nine roles](docs/harness.md#role-assignments) have [model and effort defaults](docs/agent-models.md).
+**Solo** keeps work with the lead except where independent checks are required. **Auto** delegates selected work. **Team** assigns a specialist to each non-lead stage. The [nine roles](docs/harness.md#role-assignments) have [model and effort defaults](docs/agent-models.md).
 
 The stage and scope select relevant instructions. Preview them without starting a task.
 
@@ -130,6 +134,8 @@ pnpm workflow skills verify visualize
 ```
 
 Use `--roles explorer,contract` at start to require a call map and compatibility review. For open-ended writing or layout, use `creative`. For a scroll demo or interactive explanation, use `landing` or `visualize`. Both include `ui`. See the [skill catalog](docs/skills.md) and [scope guide](.agents/CONTEXT.md#task-scopes).
+
+In a [comparison on three reduced tasks](docs/cost-comparison.md), all 12 submissions passed the matched primary tests. Harness workflows completed 4/9 deliveries, down from 6/9 in the previous run. Estimated credits per delivery rose from 16.06 to 20.42. The sample was small, retry paths differed and the trials omitted full product CI.
 
 ## Run an agent from the backlog
 
@@ -151,7 +157,11 @@ Run `pnpm preflight` to check Node, pnpm, Cargo and Rust. On a committed Git bra
 
 On the feature route the lead records discovery, requirements and design before implementation. At **verify**, `pnpm workflow verify` selects [checks for the task](docs/harness.md#verification-levels), reuses matching focused results and checks that the candidate stayed unchanged. Full CI remains required before integration. For UI work, `--ds` records design decisions at design and actual keyboard, viewport, motion and recovery checks at verify.
 
-- **A test failed.** Inspect `pnpm workflow status add-task`. Use `pnpm workflow back add-task implement "Fix the duplicate after retry"` for a code fix, or resolve an environment issue and use `resume`. Verify again.
+Run `pnpm workflow handoff add-task --qa` and share the output with QA. It lists checks, observations and gaps by scenario. For [targeted recovery](docs/adaptive-runtime.md#qa-evidence-and-targeted-recovery), stop outstanding workers and use the exact scenario title.
+
+- **Missing evidence.** Run `pnpm workflow back add-task verify "Missing retry observation" --missing "Retry after a lost response"` and check the same revision.
+- **Confirmed defect.** Run `pnpm workflow back add-task implement "Retry adds a duplicate" --defect "Retry after a lost response"` and fix the code.
+- **After either return.** Repeat independent review and required verification assignments, then run `pnpm workflow verify add-task "Evidence" --full` with the actual results.
 - **Checks passed.** Review the evidence and finish delivery with `pass`. The linked goal moves to **Done**. Publication is a separate decision.
 
 [Workflow commands and recovery](.agents/CONTEXT.md) · [Design system](.agents/dashboard/DESIGN.md) · [Isolated browser sessions](.agents/CONTEXT.md#agent-browser)
