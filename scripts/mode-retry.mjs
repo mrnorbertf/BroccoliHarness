@@ -27,6 +27,46 @@ export function diagnostic(note) {
 	return { check: known(checks, check) ? check : null, cause: known(causes, cause) ? cause : null };
 }
 
+const gateChecks = { ...checks, schema: true, compatibility: true, permissions: true, retry: true };
+export const verificationGate = record => record?.stage === "verify" && ["reviewer", "contract"].includes(record.role);
+export const gateFormat = [
+	"If blocked, use the exact first line BLOCKED <check> <cause> [index]. Omit unavailable index.",
+	"Index is the 1-based position in trusted results. For missing-evidence identify the missing row.",
+	"Check codes: " + Object.keys(gateChecks).join(", "),
+	"Cause codes: " + Object.keys(causes).join(", "),
+].join("\n");
+
+export function gateDiagnostic(note, count) {
+	const match = /^BLOCKED ([a-z-]+) ([a-z-]+)(?: ([1-9][0-9]*))?$/.exec(note.trimStart().split(/\r?\n/, 1)[0]);
+	if (!match) return;
+	const [, check, cause, index] = match;
+	if (!known(gateChecks, check) || !known(causes, cause)) return;
+	if (!index) return { check, cause };
+	const criterion = Number(index);
+	if (Number.isSafeInteger(criterion) && criterion <= count) return { check, cause, criterion };
+}
+
+export function missingTarget(data, rows) {
+	if (!Array.isArray(rows) || data?.cause !== "missing-evidence" || !known(gateChecks, data.check) ||
+		Object.keys(data).some(key => !["check", "cause", "criterion"].includes(key))) return;
+	if (Object.hasOwn(data, "criterion")) {
+		const index = data.criterion;
+		if (Number.isSafeInteger(index) && index > 0 && rows[index - 1]?.observation === null) return rows[index - 1];
+		return;
+	}
+	const gaps = rows.filter(r => r?.observation === null);
+	if (gaps.length === 1) return gaps[0];
+}
+
+export function resolvedGate({ failed, criterion }, rows) {
+	const target = missingTarget(failed.diagnostic, failed.observations);
+	if (!target || target.criterion !== criterion || !Array.isArray(rows) ||
+		rows.length !== failed.observations.length || !rows.every((r, i) => r?.criterion === failed.observations[i]?.criterion)) return false;
+	const updated = rows[failed.observations.indexOf(target)];
+	return typeof updated.observation === "string" && !!updated.observation.trim() &&
+		updated.source?.startsWith?.("Supplemental probe · ") === true;
+}
+
 // Fingerprint the complete local attempt, including the bounded diagnostic.
 export function failureId({ failureId: _, ...attempt }) {
 	return createHash("sha256").update(JSON.stringify(attempt)).digest("hex");
@@ -81,6 +121,19 @@ export function recoveryIdentity(row, kind) {
 		prefix: row.sessions.filter(retained), phases: row.phases.filter(retained) });
 }
 
+function validDecline(row, failed) {
+	const last = failed.sessions.at(-1);
+	if (failed.reason !== "verify-" + last.role + "-declined" || last.ok !== false ||
+		!failed.sessions.every(s => s.stage === "verify" && s.work === row.revision && s.assigned === true)) return false;
+	if (verificationQA(last)) return ["uncovered", "missing-evidence"].includes(failed.diagnostic?.cause) &&
+		!("observations" in failed);
+	const jobs = row.required.filter(r => r.stage === "verify");
+	return verificationGate(last) && resolvedGate(row.recovery, row.observations) &&
+		failed.sessions.every((s, i) => s.role === jobs[i]?.role && s.ok === (s !== last) &&
+			!!s.agent && (s.agent === "lead") === (row.mode === "solo" && s.role !== "reviewer") &&
+			row.sessions.some(fresh => fresh.stage === "verify" && fresh.role === s.role && fresh.assigned && fresh.ok));
+}
+
 export function validRecovery(row) {
 	const { kind, revision, failed, criterion, identity, fingerprint } = row.recovery ?? {};
 	const defect = kind === "defect";
@@ -91,15 +144,11 @@ export function validRecovery(row) {
 		failed.phases.map(p => p.stage).join() !== (defect ? "implement,verify" : "verify") ||
 		failed.phases.at(-1).ok !== false || !failed.phases.every(p => Number.isFinite(p.elapsedMs) && p.elapsedMs >= 0) ||
 		fingerprint !== failureId({ kind, revision, failed, criterion, identity })) return false;
-	if (!failed.sessions.length || failed.sessions.some(s => !s.prompt || s.exit !== 0 ||
+	if (!failed.sessions.length || failed.sessions.some(s => !s?.prompt || s.exit !== 0 ||
 		!Number.isFinite(s.elapsedMs) || s.elapsedMs < 0 || (s.assigned && s.finish !== revision))) return false;
 	if (defect ? revision === row.revision || failed.reason !== "verify-boundary" || !(failed.count > 0) ||
 		!failed.sessions.every(s => s.stage === "implement" && s.ok) :
-		kind !== "missing" || revision !== row.revision || failed.reason !== "verify-qa-declined" ||
-		!["uncovered", "missing-evidence"].includes(failed.diagnostic?.cause) ||
-		!failed.sessions.every(s => s.stage === "verify" && s.work === revision) ||
-		!verificationQA(failed.sessions.at(-1)) ||
-		failed.sessions.at(-1).ok !== false) return false;
+		kind !== "missing" || revision !== row.revision || !validDecline(row, failed)) return false;
 	return row.sessions.filter(s => s.stage === "verify").every(s =>
 		s.finish === row.revision && !failed.sessions.some(old => old.prompt === s.prompt || (old.agent === s.agent && s.agent !== "lead")));
 }

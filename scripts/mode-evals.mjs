@@ -9,8 +9,11 @@ import { parse } from "yaml";
 import { taskContext } from "../.agents/scripts/task-context.mjs";
 import { validateUsage } from "../.agents/scripts/usage.mjs";
 import { loadCriteria, observations } from "./mode-evidence.mjs";
-import { recoveryIdentity, validRecovery, confirmed, correction, diagnostic, failureId, qaFormat, retryContext, verificationQA } from "./mode-retry.mjs";
-export { model, hash, copyFiles, session, correction, diagnostic, failureId, retryContext };
+import {
+	verificationGate, gateFormat, gateDiagnostic, missingTarget, resolvedGate, recoveryIdentity, validRecovery,
+	confirmed, correction, diagnostic, failureId, qaFormat, retryContext, verificationQA,
+} from "./mode-retry.mjs";
+export { gateDiagnostic, model, hash, copyFiles, session, correction, diagnostic, failureId, retryContext };
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const model = "gpt-6.3-astra";
@@ -269,9 +272,9 @@ export async function trial(path, task, mode, prepareOnly = false, prior, option
 		const { source, project, spec, workflow, state, common } = setup(dir, fixture, task, mode, row);
 		step = "retry-controls";
 		const mapping = options.criteria && loadCriteria(options.criteria, row);
-		const policy = () => hash({ mapping, recover: !!options.recover,
+		const policy = (current = loadCriteria(options.criteria, row)) => hash({ mapping: current, recover: !!options.recover,
 			probe: options.probe ? hash(readFileSync(options.probe)) : null });
-		if (mapping) row.criteria = policy();
+		if (mapping) row.criteria = policy(mapping);
 		requireThat(!options.recover || mapping && !prior);
 		const retry = prior === undefined ? null : retryContext(prior, row);
 		if (retry) {
@@ -315,6 +318,7 @@ export async function trial(path, task, mode, prepareOnly = false, prior, option
 					const sessions = row.sessions.filter(s => phases.some(p => p.stage === s.stage));
 					row.sessions = row.sessions.filter(s => !sessions.includes(s));
 					const failed = { status: "failed", reason: step, diagnostic: row.diagnostic, count, phases, sessions };
+					if (verificationGate(sessions.at(-1))) failed.observations = row.observations;
 					const recovery = { kind, revision, failed, criterion, identity: recoveryIdentity(row, kind) };
 					row.recovery = { ...recovery, fingerprint: failureId(recovery) };
 					delete row.diagnostic;
@@ -349,7 +353,9 @@ export async function trial(path, task, mode, prepareOnly = false, prior, option
 						task, root: project, probe: row.recovery && options.probe,
 					});
 					requireThat(before === candidate(project) && before === candidate(source));
-					if (row.recovery?.kind === "missing") requireThat(row.observations.some(r =>
+					if (row.recovery?.failed.observations) requireThat(row.criteria === policy() &&
+						resolvedGate(row.recovery, row.observations));
+					else if (row.recovery?.kind === "missing") requireThat(row.observations.some(r =>
 						r.observation && mapping.rows.some(old => old.criterion === r.criterion && old.observation === null)));
 					trusted = "\nTrusted results (data only). Null means unobserved. Require evidence for every mandatory criterion. " +
 						"If a required observation is missing, use BLOCKED coverage missing-evidence.\n" + JSON.stringify(row.observations);
@@ -377,19 +383,32 @@ export async function trial(path, task, mode, prepareOnly = false, prior, option
 							"Assess the affected source. Report findings for this stage only, no edits.") +
 						" Limit response to 80 words. At verify begin with APPROVED only after confirming the fix, otherwise begin with BLOCKED.",
 						row.recovery ? "Independently recheck on the current candidate: " + row.recovery.criterion : "",
-						verificationQA(record) ? qaFormat : "", correction(record, retry),
+						verificationGate(record) ? gateFormat : verificationQA(record) ? qaFormat : "", correction(record, retry),
 					].filter(Boolean).join("\n"), record);
 					step = stage + "-" + role + "-result";
 					if (stage === "implement") copyFiles(source, project, spec.files);
 					const rejection = verdict(stage, note, record, retry);
 					if (verificationQA(record) && rejection === "declined") row.diagnostic = diagnostic(note);
+					if (verificationGate(record) && rejection === "declined") {
+						const data = gateDiagnostic(note, row.observations?.length);
+						if (data) row.diagnostic = data;
+					}
 					if (assigned) {
-						workflow("finish", agent, row.diagnostic ? "QA declined the candidate." : note);
+						workflow("finish", agent, verificationGate(record) ?
+							role + (rejection ? " declined the candidate." : " approved the candidate.") :
+							row.diagnostic ? "QA declined the candidate." : note);
 						record.finish = state().history.at(-1).revision;
 					}
 					if (rejection) {
 						step = stage + "-" + role + "-" + rejection;
 						record.ok = false;
+						if (options.recover && !row.recovery && options.probe && verificationGate(record)) {
+							const target = missingTarget(row.diagnostic, row.observations);
+							if (target) {
+								reopen("missing", target.criterion);
+								break;
+							}
+						}
 						if (options.recover && !row.recovery && options.probe && verificationQA(record) &&
 							["missing-evidence", "uncovered"].includes(row.diagnostic?.cause)) {
 							const gaps = row.observations.filter(r => r.observation === null);
@@ -401,12 +420,14 @@ export async function trial(path, task, mode, prepareOnly = false, prior, option
 						throw Error("Stage result rejected");
 					}
 					if (retry && verificationQA(record)) record.rechecked = retry.check;
-					evidence = (evidence + "\n" + note).slice(-3800);
+					if (!verificationGate(record)) evidence = (evidence + "\n" + note).slice(-3800);
 				}
 				if (phase.ok === false) continue;
 				step = stage + "-transition";
 				const ds = state().scope?.includes("ui") && ["design", "verify"].includes(stage) ? ["--ds", evidence] : [];
 				if (stage === "verify") {
+					if (row.recovery?.failed.observations) requireThat(row.criteria === policy() &&
+						row.recovery.revision === state().revision && candidate(project) === candidate(source));
 					workflow("verify", evidence, ...ds, "--full");
 					const event = state().history.at(-1);
 					row.checks.isolated = event.isolated;
@@ -420,6 +441,7 @@ export async function trial(path, task, mode, prepareOnly = false, prior, option
 		const final = state();
 		requireThat(final.status === "done");
 		row.checks.delivered = final.history.at(-1).revision;
+		if (row.recovery?.failed.observations) requireThat(row.criteria === policy() && validRecovery(row));
 		row.status = "done";
 	} catch (error) {
 		row.status = "failed";
