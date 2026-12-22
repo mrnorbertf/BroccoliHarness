@@ -27,5 +27,5 @@ The report SHALL compare acceptance under matched primary checks across plain Co
 - **WHEN** results are reported for comparable cases
 - **THEN** the report SHALL count accepted cases under the matched primary checks and show workflow delivery separately
 - **AND** elapsed time and observed uncached input, cached input and output tokens SHALL account for failed and superseded work as well as accepted work
-- **AND** the report SHALL distinguish observed credits from billed cost and leave cost unavailable when the corresponding observations are incomplete
+- **AND** the report SHALL distinguish credit estimates derived from observed usage from billed cost and leave cost unavailable when the corresponding observations are incomplete
 - **AND** cost per accepted result SHALL use all measured effort in its numerator and accepted results in its denominator, with no value when costs are incomplete or no result was accepted
