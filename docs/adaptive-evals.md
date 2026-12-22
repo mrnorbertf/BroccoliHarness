@@ -210,3 +210,15 @@ Each column pair in the totals below is baseline → replay. Phase counts cover 
 All four workout attempts that reached QA in the replay passed the held-out check (1/1). Each QA session exited normally and returned a verdict classified as `verify-qa-declined`, which means the response began with `BLOCKED`. The records preserve the classification and candidate checks but omit the rationale. The coordinator stopped before full verification and delivery, and the required reviewer ran on the delivered Solo workout case.
 
 Context reuses count reuse of the assembled local context within an attempt. Cached token counts come from the provider and reflect the input it served from cache. The replay ran up to three trials concurrently, with sequential model sessions within each trial. Elapsed totals sum individual trial durations and can exceed wall-clock time. Usage and timing reflect a small sample with different stage prompts, model responses, retry paths, scheduling and cache conditions. The Team baseline omits tokens from one failed architect session. Billed cost, cost per accepted outcome and queue wait remain unavailable. This replay cannot isolate the contribution of context reuse, verification scheduling, Cargo artifacts or synthetic fixture caching.
+
+### Retry a QA objection
+
+New trials that stop at `verify-qa-declined` can retain a failed check and cause as short codes in the private attempt record. A missing or unrecognized code appears as `null`. The report omits the diagnostic. Historical records have no codes to recover.
+
+To retry an eligible decline, save its original attempt as a single JSON object in a private local file. Use the same fixture, task and mode as that attempt.
+
+```sh
+node scripts/mode-evals.mjs "$fixture" "$task" "$mode" --retry "$failed_attempt" >> "$results"
+```
+
+The coordinator records `retry-controls` and skips agent dispatch when the prior attempt is ineligible, its controls changed, or the check is unavailable. A matching retry starts from a fresh pre-fix fixture, gives the implementer the scoped correction and asks independent QA to repeat the named check on the new candidate. QA must confirm the check again before the usual isolated verification and delivery. Include the original attempt in the JSON Lines input so the report can verify the retry link. Mode totals include comparable retries. Use `retryOf` to identify assisted attempts when comparing timing and acceptance against the nine first-attempt controls.
