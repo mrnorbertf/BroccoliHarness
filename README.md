@@ -135,7 +135,7 @@ pnpm workflow skills verify visualize
 
 Use `--roles explorer,contract` at start to require a call map and compatibility review. For open-ended writing or layout, use `creative`. For a scroll demo or interactive explanation, use `landing` or `visualize`. Both include `ui`. See the [skill catalog](docs/skills.md) and [scope guide](.agents/CONTEXT.md#task-scopes).
 
-In a [comparison on three reduced tasks](docs/cost-comparison.md), all 12 submissions passed the matched primary tests. Harness workflows completed 4/9 deliveries, down from 6/9 in the previous run. Estimated credits per delivery rose from 16.06 to 20.42. The sample was small, retry paths differed and the trials omitted full product CI.
+In a follow-up on the same three reduced historical tasks, all 12 submissions passed the matched primary checks. Harness deliveries rose from 4/9 to 8/9, and estimated credits per delivery fell from 20.42 to 10.56. Total estimated workflow credits rose from 81.70 to 84.46. The sample was small, verification timing differed and the trials omitted full product CI. [Cost comparison](docs/cost-comparison.md)
 
 ## Run an agent from the backlog
 
