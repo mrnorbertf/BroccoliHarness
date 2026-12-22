@@ -92,3 +92,38 @@ test("[accepted-result-cost] Requires valid primary checks and consistent positi
     rows[0].checks.baseline = 0;
     assert.equal(costReport(rows).modes[0].primaryAccepted, 0);
 });
+
+test("[team-stage-cost] Stage costs include superseded and declined sessions once", () => {
+    const rows = arms();
+    rows[0].sessions = [{ stage: "implement", usage, elapsedMs: 5 }];
+    rows[3].elapsedMs = 40;
+    rows[3].sessions = [
+        { stage: "verify", role: "qa", ok: true, usage, elapsedMs: 8 },
+        { stage: "verify", role: "reviewer", ok: false, usage: { ...usage, outputTokens: null } },
+        { stage: "private stage", role: "private role", prompt: "hidden verdict", usage, elapsedMs: 7 },
+    ];
+    rows[3].recovery = { failed: { sessions: [
+        { stage: "verify", role: "qa", ok: false, usage, elapsedMs: 9 },
+        { stage: "implement", role: "implementer", ok: true, usage, elapsedMs: 6 },
+    ] } };
+    const result = costReport(rows);
+    const [plain, , , team] = result.cases[0].modes;
+    assert.equal(team.sessions, 5);
+    assert.equal(team.elapsedMs, 40);
+    assert.deepEqual(plain.byStageRole, [
+        { stage: "implement", role: "plain", sessions: 1, supersededSessions: 0, sessionMs: 5,
+            uncached: 500_000, cached: 500_000, output: 10_000, estimatedCredits: 115 },
+    ]);
+    assert.deepEqual(team.byStageRole, [
+        { stage: "implement", role: "implementer", sessions: 1, supersededSessions: 1, sessionMs: 6,
+            uncached: 500_000, cached: 500_000, output: 10_000, estimatedCredits: 115 },
+        { stage: "unknown", role: "unknown", sessions: 1, supersededSessions: 0, sessionMs: 7,
+            uncached: 500_000, cached: 500_000, output: 10_000, estimatedCredits: 115 },
+        { stage: "verify", role: "qa", sessions: 2, supersededSessions: 1, sessionMs: 17,
+            uncached: 1_000_000, cached: 1_000_000, output: 20_000, estimatedCredits: 230 },
+        { stage: "verify", role: "reviewer", sessions: 1, supersededSessions: 0, sessionMs: null,
+            uncached: 500_000, cached: 500_000, output: null, estimatedCredits: null },
+    ]);
+    assert.deepEqual(result.modes[3].byStageRole, team.byStageRole);
+    assert.doesNotMatch(JSON.stringify(result), /private|hidden verdict/);
+});

@@ -2,8 +2,12 @@ import { readFileSync } from "node:fs";
 import { report } from "./mode-evals.mjs";
 
 const modes = ["plain", "solo", "auto", "team"];
+const stages = ["diagnose", "design", "implement", "verify", "deliver"];
+const roles = ["lead", "analyst", "architect", "implementer", "qa", "reviewer", "release", "explorer", "contract"];
 const identity = ["task", "input", "prompt", "grader", "model", "effort"];
 const rates = { uncached: 200, cached: 10, output: 1000 };
+const tokenFields = Object.keys(rates);
+const effortFields = ["sessions", "supersededSessions", "sessionMs", ...tokenFields];
 const nonempty = value => typeof value === "string" && value.trim().length > 0;
 const token = value => Number.isSafeInteger(value) && value >= 0;
 const positiveCount = value => Number.isSafeInteger(value) && value > 0;
@@ -21,11 +25,42 @@ function countUsage(session) {
     };
 }
 
+function estimateCredits(usage) {
+    const units = sum(tokenFields.map(field => usage[field] === null ? null : usage[field] * rates[field]));
+    return units === null ? null : units / 1_000_000;
+}
+
+function sessionEffort(session, mode, superseded) {
+    const stage = stages.includes(session?.stage) ? session.stage : "unknown";
+    const role = mode === "plain" ? "plain" : roles.includes(session?.role) ? session.role : "unknown";
+    return {
+        stage, role, sessions: 1, supersededSessions: Number(superseded),
+        sessionMs: session?.elapsedMs, ...countUsage(session),
+    };
+}
+
+function groupEffort(efforts) {
+    const groups = new Map();
+    for (const effort of efforts) {
+        const key = effort.stage + "/" + effort.role;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(effort);
+    }
+    return [...groups.keys()].sort().map(key => {
+        const group = groups.get(key);
+        const { stage, role } = group[0];
+        const measurements = Object.fromEntries(effortFields.map(field => [field, sum(group.map(item => item[field]))]));
+        return { stage, role, ...measurements, estimatedCredits: estimateCredits(measurements) };
+    });
+}
+
 function armMetrics(row, delivered) {
     const failed = row.recovery?.failed?.sessions;
     const hasSessions = Array.isArray(row.sessions) && (!row.recovery || Array.isArray(failed));
-    const sessions = hasSessions ? [...row.sessions, ...(failed ?? [])] : null;
-    const usage = sessions?.map(countUsage) ?? [];
+    const effort = hasSessions ? [
+        ...row.sessions.map(session => sessionEffort(session, row.mode, false)),
+        ...(failed ?? []).map(session => sessionEffort(session, row.mode, true)),
+    ] : null;
     const baseline = row.checks?.baseline;
     const validCheck = row.mode === "plain" ? row.status === "done" : row.reason !== "verify-boundary";
     return {
@@ -33,24 +68,24 @@ function armMetrics(row, delivered) {
         primaryAccepted: Number(validCheck && positiveCount(baseline) && row.checks.passed === baseline),
         workflowDelivered: row.mode === "plain" ? null : Number(delivered),
         elapsedMs: sum([row.elapsedMs]),
-        sessions: sessions?.length ?? null,
-        uncached: sum(usage.map(item => item.uncached)),
-        cached: sum(usage.map(item => item.cached)),
-        output: sum(usage.map(item => item.output)),
+        sessions: effort?.length ?? null,
+        uncached: sum(effort?.map(item => item.uncached) ?? []),
+        cached: sum(effort?.map(item => item.cached) ?? []),
+        output: sum(effort?.map(item => item.output) ?? []),
+        byStageRole: effort === null ? null : groupEffort(effort),
     };
 }
 
 function totals(mode, arms) {
-    const fields = ["primaryAccepted", "workflowDelivered", "elapsedMs", "sessions", ...Object.keys(rates)];
+    const fields = ["primaryAccepted", "workflowDelivered", "elapsedMs", "sessions", ...tokenFields];
     const result = Object.fromEntries(fields.map(field => [field, sum(arms.map(arm => arm[field]))]));
-    const scaled = Object.entries(rates).map(([field, rate]) => result[field] === null ? null : result[field] * rate);
-    const creditUnits = sum(scaled);
-    const estimatedCredits = creditUnits === null ? null : creditUnits / 1_000_000;
+    const estimatedCredits = estimateCredits(result);
     const costPer = count => estimatedCredits !== null && count > 0 ? estimatedCredits / count : null;
     return {
         mode, attempts: arms.length, ...result, estimatedCredits,
         estimatedCreditsPerPrimaryAccepted: costPer(result.primaryAccepted),
         estimatedCreditsPerWorkflowDelivered: costPer(result.workflowDelivered),
+        byStageRole: arms.some(arm => arm.byStageRole === null) ? null : groupEffort(arms.flatMap(arm => arm.byStageRole)),
     };
 }
 
