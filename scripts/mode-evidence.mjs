@@ -61,7 +61,7 @@ function candidateState(root) {
 	]);
 }
 
-export async function observations(mapping, result, { task, root, probe }) {
+export async function observations(mapping, result, { task, root, probe, precheck }) {
 	validate(mapping.task === task && result?.ok === true && result.status === 0 &&
 		result.failed === 0 && result.passed === mapping.passed);
 	const gaps = new Set(mapping.rows.filter(row => row.observation === null).map(row => row.criterion));
@@ -85,6 +85,15 @@ export async function observations(mapping, result, { task, root, probe }) {
 	} finally {
 		validate(candidateState(candidate) === before);
 	}
+	try {
+		return supplement(mapping, gaps, supplemental);
+	} catch (error) {
+		if (precheck) return mapping.rows;
+		throw error;
+	}
+}
+
+function supplement(mapping, gaps, supplemental) {
 	const updates = new Map();
 	for (const row of evidenceRows(supplemental)) {
 		validate(gaps.has(row.criterion));

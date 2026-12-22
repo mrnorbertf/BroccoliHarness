@@ -56,6 +56,8 @@ function delivered(row, runs) {
 		!measured(row.elapsedMs) || !Number.isInteger(checks?.baseline) || checks.baseline < 1 ||
 		checks.passed !== checks.baseline || checks.full !== true || checks.isolated !== true ||
 		checks.delivered !== revision || !Array.isArray(required) || !Array.isArray(sessions)) return false;
+	if (mode === "team" && row.teamPrecheck && (!required.some(r => r.role === "reviewer" && r.stage === "verify") ||
+		(row.precheckRevision && row.precheckRevision !== revision))) return false;
 	if ("recovery" in row) {
 		if (crossRun(row) || !validRecovery(row)) return false;
 	} else if (crossRun(row) && !confirmed(row, runs)) return false;
@@ -192,6 +194,7 @@ test(${JSON.stringify("[trial] " + title)}, () => {
 	const workflow = (action, ...args) => run(project, "pnpm", "workflow", action, "trial", ...args);
 	const options = ["--route", "bugfix", "--files", files.join(","), "--scope", scope,
 		"--mode", mode, "--source", "owner", "--model", model, "--effort", "low"];
+	if (mode === "team" && row.teamPrecheck) options.push("--roles", "reviewer");
 	const plan = JSON.parse(run(project, process.execPath, ".agents/scripts/plan.mjs", goal, "--id", "trial", ...options));
 	requireThat(!plan.blockers.length && plan.mode === mode);
 	workflow("start", "adaptive", goal, ...options, "--worktree", "off");
@@ -261,18 +264,21 @@ function session(source, prompt, record) {
 
 export async function trial(path, task, mode, prepareOnly = false, prior, options = {}) {
 	requireThat(/^[a-z][a-z0-9-]*$/.test(task) && modes.includes(mode));
+	requireThat(!options.teamPrecheck || options.recover && options.criteria && options.probe);
 	const dir = realpathSync(mkdtempSync(join(tmpdir(), "mode-eval-")));
 	const row = { task, mode, model, effort: "low", status: "incomplete", sessions: [], phases: [],
 		checks: {}, costUsd: null };
 	const start = performance.now();
 	let step = "setup";
 	try {
+		if (options.teamPrecheck) row.teamPrecheck = true;
 		row.grader = hash(read(path));
 		const fixture = { ...await import(pathToFileURL(path)), path };
 		const { source, project, spec, workflow, state, common } = setup(dir, fixture, task, mode, row);
 		step = "retry-controls";
 		const mapping = options.criteria && loadCriteria(options.criteria, row);
 		const policy = (current = loadCriteria(options.criteria, row)) => hash({ mapping: current, recover: !!options.recover,
+			...(options.teamPrecheck && { teamPrecheck: true }),
 			probe: options.probe ? hash(readFileSync(options.probe)) : null });
 		if (mapping) row.criteria = policy(mapping);
 		requireThat(!options.recover || mapping && !prior);
@@ -349,9 +355,13 @@ export async function trial(path, task, mode, prepareOnly = false, prior, option
 				if (stage === "verify" && mapping) {
 					requireThat(row.criteria === policy());
 					const before = candidate(project);
+					const precheck = mode === "team" && row.teamPrecheck && !row.recovery &&
+						mapping.rows.some(r => r.observation === null);
+					if (precheck) row.precheckRevision = state().revision;
 					row.observations = await observations(mapping, result, {
-						task, root: project, probe: row.recovery && options.probe,
+						task, root: project, probe: precheck || row.recovery ? options.probe : undefined, precheck,
 					});
+					if (precheck) requireThat(row.criteria === policy() && row.precheckRevision === state().revision);
 					requireThat(before === candidate(project) && before === candidate(source));
 					if (row.recovery?.failed.observations) requireThat(row.criteria === policy() &&
 						resolvedGate(row.recovery, row.observations));
@@ -402,14 +412,14 @@ export async function trial(path, task, mode, prepareOnly = false, prior, option
 					if (rejection) {
 						step = stage + "-" + role + "-" + rejection;
 						record.ok = false;
-						if (options.recover && !row.recovery && options.probe && verificationGate(record)) {
+						if (options.recover && !row.recovery && options.probe && !row.precheckRevision && verificationGate(record)) {
 							const target = missingTarget(row.diagnostic, row.observations);
 							if (target) {
 								reopen("missing", target.criterion);
 								break;
 							}
 						}
-						if (options.recover && !row.recovery && options.probe && verificationQA(record) &&
+						if (options.recover && !row.recovery && options.probe && !row.precheckRevision && verificationQA(record) &&
 							["missing-evidence", "uncovered"].includes(row.diagnostic?.cause)) {
 							const gaps = row.observations.filter(r => r.observation === null);
 							if (gaps.length) {
@@ -428,11 +438,14 @@ export async function trial(path, task, mode, prepareOnly = false, prior, option
 				if (stage === "verify") {
 					if (row.recovery?.failed.observations) requireThat(row.criteria === policy() &&
 						row.recovery.revision === state().revision && candidate(project) === candidate(source));
+					if (row.precheckRevision) requireThat(row.criteria === policy() &&
+						row.precheckRevision === state().revision && candidate(project) === candidate(source));
 					workflow("verify", evidence, ...ds, "--full");
 					const event = state().history.at(-1);
 					row.checks.isolated = event.isolated;
 					requireThat(event.isolated && event.verification.level === "full" && event.scenarios?.[0]?.status === "passed");
 					row.revision = event.revision;
+					if (row.precheckRevision) requireThat(row.precheckRevision === row.revision);
 					row.checks.full = true;
 				} else workflow("pass", evidence, ...ds);
 				phase.ok = true;
@@ -460,18 +473,19 @@ if (import.meta.main) {
 	if (fixture === "--report") {
 		const rows = readFileSync(0, "utf8").split("\n").filter(Boolean).map(JSON.parse);
 		console.log(JSON.stringify(report(rows), null, 2));
-	} else if (option === "--recover" || option === "--criteria") {
+	} else if (["--recover", "--criteria", "--team-precheck", "--probe"].includes(option)) {
 		const args = process.argv.slice(5);
 		const options = {};
 		while (args.length) {
 			const flag = args.shift();
-			if (flag === "--recover" && !options.recover) options.recover = true;
+			if (flag === "--team-precheck" && !options.teamPrecheck) options.teamPrecheck = true;
+			else if (flag === "--recover" && !options.recover) options.recover = true;
 			else {
 				requireThat(["--criteria", "--probe"].includes(flag) && !options[flag.slice(2)] && args[0] && !args[0].startsWith("--"));
 				options[flag.slice(2)] = resolve(args.shift());
 			}
 		}
-		requireThat(options.criteria && (!options.probe || options.recover));
+		requireThat(options.criteria && (!options.probe || options.recover) && (!options.teamPrecheck || options.probe));
 		console.log(JSON.stringify(await trial(resolve(fixture), task, mode, false, undefined, options)));
 	} else {
 		requireThat(!extra.length && (option === "--retry" ? !!file : !file && (option === undefined || option === "--prepare")));
