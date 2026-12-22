@@ -127,3 +127,80 @@ test("[team-stage-cost] Stage costs include superseded and declined sessions onc
     assert.deepEqual(result.modes[3].byStageRole, team.byStageRole);
     assert.doesNotMatch(JSON.stringify(result), /private|hidden verdict/);
 });
+
+const astra = "gpt-6.3-astra";
+const sol = "gpt-6.2-sol";
+
+function mixedArms(task) {
+    const rows = arms(task);
+    for (const row of rows.slice(1)) {
+        Object.assign(row, { planningModel: sol, criteria: "criteria", teamPrecheck: true });
+        row.sessions = [
+            { stage: "design", role: "architect", model: sol, usage, elapsedMs: 2 },
+            { stage: "implement", role: "implementer", model: astra, usage, elapsedMs: 3 },
+        ];
+    }
+    return rows;
+}
+
+test("[diagnosis-design-cost] Mixed planning costs count each session at its own rate", () => {
+    const rows = mixedArms();
+    const solo = rows[1];
+    Object.assign(solo, {
+        status: "done", entry: "design", revision: "candidate", required: [],
+        phases: ["diagnose", "design", "implement", "verify", "deliver"].map(stage => ({ stage, ok: true, elapsedMs: 2 })),
+        sessions: solo.sessions.map(session => ({
+            ...session, ok: true, agent: "lead", role: "lead", assigned: false, prompt: "arm prompt", exit: 0,
+        })),
+        checks: { baseline: 2, passed: 2, full: true, isolated: true, delivered: "candidate" },
+    });
+    const auto = rows[2];
+    auto.recovery = { failed: { sessions: [
+        { stage: "diagnose", role: "lead", model: sol, usage, elapsedMs: 1 },
+        { stage: "implement", role: "implementer", model: astra, usage, elapsedMs: 3 },
+    ] } };
+    const result = costReport([...rows, ...mixedArms("second")]);
+    const [plain, soloTrial, autoTrial] = result.cases[0].modes;
+    assert.equal(plain.estimatedCredits, 115);
+    assert.equal(soloTrial.estimatedCredits, 143.75);
+    assert.equal(autoTrial.estimatedCredits, 287.5);
+    assert.equal(soloTrial.estimatedCreditsPerPrimaryAccepted, 143.75);
+    assert.equal(soloTrial.estimatedCreditsPerWorkflowDelivered, 143.75);
+    assert.equal(result.modes[1].estimatedCreditsPerPrimaryAccepted, 287.5);
+    assert.equal(result.modes[1].estimatedCreditsPerWorkflowDelivered, 287.5);
+    assert.equal(result.modes[2].estimatedCreditsPerPrimaryAccepted, null);
+    assert.deepEqual(result.creditEstimate.creditsPerMillionTokensByModel, {
+        [astra]: { uncached: 200, cached: 10, output: 1000 },
+        [sol]: { uncached: 50, cached: 2.5, output: 250 },
+    });
+    assert.deepEqual(autoTrial.byStageRole.map(group =>
+        [group.stage, group.model, group.supersededSessions, group.estimatedCredits]), [
+        ["design", sol, 0, 28.75],
+        ["diagnose", sol, 1, 28.75],
+        ["implement", astra, 1, 230],
+    ]);
+    auto.checks.passed = 2;
+    auto.recovery.failed.sessions[0].usage = {};
+    const unknown = costReport(rows).modes[2];
+    assert.equal(unknown.estimatedCredits, null);
+    assert.equal(unknown.estimatedCreditsPerPrimaryAccepted, null);
+    assert.equal(unknown.byStageRole.find(group => group.stage === "implement").estimatedCredits, 230);
+});
+
+test("[diagnosis-design-cost] Mixed reports reject incomplete controls and mislabeled sessions", () => {
+    for (const mutate of [
+        rows => { rows[0].planningModel = sol; },
+        rows => { delete rows[3].planningModel; },
+        rows => { rows[3].planningModel = astra; },
+        rows => { rows[0].sessions[0].model = sol; },
+        rows => { rows[1].sessions[0].model = astra; },
+        rows => { rows[1].sessions[1].model = sol; },
+        rows => { delete rows[1].sessions[0].model; },
+        rows => { rows[1].recovery = { failed: { sessions: [{ stage: "diagnose", model: astra, usage }] } }; },
+        rows => { rows.push(...arms("legacy")); },
+    ]) {
+        const rows = mixedArms();
+        mutate(rows);
+        assert.throws(() => costReport(rows), /Invalid cost report planning controls/);
+    }
+});

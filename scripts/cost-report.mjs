@@ -1,11 +1,17 @@
 import { readFileSync } from "node:fs";
-import { report } from "./mode-evals.mjs";
+import { report, validSessionModels } from "./mode-evals.mjs";
 
 const modes = ["plain", "solo", "auto", "team"];
 const stages = ["diagnose", "design", "implement", "verify", "deliver"];
 const roles = ["lead", "analyst", "architect", "implementer", "qa", "reviewer", "release", "explorer", "contract"];
 const identity = ["task", "input", "prompt", "grader", "model", "effort"];
-const rates = { uncached: 200, cached: 10, output: 1000 };
+const executionModel = "gpt-6.3-astra";
+const planningModel = "gpt-6.2-sol";
+const modelRates = {
+    [executionModel]: { uncached: 200, cached: 10, output: 1000 },
+    [planningModel]: { uncached: 50, cached: 2.5, output: 250 },
+};
+const rates = modelRates[executionModel];
 const tokenFields = Object.keys(rates);
 const effortFields = ["sessions", "supersededSessions", "sessionMs", ...tokenFields];
 const nonempty = value => typeof value === "string" && value.trim().length > 0;
@@ -25,7 +31,7 @@ function countUsage(session) {
     };
 }
 
-function estimateCredits(usage) {
+function estimateCredits(usage, rates) {
     const units = sum(tokenFields.map(field => usage[field] === null ? null : usage[field] * rates[field]));
     return units === null ? null : units / 1_000_000;
 }
@@ -33,13 +39,15 @@ function estimateCredits(usage) {
 function sessionEffort(session, mode, superseded) {
     const stage = stages.includes(session?.stage) ? session.stage : "unknown";
     const role = mode === "plain" ? "plain" : roles.includes(session?.role) ? session.role : "unknown";
+    const usage = countUsage(session);
+    const model = session?.model ?? executionModel;
     return {
         stage, role, sessions: 1, supersededSessions: Number(superseded),
-        sessionMs: session?.elapsedMs, ...countUsage(session),
+        sessionMs: session?.elapsedMs, ...usage, model, estimatedCredits: estimateCredits(usage, modelRates[model]),
     };
 }
 
-function groupEffort(efforts) {
+function groupEffort(efforts, mixed) {
     const groups = new Map();
     for (const effort of efforts) {
         const key = effort.stage + "/" + effort.role;
@@ -48,13 +56,15 @@ function groupEffort(efforts) {
     }
     return [...groups.keys()].sort().map(key => {
         const group = groups.get(key);
-        const { stage, role } = group[0];
+        const { stage, role, model } = group[0];
         const measurements = Object.fromEntries(effortFields.map(field => [field, sum(group.map(item => item[field]))]));
-        return { stage, role, ...measurements, estimatedCredits: estimateCredits(measurements) };
+        const estimatedCredits = mixed
+            ? sum(group.map(item => item.estimatedCredits)) : estimateCredits(measurements, rates);
+        return { stage, role, ...(mixed ? { model } : {}), ...measurements, estimatedCredits };
     });
 }
 
-function armMetrics(row, delivered) {
+function armMetrics(row, delivered, mixed) {
     const failed = row.recovery?.failed?.sessions;
     const hasSessions = Array.isArray(row.sessions) && (!row.recovery || Array.isArray(failed));
     const effort = hasSessions ? [
@@ -72,30 +82,36 @@ function armMetrics(row, delivered) {
         uncached: sum(effort?.map(item => item.uncached) ?? []),
         cached: sum(effort?.map(item => item.cached) ?? []),
         output: sum(effort?.map(item => item.output) ?? []),
-        byStageRole: effort === null ? null : groupEffort(effort),
+        estimatedCredits: sum(effort?.map(item => item.estimatedCredits) ?? []),
+        byStageRole: effort === null ? null : groupEffort(effort, mixed),
     };
 }
 
-function totals(mode, arms) {
+function totals(mode, arms, mixed) {
     const fields = ["primaryAccepted", "workflowDelivered", "elapsedMs", "sessions", ...tokenFields];
     const result = Object.fromEntries(fields.map(field => [field, sum(arms.map(arm => arm[field]))]));
-    const estimatedCredits = estimateCredits(result);
+    const estimatedCredits = mixed
+        ? sum(arms.map(arm => arm.estimatedCredits)) : estimateCredits(result, rates);
     const costPer = count => estimatedCredits !== null && count > 0 ? estimatedCredits / count : null;
     return {
         mode, attempts: arms.length, ...result, estimatedCredits,
         estimatedCreditsPerPrimaryAccepted: costPer(result.primaryAccepted),
         estimatedCreditsPerWorkflowDelivered: costPer(result.workflowDelivered),
-        byStageRole: arms.some(arm => arm.byStageRole === null) ? null : groupEffort(arms.flatMap(arm => arm.byStageRole)),
+        byStageRole: arms.some(arm => arm.byStageRole === null) ? null : groupEffort(arms.flatMap(arm => arm.byStageRole), mixed),
     };
 }
 
 export function costReport(rows) {
     if (!rows.length) throw Error("Expected at least one matched case");
     const cases = new Map();
+    const mixed = rows.some(row => row && Object.hasOwn(row, "planningModel"));
     for (const row of rows) {
         if (!row || !modes.includes(row.mode) || !identity.every(field => nonempty(row[field])) ||
-            row.model !== "gpt-6.3-astra" || row.effort !== "low" || !["done", "failed"].includes(row.status))
+            row.model !== executionModel || row.effort !== "low" || !["done", "failed"].includes(row.status))
             throw Error("Invalid cost report arm");
+        const expectsPlanningModel = mixed && row.mode !== "plain";
+        if ((expectsPlanningModel ? row.planningModel !== planningModel : Object.hasOwn(row, "planningModel")) ||
+            !validSessionModels(row)) throw Error("Invalid cost report planning controls");
         if (!cases.has(row.task)) cases.set(row.task, new Map());
         const arms = cases.get(row.task);
         if (arms.has(row.mode)) throw Error("Duplicate cost report arm");
@@ -115,14 +131,16 @@ export function costReport(rows) {
         if (delivery.some(arm => !arm.comparable)) throw Error("Unmatched workflow arms");
         results.push({
             task,
-            modes: modes.map((mode, index) => totals(mode, [armMetrics(arms.get(mode), delivery[index - 1]?.accepted)])),
+            modes: modes.map((mode, index) => totals(mode, [armMetrics(arms.get(mode), delivery[index - 1]?.accepted, mixed)], mixed)),
         });
     }
     return {
-        creditEstimate: { model: "gpt-6.3-astra", effort: "low", creditsPerMillionTokens: rates },
+        creditEstimate: mixed
+            ? { model: executionModel, planningModel, effort: "low", creditsPerMillionTokensByModel: modelRates }
+            : { model: executionModel, effort: "low", creditsPerMillionTokens: rates },
         billedCostUsd: null,
         cases: results,
-        modes: modes.map(mode => totals(mode, results.map(result => result.modes.find(arm => arm.mode === mode)))),
+        modes: modes.map(mode => totals(mode, results.map(result => result.modes.find(arm => arm.mode === mode)), mixed)),
     };
 }
 
