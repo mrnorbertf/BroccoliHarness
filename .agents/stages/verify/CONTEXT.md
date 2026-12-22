@@ -10,6 +10,8 @@ Match the available skills to the diff. On scope changes run `pnpm workflow skil
 
 Give [contract](../../../.codex/agents/contract.toml) both API versions and the client list. The [reviewer](../../../.codex/agents/reviewer.toml) independently checks criteria and implementation. QA verifies service-side effects, including retry after commit. Record unproven criteria. The lead reviews results before CI.
 
+Before assigning QA, share `pnpm workflow handoff ID --qa` for current scenario evidence and gaps. For [targeted recovery](../../../docs/adaptive-runtime.md#qa-evidence-and-targeted-recovery), return missing evidence to verify and confirmed defects to implement. Investigate uncertain findings first. Repeat independent review and isolated verification with `--full`.
+
 Check the [scenario evidence](../../../docs/harness.md#scenario-evidence) against the actual assertions. Use a manual exception only for a real observation that cannot be automated. Never turn a missing automated test into a manual claim.
 
 Inspect the [report](../../../docs/harness.md#workflow-reports) from each verification attempt. Match the screenshots and annotations to the acceptance criteria. Explain missing evidence and repeat affected checks when needed.
