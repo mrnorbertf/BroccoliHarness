@@ -142,3 +142,44 @@ test("[project-knowledge-index] Evaluate adoption with reproducible measurements
 	assert.equal(report.parity, true);
 	assert.ok(!JSON.stringify(report).includes(marker));
 });
+
+test("Index trust stays with the original checkout and failed plans discard entries", t => {
+	const host = setup(t).root;
+	const first = setup(t).root;
+	const other = setup(t).root;
+	const root = join(host, "checkout");
+	const missing = knowledgeIndex(root);
+	symlinkSync(first, root);
+	const input = { root, ...request };
+	compare(missing, input);
+	assert.equal(missing.entry, undefined);
+	const index = knowledgeIndex(root);
+	compare(index, input);
+	assert.ok(index.entry);
+	assert.throws(() => plan({ ...input, goal: "" }, index), /Expected a goal/);
+	assert.equal(index.entry, undefined);
+	compare(index, input);
+	if (process.getuid() !== 0) {
+		const guide = join(first, "docs/operations.md");
+		chmodSync(guide, 0);
+		assert.throws(() => plan(input, index), { code: "EACCES" });
+		assert.equal(index.entry, undefined);
+		chmodSync(guide, 0o600);
+		compare(index, input);
+	}
+	assert.ok(index.entry);
+	rmSync(root);
+	symlinkSync(other, root);
+	const sentinel = join(host, "invoked");
+	const git = join(host, "git");
+	writeFileSync(git, '#!/bin/sh\necho invoked > "' + sentinel + '"\n', { mode: 0o755 });
+	const path = process.env.PATH;
+	try {
+		process.env.PATH = host + ":" + path;
+		compare(index, input);
+		assert.equal(index.entry, undefined);
+		assert.throws(() => readFileSync(sentinel), { code: "ENOENT" });
+	} finally {
+		process.env.PATH = path;
+	}
+});

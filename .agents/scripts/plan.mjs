@@ -42,13 +42,18 @@ const entries = new WeakMap();
 // A caller explicitly opts in for one trusted checkout. Never run Git in an input-selected directory.
 export function knowledgeIndex(root = process.cwd()) {
 	const handle = Object.freeze(Object.defineProperty({}, "entry", { get: () => entries.get(handle).entry }));
-	entries.set(handle, { root: resolve(root) });
+	try {
+		entries.set(handle, { root: resolve(root), cwd: realpathSync(root) });
+	} catch {
+		// A missing checkout cannot become trusted later.
+		entries.set(handle, {});
+	}
 	return handle;
 }
 
-function registryKey(root, scopes, text) {
+function registryKey({ root, cwd }, scopes, text) {
 	try {
-		const cwd = realpathSync(root);
+		if (realpathSync(root) !== cwd) return;
 		const [top, revision] = execFileSync("git", ["rev-parse", "--show-toplevel", "--verify", "HEAD^{commit}"], {
 			cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
 			env: { PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" },
@@ -73,7 +78,7 @@ function scopedRegistry(read, scopes, root, index) {
 	const previous = state?.entry;
 	if (state) state.entry = undefined;
 	const text = read(".agents/skill-sources.yaml");
-	const key = state && text && resolve(root) === state.root && registryKey(root, scopes, text);
+	const key = state && text && resolve(root) === state.root && registryKey(state, scopes, text);
 	if (key && previous?.key === key) {
 		state.entry = previous;
 		return previous.registry;
@@ -254,6 +259,16 @@ function assignments(input, plan, owners, read) {
 }
 
 export function plan(input, index) {
+	try {
+		return buildPlan(input, index);
+	} catch (error) {
+		const state = entries.get(index);
+		if (state) state.entry = undefined;
+		throw error;
+	}
+}
+
+function buildPlan(input, index) {
 	const { route, mode, size, reason, source, ...constraints } = input;
 	ensure(source === undefined || ["agent", "owner"].includes(source), "Expected --source agent or owner");
 	ensure(reason === undefined || (typeof reason === "string" && reason.trim()), "Expected an explanation");
