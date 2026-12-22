@@ -8,7 +8,7 @@ Run applicable docs/operations.md checks. For UI test visually and by keyboard. 
 
 Match the available skills to the diff. On scope changes run `pnpm workflow skills verify SCOPE`. Save focused evidence with the stage result. For UI compare the [design system](../../CONTEXT.md#design-system) and record screen sizes, keyboard, states, network failure, and reduced motion with `--ds`.
 
-Give [contract](../../../.codex/agents/contract.toml) both API versions and the client list. The [reviewer](../../../.codex/agents/reviewer.toml) independently checks criteria and implementation. QA verifies service-side effects, including retry after commit. Record unproven criteria. The lead reviews results before CI.
+Give [contract](../../../.codex/agents/contract.toml) both API versions and the client list. The [reviewer](../../../.codex/agents/reviewer.toml) independently checks criteria and implementation. When blocking, contract and reviewer identify the criterion, check, and cause. Say which observation is missing or describe what the candidate actually did and how it differed from the criterion. Keep uncertain findings explicit and follow existing approval requirements. QA verifies service-side effects, including retry after commit. Record unproven criteria. The lead reviews results before CI.
 
 Before assigning QA, share `pnpm workflow handoff ID --qa` for current scenario evidence and gaps. For [targeted recovery](../../../docs/adaptive-runtime.md#qa-evidence-and-targeted-recovery), return missing evidence to verify and confirmed defects to implement. Investigate uncertain findings first. Repeat independent review and isolated verification with `--full`.
 
