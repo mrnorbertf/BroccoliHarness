@@ -10,7 +10,7 @@ export const reset = { criterion: "Reset clears the counter", check: "Reset", so
 
 export function runRecovery(t, {
 	file = "counter.js", goal = "Fix counter reset", scope = "web", rows = [reset],
-	updates = [{ ...reset, observation: "Observed zero" }], model, kind, teamPrecheck = false, mode = "team",
+	planningModel, updates = [{ ...reset, observation: "Observed zero" }], model, kind, teamPrecheck = false, mode = "team",
 }) {
 	const dir = mkdtempSync(join(tmpdir(), "simulated-mode-"));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
@@ -45,6 +45,7 @@ console.log(JSON.stringify({ type: "item.completed", item: { type: "agent_messag
 console.log(JSON.stringify({ type: "turn.completed", usage: { input_tokens: 3, cached_input_tokens: 1, output_tokens: 1 } }));
 `, { mode: 0o755 });
 	const row = JSON.parse(execFileSync(process.execPath, ["scripts/mode-evals.mjs", join(dir, "grader.mjs"), "counter", mode,
+		...(planningModel ? ["--planning-model", planningModel] : []),
 		...(teamPrecheck ? ["--team-precheck"] : []),
 		"--recover", "--criteria", join(dir, "criteria.json"), "--probe", join(dir, "probe.mjs")], {
 		env: { ...process.env, NODE_TEST_CONTEXT: undefined, CODEX_APP_RUNTIME_CLI_PATH: join(dir, "model"), KIND: kind },

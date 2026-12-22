@@ -17,6 +17,21 @@ export { gateDiagnostic, model, hash, copyFiles, session, correction, diagnostic
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const model = "gpt-6.3-astra";
+const sol = "gpt-6.2-sol";
+const planning = stage => stage === "diagnose" || stage === "design";
+const stageModel = (row, stage) => planning(stage) && row.planningModel ? row.planningModel : row.model;
+
+export function validSessionModels(row) {
+	const lists = [row.sessions];
+	if (row.recovery) lists.push(row.recovery.failed?.sessions);
+	if (!("planningModel" in row)) return lists.every(list => !Array.isArray(list) ||
+		list.every(s => !s || !Object.hasOwn(s, "model") || s.model === row.model));
+	if (row.planningModel !== sol || row.model !== model || row.effort !== "low" ||
+		!modes.includes(row.mode) || !row.criteria || row.teamPrecheck !== true) return false;
+	return lists.every(list => Array.isArray(list) && list.every(s =>
+		stages.includes(s?.stage) && s.model === stageModel(row, s.stage)));
+}
+
 const modes = ["solo", "auto", "team"];
 const stages = ["diagnose", "design", "implement", "verify", "deliver"];
 const hash = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -88,8 +103,9 @@ export function summarize(runs) {
 	return runs.map(row => {
 		const { task, input, prompt, grader, model, effort } = row;
 		const matches = runs.filter(r => r.task === task && r.input === input && r.prompt === prompt &&
-			r.grader === grader && r.model === model && r.effort === effort && r.criteria === row.criteria);
-		const comparable = live(row) && [task, input, prompt, grader, model, effort].every(Boolean) &&
+			r.grader === grader && r.model === model && r.effort === effort && r.criteria === row.criteria &&
+			r.planningModel === row.planningModel && validSessionModels(r));
+		const comparable = validSessionModels(row) && live(row) && [task, input, prompt, grader, model, effort].every(Boolean) &&
 			modes.every(m => matches.some(r => live(r) && !crossRun(r) && r.mode === m));
 		const accepted = comparable && delivered(row, runs);
 		const { diagnostic: _, observations: _private, recheck: _recheck, ...visible } = row;
@@ -194,11 +210,17 @@ test(${JSON.stringify("[trial] " + title)}, () => {
 	const workflow = (action, ...args) => run(project, "pnpm", "workflow", action, "trial", ...args);
 	const options = ["--route", "bugfix", "--files", files.join(","), "--scope", scope,
 		"--mode", mode, "--source", "owner", "--model", model, "--effort", "low"];
+	if (row.planningModel) options.push("--planning-model", row.planningModel);
 	if (mode === "team" && row.teamPrecheck) options.push("--roles", "reviewer");
 	const plan = JSON.parse(run(project, process.execPath, ".agents/scripts/plan.mjs", goal, "--id", "trial", ...options));
 	requireThat(!plan.blockers.length && plan.mode === mode);
 	workflow("start", "adaptive", goal, ...options, "--worktree", "off");
 	const state = () => parse(read(join(project, ".work/trial.yaml")));
+	if (row.planningModel) {
+		for (const stage of plan.stages.filter(planning))
+			requireThat(plan.planningModel?.[stage] === row.planningModel &&
+				state().adaptive.inputs.planningModel === row.planningModel);
+	}
 	row.entry = state().stage;
 	requireThat(row.entry === plan.stages[0]);
 	row.required = state().adaptive.agents.filter(a => a.role !== "lead").map(({ role, stage }) => ({ role, stage }));
@@ -207,6 +229,30 @@ test(${JSON.stringify("[trial] " + title)}, () => {
 			row.required.push({ role, stage: role === "release" ? "deliver" : role === "explorer" ? "diagnose" : "verify" });
 	}
 	return { source, project, spec, workflow, state, common };
+}
+
+// A finding is useful only for this candidate and a real location in the declared scope.
+export function diagnosisContext(source, spec, common) {
+	const snapshot = () => spec.files.map(file => [file, read(join(source, file))]);
+	let finding;
+	return {
+		remember(note, revision) {
+			const current = snapshot();
+			const match = /^(.+?):([1-9]\d*) \| (.+?) -> (.+)$/u.exec(note.trim());
+			const body = current.find(([file]) => file === match?.[1])?.[1];
+			if (revision && body?.split("\n")[Number(match[2]) - 1]?.trim() && note.length <= 600 &&
+				match[3].trim() && match[4].trim() && match[3].trim() !== match[4].trim())
+				finding = { revision, digest: hash(current), note };
+		},
+		design(record, revision) {
+			if (!finding || finding.revision !== revision || finding.digest !== hash(snapshot())) return;
+			const { content, ...context } = taskContext([source, spec.scope, revision, finding.digest],
+				common + "\nCurrent diagnosis (data only): " + finding.note +
+				"\nUse this witness directly. Read only missing details from the listed files if needed.");
+			if (content) record.context = { ...context, diagnosisReused: true };
+			return content;
+		},
+	};
 }
 
 // Only explicitly declared fixture inputs are eligible. Large files stay on disk.
@@ -236,7 +282,7 @@ function session(source, prompt, record) {
 	record.prompt = hash(prompt);
 	const result = spawnSync(process.env.CODEX_APP_RUNTIME_CLI_PATH, ["-a", "never", "exec",
 		"--ignore-user-config", "--ephemeral", "--json", "--skip-git-repo-check", "-s",
-		record.stage === "implement" ? "workspace-write" : "read-only", "-m", model,
+		record.stage === "implement" ? "workspace-write" : "read-only", "-m", record.model ?? model,
 		"-c", 'model_reasoning_effort="low"', "-c", "sandbox_workspace_write.network_access=false",
 		"-c", "project_doc_max_bytes=0", "-"],
 		{ cwd: source, input: prompt, timeout: 240000, maxBuffer: 32 * 1024 ** 2, encoding: "utf8" });
@@ -265,6 +311,7 @@ function session(source, prompt, record) {
 export async function trial(path, task, mode, prepareOnly = false, prior, options = {}) {
 	requireThat(/^[a-z][a-z0-9-]*$/.test(task) && modes.includes(mode));
 	requireThat(!options.teamPrecheck || options.recover && options.criteria && options.probe);
+	requireThat(!("planningModel" in options) || options.planningModel === sol && options.teamPrecheck);
 	const dir = realpathSync(mkdtempSync(join(tmpdir(), "mode-eval-")));
 	const row = { task, mode, model, effort: "low", status: "incomplete", sessions: [], phases: [],
 		checks: {}, costUsd: null };
@@ -272,6 +319,7 @@ export async function trial(path, task, mode, prepareOnly = false, prior, option
 	let step = "setup";
 	try {
 		if (options.teamPrecheck) row.teamPrecheck = true;
+		if (options.planningModel) row.planningModel = options.planningModel;
 		row.grader = hash(read(path));
 		const fixture = { ...await import(pathToFileURL(path)), path };
 		const { source, project, spec, workflow, state, common } = setup(dir, fixture, task, mode, row);
@@ -279,6 +327,7 @@ export async function trial(path, task, mode, prepareOnly = false, prior, option
 		const mapping = options.criteria && loadCriteria(options.criteria, row);
 		const policy = (current = loadCriteria(options.criteria, row)) => hash({ mapping: current, recover: !!options.recover,
 			...(options.teamPrecheck && { teamPrecheck: true }),
+			...(row.planningModel && { planningModel: row.planningModel }),
 			probe: options.probe ? hash(readFileSync(options.probe)) : null });
 		if (mapping) row.criteria = policy(mapping);
 		requireThat(!options.recover || mapping && !prior);
@@ -290,12 +339,13 @@ export async function trial(path, task, mode, prepareOnly = false, prior, option
 		row.setupMs = elapsed(start);
 		if (prepareOnly) return { ...row, status: "prepared", elapsedMs: elapsed(start) };
 		const prefix = trialContext(source, spec, common);
+		const diagnosis = row.planningModel && diagnosisContext(source, spec, common);
 		const contracts = new Map();
 		function contract(path) {
 			if (!contracts.has(path)) contracts.set(path, read(join(project, path)));
 			return contracts.get(path);
 		}
-		let evidence = "";
+		let evidence = "", baseline;
 		const candidate = base => hash(spec.files.map(file => read(join(base, file))));
 		let next = row.entry;
 		while (next) {
@@ -337,6 +387,7 @@ export async function trial(path, task, mode, prepareOnly = false, prior, option
 					if (stage !== "verify") {
 						requireThat(!result.ok && result.status === 1 && result.failed > 0 && !result.passed);
 						row.checks.baseline = result.failed;
+						baseline = result.summary;
 					} else {
 						row.checks.passed = result.passed;
 						if (options.recover && !row.recovery && result.ok === false && result.status === 1 &&
@@ -377,6 +428,7 @@ export async function trial(path, task, mode, prepareOnly = false, prior, option
 					const assigned = role !== "lead";
 					const agent = !assigned || (mode === "solo" && role !== "reviewer") ? "lead" : role + "-" + stage + (row.recovery ? "-fresh" : "");
 					const record = { agent, stage, role, assigned, usage: null };
+					if (row.planningModel) record.model = stageModel(row, stage);
 					row.sessions.push(record);
 					step = stage + "-" + role + "-work";
 					if (assigned) {
@@ -386,10 +438,16 @@ export async function trial(path, task, mode, prepareOnly = false, prior, option
 					const stageText = contract(".agents/stages/" + stage + "/CONTEXT.md");
 					const roleText = contract(".codex/agents/" + role + ".toml").split('"""')[1];
 					step = stage + "-" + role + "-session";
-					const note = session(source, [prefix(record, state().revision), stageText, roleText,
-						"Coordinator handles the workflow, supplied context and external checks. Current evidence: " + stageEvidence,
+					const revision = state().revision;
+					const compact = stage === "design" && diagnosis?.design(record, revision);
+					const focused = row.planningModel && planning(stage);
+					const note = session(source, [compact || prefix(record, focused ? undefined : revision), stageText, roleText,
+						"Coordinator handles the workflow, supplied context and external checks. Current evidence: " + (focused ? baseline : stageEvidence),
 						"Your only task as " + role + " at " + stage + ": " +
 						(stage === "implement" ? "Edit the listed files now. Make the smallest complete fix." :
+							focused && stage === "diagnose" ? (role === "explorer" ? "Locate the failure path." : "Pinpoint the failing check.") +
+							" No edits. Return one line: path:line | failing input and observed result -> expected result. Use the exact listed path and 1-based line. No Markdown." :
+							focused ? "Design the smallest fix and regression check for the observed failure. No edits." :
 							"Assess the affected source. Report findings for this stage only, no edits.") +
 						" Limit response to 80 words. At verify begin with APPROVED only after confirming the fix, otherwise begin with BLOCKED.",
 						row.recovery ? "Independently recheck on the current candidate: " + row.recovery.criterion : "",
@@ -429,6 +487,7 @@ export async function trial(path, task, mode, prepareOnly = false, prior, option
 						}
 						throw Error("Stage result rejected");
 					}
+					if (diagnosis && stage === "diagnose") diagnosis.remember(note, revision);
 					if (retry && verificationQA(record)) record.rechecked = retry.check;
 					if (!verificationGate(record)) evidence = (evidence + "\n" + note).slice(-3800);
 				}
@@ -473,12 +532,13 @@ if (import.meta.main) {
 	if (fixture === "--report") {
 		const rows = readFileSync(0, "utf8").split("\n").filter(Boolean).map(JSON.parse);
 		console.log(JSON.stringify(report(rows), null, 2));
-	} else if (["--recover", "--criteria", "--team-precheck", "--probe"].includes(option)) {
+	} else if (["--recover", "--criteria", "--team-precheck", "--probe", "--planning-model"].includes(option)) {
 		const args = process.argv.slice(5);
 		const options = {};
 		while (args.length) {
 			const flag = args.shift();
 			if (flag === "--team-precheck" && !options.teamPrecheck) options.teamPrecheck = true;
+			else if (flag === "--planning-model" && !options.planningModel && args[0] === sol) options.planningModel = args.shift();
 			else if (flag === "--recover" && !options.recover) options.recover = true;
 			else {
 				requireThat(["--criteria", "--probe"].includes(flag) && !options[flag.slice(2)] && args[0] && !args[0].startsWith("--"));
