@@ -127,59 +127,74 @@ async function measure(options) {
 	return { cold, restored, parity: restored ? restored.hit === true && outputParity(cold, restored) : null, snapshot };
 }
 
+function laneOptions({ root, revision, name, cargoHome, env, tool, workerId }) {
+	if (name === "pnpm") {
+		const template = stageSources(root, revision, ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml",
+			"workspace", ".agents/dashboard/src"], "harness");
+		return { root, template, lane: name, identity: [...workerId, process.version, tool("pnpm", ["--version"], template)],
+			lock: readFileSync(join(template, "pnpm-lock.yaml")), env };
+	}
+	const template = join(stageSources(root, revision, ["templates/product/Cargo.toml", "templates/product/Cargo.lock",
+		"templates/product/apps/backend", "templates/product/openapi.json"], "generated"), "templates/product");
+	const identity = [...workerId, tool("cargo", ["--version"], template), tool("rustc", ["-vV"], template),
+		"test --workspace --offline --locked",
+		...["CARGO_BUILD_TARGET", "CARGO_BUILD_TARGET_DIR", "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "RUSTUP_TOOLCHAIN"].map((key) => env[key])];
+	const cargoEnv = { ...env };
+	delete cargoEnv.CARGO_BUILD_TARGET_DIR;
+	return { root, template, lane: name, identity, lock: readFileSync(join(template, "Cargo.lock")),
+		registry: join(cargoHome, "registry"), env: cargoEnv };
+}
+
 async function benchmark(output) {
 	const root = mkdtempSync(join(tmpdir(), "broccoli-verification-stores-"));
 	try {
 		const revision = execFileSync("git", ["rev-parse", "HEAD"], { cwd: repo, encoding: "utf8" }).trim();
-		const pnpmProj = stageSources(root, revision, ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "workspace", ".agents/dashboard/src"], "harness");
-		const rustProj = join(stageSources(root, revision, ["templates/product/Cargo.toml", "templates/product/Cargo.lock",
-			"templates/product/apps/backend", "templates/product/openapi.json"], "generated"), "templates/product");
 		const cargoHome = process.env.CARGO_HOME || join(homedir(), ".cargo");
-		const registry = join(cargoHome, "registry");
 		const env = { ...process.env, CI: "true", NO_COLOR: "1", PATH: [join(cargoHome, "bin"), process.env.PATH].join(delimiter) };
-		const tool = (name, args) => execFileSync(name, args, { cwd: pnpmProj, env, encoding: "utf8" }).trim();
+		const tool = (name, args, cwd) => execFileSync(name, args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 		const workerId = [revision, platform(), arch()];
-		const pnpm = { root, template: pnpmProj, lane: "pnpm", identity: [...workerId, process.version, tool("pnpm", ["--version"])],
-			lock: readFileSync(join(pnpmProj, "pnpm-lock.yaml")), env };
-		const cargo = { root, template: rustProj, lane: "cargo", identity: [...workerId, tool("cargo", ["--version"]),
-			tool("rustc", ["-vV"]), "test --workspace --offline --locked",
-			...["CARGO_BUILD_TARGET", "CARGO_BUILD_TARGET_DIR", "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "RUSTUP_TOOLCHAIN"].map((key) => env[key])],
-			lock: readFileSync(join(rustProj, "Cargo.lock")), registry, env };
-		delete env.CARGO_BUILD_TARGET_DIR;
-		const report = { revision, pnpm: { identity: pnpm.identity, lock: digest(pnpm.lock), pairs: [] },
-			cargo: { identity: cargo.identity, lock: digest(cargo.lock), pairs: [] } };
-		for (const options of [pnpm, cargo]) {
-			const lane = report[options.lane];
-			for (let index = 0; index < 3; index++) {
-				const pair = await measure(options);
-				lane.pairs.push(pair);
-				writeFileSync(output, JSON.stringify(report, null, 2) + "\n");
-				console.error(`${options.lane} pair ${index + 1}: ${pair.cold.status} / ${pair.restored?.status ?? "unavailable"}`);
-				if (pair.restored) rmSync(pair.restored.directory, { force: true, recursive: true });
-				if (index > 0) rmSync(pair.cold.directory, { force: true, recursive: true });
+		const report = { revision, pnpm: { pairs: [] }, cargo: { pairs: [] } };
+		const save = () => writeFileSync(output, JSON.stringify(report, null, 2) + "\n");
+		save();
+		for (const name of ["pnpm", "cargo"]) {
+			const lane = report[name];
+			try {
+				const options = laneOptions({ root, revision, name, cargoHome, env, tool, workerId });
+				lane.identity = options.identity;
+				lane.lock = digest(options.lock);
+				for (let index = 0; index < 3; index++) {
+					const pair = await measure(options);
+					lane.pairs.push(pair);
+					save();
+					console.error(`${options.lane} pair ${index + 1}: ${pair.cold.status} / ${pair.restored?.status ?? "unavailable"}`);
+					if (pair.restored) rmSync(pair.restored.directory, { force: true, recursive: true });
+					if (index > 0) rmSync(pair.cold.directory, { force: true, recursive: true });
+				}
+				const seed = lane.pairs[0].snapshot;
+				if (seed) {
+					const probe = () => join(root, `miss-${options.lane}`);
+					lane.invalidation = {
+						lock: !restoreStore(seed, storeKey(options.identity, Buffer.concat([options.lock, Buffer.from("\n")])), probe()),
+						toolchain: !restoreStore(seed, storeKey([...options.identity, "different toolchain"], options.lock), probe()),
+						noOutput: !existsSync(probe()),
+					};
+					if (options.lane === "cargo") lane.sourceEdit = await worker({ ...options, snapshot: seed, edit: true });
+					lane.parallel = await Promise.all([worker({ ...options, snapshot: seed }), worker({ ...options, snapshot: seed })]);
+					lane.parallelParity = lane.parallel[0].store !== lane.parallel[1].store &&
+						lane.parallel.every((sample) => sample.hit === true && outputParity(lane.pairs[0].cold, sample));
+				}
+				const edit = lane.sourceEdit;
+				const edited = name === "pnpm" || (edit?.hit === true && edit.status === "passed" && edit.compiled > 0 &&
+					edit.tests.includes("tests::edited_health_contract") && !edit.tests.includes("tests::health_contract"));
+				lane.status = lane.pairs.every((pair) => pair.parity) && lane.parallelParity &&
+					Object.values(lane.invalidation ?? {}).every(Boolean) && edited ? "passed" : "incomplete";
+			} catch (error) {
+				lane.status = "unavailable";
+				lane.error = error.message;
 			}
-			const seed = lane.pairs[0].snapshot;
-			if (seed) {
-				const probe = () => join(root, `miss-${options.lane}`);
-				lane.invalidation = {
-					lock: !restoreStore(seed, storeKey(options.identity, Buffer.concat([options.lock, Buffer.from("\n")])), probe()),
-					toolchain: !restoreStore(seed, storeKey([...options.identity, "different toolchain"], options.lock), probe()),
-					noOutput: !existsSync(probe()),
-				};
-				if (options.lane === "cargo") lane.sourceEdit = await worker({ ...options, snapshot: seed, edit: true });
-				lane.parallel = await Promise.all([worker({ ...options, snapshot: seed }), worker({ ...options, snapshot: seed })]);
-				lane.parallelParity = lane.parallel[0].store !== lane.parallel[1].store &&
-					lane.parallel.every((sample) => sample.hit === true && outputParity(lane.pairs[0].cold, sample));
-			}
-			writeFileSync(output, JSON.stringify(report, null, 2) + "\n");
+			save();
 		}
-		const complete = [report.pnpm, report.cargo].every((lane) =>
-			lane.pairs.every((pair) => pair.parity) && lane.parallelParity &&
-			Object.values(lane.invalidation ?? {}).every(Boolean));
-		const edit = report.cargo.sourceEdit;
-		const edited = edit?.hit === true && edit.status === "passed" && edit.compiled > 0 &&
-			edit.tests.includes("tests::edited_health_contract") && !edit.tests.includes("tests::health_contract");
-		if (!complete || !edited) process.exitCode = 1;
+		if ([report.pnpm, report.cargo].some((lane) => lane.status !== "passed")) process.exitCode = 1;
 	} finally {
 		rmSync(root, { force: true, recursive: true });
 	}

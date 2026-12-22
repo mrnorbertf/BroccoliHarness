@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
-import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { execFileSync, spawnSync } from "node:child_process";
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { bundleEvidence, outputParity, restoreStore, storeKey, testEvidence } from "../scripts/verification-stores.mjs";
 
@@ -42,4 +44,31 @@ test("[dependency-build-stores] Reject incompatible snapshots and isolate parall
 	}));
 	assert.deepEqual(await Promise.all(destinations.map((destination) => readFile(destination, "utf8"))), ["0", "1"]);
 	assert.equal(await readFile(seed, "utf8"), "locked input");
+});
+
+test("The CLI reports both unavailable lanes when package tools are missing", async (t) => {
+	const { root } = await fixture(t);
+	const bin = join(root, "bin");
+	const cargoHome = join(root, "cargo-home");
+	await Promise.all([mkdir(bin), mkdir(cargoHome)]);
+	for (const tool of ["git", "tar"]) {
+		const executable = execFileSync("sh", ["-c", 'command -v "$1"', "sh", tool], { encoding: "utf8" }).trim();
+		await symlink(executable, join(bin, tool));
+	}
+
+	const output = join(root, "report.json");
+	const script = fileURLToPath(new URL("../scripts/verification-stores.mjs", import.meta.url));
+	const result = spawnSync(process.execPath, [script, output], {
+		env: { ...process.env, PATH: bin, CARGO_HOME: cargoHome },
+		encoding: "utf8",
+	});
+	assert.ifError(result.error);
+	assert.equal(result.status, 1, result.stderr);
+	const report = JSON.parse(await readFile(output, "utf8"));
+	assert.ok(report.revision);
+	for (const name of ["pnpm", "cargo"]) {
+		assert.equal(report[name].status, "unavailable");
+		assert.match(report[name].error, new RegExp(`spawnSync ${name} ENOENT`));
+		assert.deepEqual(report[name].pairs, []);
+	}
 });
