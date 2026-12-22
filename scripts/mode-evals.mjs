@@ -27,7 +27,7 @@ const measured = value => Number.isFinite(value) && value >= 0;
 
 const live = r => r.status !== "prepared" && r.reason !== "retry-controls" &&
 	!(r.status === "incomplete" && !r.phases?.length && !r.sessions?.length);
-const assisted = r => "recovery" in r || "retryOf" in r || "recheck" in r ||
+const crossRun = r => "retryOf" in r || "recheck" in r ||
 	(Array.isArray(r.sessions) && r.sessions.some(s => s?.rechecked !== undefined));
 const nonempty = text => typeof text === "string" && !!text.trim();
 const token = n => Number.isSafeInteger(n) && n >= 0;
@@ -54,8 +54,8 @@ function delivered(row, runs) {
 		checks.passed !== checks.baseline || checks.full !== true || checks.isolated !== true ||
 		checks.delivered !== revision || !Array.isArray(required) || !Array.isArray(sessions)) return false;
 	if ("recovery" in row) {
-		if ("retryOf" in row || "recheck" in row || !validRecovery(row)) return false;
-	} else if (assisted(row) && !confirmed(row, runs)) return false;
+		if (crossRun(row) || !validRecovery(row)) return false;
+	} else if (crossRun(row) && !confirmed(row, runs)) return false;
 	const compact = mode === "solo" && row.entry === "implement" &&
 		(!required.length || row.recovery && required.every(r => r.role === "reviewer"));
 	const route = compact ? stages.slice(2) : stages;
@@ -83,9 +83,9 @@ export function summarize(runs) {
 	return runs.map(row => {
 		const { task, input, prompt, grader, model, effort } = row;
 		const matches = runs.filter(r => r.task === task && r.input === input && r.prompt === prompt &&
-			r.grader === grader && r.model === model && r.effort === effort);
+			r.grader === grader && r.model === model && r.effort === effort && r.criteria === row.criteria);
 		const comparable = live(row) && [task, input, prompt, grader, model, effort].every(Boolean) &&
-			modes.every(m => matches.some(r => live(r) && !assisted(r) && r.mode === m));
+			modes.every(m => matches.some(r => live(r) && !crossRun(r) && r.mode === m));
 		const accepted = comparable && delivered(row, runs);
 		const { diagnostic: _, observations: _private, recheck: _recheck, ...visible } = row;
 		if (row.recovery) {
@@ -260,7 +260,9 @@ export async function trial(path, task, mode, prepareOnly = false, prior, option
 		const { source, project, spec, workflow, state, common } = setup(dir, fixture, task, mode, row);
 		step = "retry-controls";
 		const mapping = options.criteria && loadCriteria(options.criteria, row);
-		if (mapping) row.criteria = hash(mapping);
+		const policy = () => hash({ mapping, recover: !!options.recover,
+			probe: options.probe ? hash(readFileSync(options.probe)) : null });
+		if (mapping) row.criteria = policy();
 		requireThat(!options.recover || mapping && !prior);
 		const retry = prior === undefined ? null : retryContext(prior, row);
 		if (retry) {
@@ -332,6 +334,7 @@ export async function trial(path, task, mode, prepareOnly = false, prior, option
 				}
 				let trusted = "";
 				if (stage === "verify" && mapping) {
+					requireThat(row.criteria === policy());
 					const before = candidate(project);
 					row.observations = await observations(mapping, result, {
 						task, root: project, probe: row.recovery && options.probe,

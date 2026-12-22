@@ -38,7 +38,7 @@ export function retryContext(prior, current) {
 	const controls = ["task", "mode", "input", "prompt", "grader", "model", "effort", "entry"];
 	if (prior.status !== "failed" || prior.reason !== "verify-qa-declined" ||
 		!verificationQA(last) || last.assigned !== true || last.exit !== 0 || last.ok !== false ||
-		!controls.every(key => current[key] && current[key] === prior[key]) ||
+		prior.criteria !== current.criteria || !controls.every(key => current[key] && current[key] === prior[key]) ||
 		!current.required.some(verificationQA) || JSON.stringify(current.required) !== JSON.stringify(prior.required) ||
 		!known(checks, check) || !(cause === null || known(causes, cause)) || prior.failureId !== failureId(prior))
 		throw Error("Invalid QA retry evidence");
@@ -101,5 +101,5 @@ export function validRecovery(row) {
 		!verificationQA(failed.sessions.at(-1)) ||
 		failed.sessions.at(-1).ok !== false) return false;
 	return row.sessions.filter(s => s.stage === "verify").every(s =>
-		s.finish === row.revision && !failed.sessions.some(old => old.prompt === s.prompt || old.agent === s.agent));
+		s.finish === row.revision && !failed.sessions.some(old => old.prompt === s.prompt || (old.agent === s.agent && s.agent !== "lead")));
 }

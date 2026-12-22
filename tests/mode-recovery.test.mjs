@@ -46,10 +46,10 @@ console.log(JSON.stringify({ type: "turn.completed", usage: { input_tokens: 3, c
 	}));
 }
 
-function withControls(row) {
-	const controls = ["solo", "auto", "team"].map(mode => {
+function withControls(row, criteria = row.criteria) {
+	const controls = ["solo", "auto"].map(mode => {
 		const { recovery, ...control } = row;
-		return { ...control, mode, status: "failed", sessions: [] };
+		return { ...control, criteria, mode, status: "failed", sessions: [] };
 	});
 	return report([...controls, row]);
 }
@@ -64,6 +64,8 @@ test("[qa-evidence-recovery] A verified defect reopens implementation and invali
 	assert.ok(row.checks.isolated && row.checks.full);
 	const summary = () => withControls(row);
 	assert.ok(summary().attempts.at(-1).accepted);
+	assert.deepEqual(summary().totals.map(t => t.attempts), [1, 1, 1]);
+	assert.ok(withControls(row, "different-policy").attempts.every(r => !r.comparable));
 	assert.equal(summary().totals.at(-1).output, row.sessions.length + 1);
 	row.input = "changed";
 	assert.equal(summary().attempts.at(-1).accepted, false);
@@ -85,4 +87,9 @@ test("A second QA rejection exhausts the continuation", t => {
 	assert.equal(row.reason, "verify-qa-declined");
 	assert.equal(row.recovery.kind, "missing");
 	assert.equal(row.checks.delivered, undefined);
+	const totals = withControls(row).totals.at(-1);
+	assert.equal(totals.attempts, 1);
+	assert.equal(totals.accepted, 0);
+	assert.equal(totals.elapsedMs, row.elapsedMs);
+	assert.equal(totals.output, row.sessions.length + row.recovery.failed.sessions.length);
 });
