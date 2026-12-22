@@ -1,5 +1,7 @@
 # Cost per accepted result
 
+The [product-outcomes method](product-outcomes.md) extends measurement to full project snapshots, independent quality review and trusted product CI.
+
 The live comparison uses three reduced fixtures from historic fixes. They cover keyboard reordering and persistence, offline recovery with concurrent writes, and stable results after settlement. Plain, Solo, Auto and Team start from the same broken snapshot for each task and receive the same core request. The held-out primary checks run against the submitted candidate. The private historic fixtures and frozen criteria stay outside the public repository.
 
 Record primary test acceptance separately from workflow delivery. The primary checks cover the matched behavior for all four arms. Delivery also includes the applicable workflow gates and any recorded recovery needed to finish. Both measures use the reduced fixtures, with no full product CI. Keep unsuccessful attempts in the observed cost of each arm and preserve missing usage as unknown. Estimated credits use 200 per million uncached input tokens, 10 per million cached input tokens and 1,000 per million output tokens. The estimates use client-reported tokens and do not represent billed amounts. [ChatGPT rate card](https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business)
