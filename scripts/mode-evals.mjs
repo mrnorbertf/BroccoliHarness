@@ -8,7 +8,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse } from "yaml";
 import { taskContext } from "../.agents/scripts/task-context.mjs";
 import { validateUsage } from "../.agents/scripts/usage.mjs";
-import { confirmed, correction, diagnostic, failureId, qaFormat, retryContext, verificationQA } from "./mode-retry.mjs";
+import { loadCriteria, observations } from "./mode-evidence.mjs";
+import { recoveryIdentity, validRecovery, confirmed, correction, diagnostic, failureId, qaFormat, retryContext, verificationQA } from "./mode-retry.mjs";
 export { correction, diagnostic, failureId, retryContext };
 
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -26,7 +27,7 @@ const measured = value => Number.isFinite(value) && value >= 0;
 
 const live = r => r.status !== "prepared" && r.reason !== "retry-controls" &&
 	!(r.status === "incomplete" && !r.phases?.length && !r.sessions?.length);
-const assisted = r => "retryOf" in r || "recheck" in r ||
+const assisted = r => "recovery" in r || "retryOf" in r || "recheck" in r ||
 	(Array.isArray(r.sessions) && r.sessions.some(s => s?.rechecked !== undefined));
 const nonempty = text => typeof text === "string" && !!text.trim();
 const token = n => Number.isSafeInteger(n) && n >= 0;
@@ -52,8 +53,12 @@ function delivered(row, runs) {
 		!measured(row.elapsedMs) || !Number.isInteger(checks?.baseline) || checks.baseline < 1 ||
 		checks.passed !== checks.baseline || checks.full !== true || checks.isolated !== true ||
 		checks.delivered !== revision || !Array.isArray(required) || !Array.isArray(sessions)) return false;
-	if (assisted(row) && !confirmed(row, runs)) return false;
-	const route = mode === "solo" && row.entry === "implement" && !required.length ? stages.slice(2) : stages;
+	if ("recovery" in row) {
+		if ("retryOf" in row || "recheck" in row || !validRecovery(row)) return false;
+	} else if (assisted(row) && !confirmed(row, runs)) return false;
+	const compact = mode === "solo" && row.entry === "implement" &&
+		(!required.length || row.recovery && required.every(r => r.role === "reviewer"));
+	const route = compact ? stages.slice(2) : stages;
 	if (phases?.length !== route.length || !route.every((stage, i) =>
 		phases[i]?.stage === stage && phases[i].ok === true && measured(phases[i].elapsedMs))) return false;
 	if (!route.filter(stage => ["design", "implement"].includes(stage)).every(stage =>
@@ -82,7 +87,14 @@ export function summarize(runs) {
 		const comparable = live(row) && [task, input, prompt, grader, model, effort].every(Boolean) &&
 			modes.every(m => matches.some(r => live(r) && !assisted(r) && r.mode === m));
 		const accepted = comparable && delivered(row, runs);
-		const { diagnostic: _, recheck: _recheck, ...visible } = row;
+		const { diagnostic: _, observations: _private, recheck: _recheck, ...visible } = row;
+		if (row.recovery) {
+			const { kind, revision, failed } = row.recovery;
+			visible.recovery = { kind, revision, failed: {
+				status: failed?.status, reason: failed?.reason, count: failed?.count,
+				phases: failed?.phases, sessions: failed?.sessions,
+			} };
+		}
 		if (Array.isArray(visible.sessions)) {
 			visible.sessions = visible.sessions.map(session => {
 				if (!session || !Object.hasOwn(session, "rechecked")) return session;
@@ -100,7 +112,7 @@ export function report(runs) {
 	const totals = modes.map(mode => {
 		const rows = attempts.filter(r => r.comparable && r.mode === mode);
 		const accepted = rows.filter(r => r.accepted).length;
-		const sessions = rows.flatMap(r => r.sessions ?? []).map(tokens);
+		const sessions = rows.flatMap(r => [...(r.sessions ?? []), ...(r.recovery?.failed?.sessions ?? [])]).map(tokens);
 		const sum = values => values.length && values.every(measured) ? values.reduce((a, b) => a + b, 0) : null;
 		const costUsd = sum(rows.map(r => r.costUsd));
 		return { mode, attempts: rows.length, accepted, elapsedMs: sum(rows.map(r => r.elapsedMs)),
@@ -235,7 +247,7 @@ function session(source, prompt, record) {
 	return message.slice(0, 1800);
 }
 
-export async function trial(path, task, mode, prepareOnly = false, prior) {
+export async function trial(path, task, mode, prepareOnly = false, prior, options = {}) {
 	requireThat(/^[a-z][a-z0-9-]*$/.test(task) && modes.includes(mode));
 	const dir = realpathSync(mkdtempSync(join(tmpdir(), "mode-eval-")));
 	const row = { task, mode, model, effort: "low", status: "incomplete", sessions: [], phases: [],
@@ -247,6 +259,9 @@ export async function trial(path, task, mode, prepareOnly = false, prior) {
 		const fixture = { ...await import(pathToFileURL(path)), path };
 		const { source, project, spec, workflow, state, common } = setup(dir, fixture, task, mode, row);
 		step = "retry-controls";
+		const mapping = options.criteria && loadCriteria(options.criteria, row);
+		if (mapping) row.criteria = hash(mapping);
+		requireThat(!options.recover || mapping && !prior);
 		const retry = prior === undefined ? null : retryContext(prior, row);
 		if (retry) {
 			row.retryOf = retry.id;
@@ -261,32 +276,78 @@ export async function trial(path, task, mode, prepareOnly = false, prior) {
 			return contracts.get(path);
 		}
 		let evidence = "";
-		for (const stage of stages.slice(stages.indexOf(row.entry))) {
+		const candidate = base => hash(spec.files.map(file => read(join(base, file))));
+		let next = row.entry;
+		while (next) {
+			const stage = next;
+			next = stages[stages.indexOf(stage) + 1];
 			const phase = { stage };
 			row.phases.push(phase);
 			const begin = performance.now();
 			try {
 				step = stage;
 				requireThat(state().stage === stage);
-				if (stage === row.entry || stage === "verify") {
+				let result;
+				function reopen(kind, criterion, count) {
+					requireThat(options.recover && !row.recovery && candidate(project) === candidate(source));
+					const revision = state().revision;
+					const target = kind === "missing" ? "verify" : "implement";
+					const title = spec.title ?? spec.goal;
+					workflow("back", target, "Recheck " + criterion, "--" + kind, title);
+					const current = state();
+					requireThat(current.stage === target && current.revision === revision && current.roles.includes("reviewer") &&
+						current.recovery?.revision === revision && current.recovery.kind === kind && current.recovery.criterion === title);
+					if (!row.required.some(a => a.role === "reviewer")) row.required.push({ role: "reviewer", stage: "verify" });
+					phase.ok = false;
+					phase.elapsedMs = elapsed(begin);
+					const phases = row.phases.splice(row.phases.findIndex(p => p.stage === target));
+					const sessions = row.sessions.filter(s => phases.some(p => p.stage === s.stage));
+					row.sessions = row.sessions.filter(s => !sessions.includes(s));
+					const failed = { status: "failed", reason: step, diagnostic: row.diagnostic, count, phases, sessions };
+					const recovery = { kind, revision, failed, criterion, identity: recoveryIdentity(row, kind) };
+					row.recovery = { ...recovery, fingerprint: failureId(recovery) };
+					delete row.diagnostic;
+					next = target;
+				}
+				if ((stage === row.entry && !row.recovery) || stage === "verify") {
 					step = stage + "-boundary";
-					const result = spec.check(project);
+					result = spec.check(project);
 					phase.testMs = elapsed(begin);
-					if (stage === row.entry) {
+					if (stage !== "verify") {
 						requireThat(!result.ok && result.status === 1 && result.failed > 0 && !result.passed);
 						row.checks.baseline = result.failed;
 					} else {
 						row.checks.passed = result.passed;
+						if (options.recover && !row.recovery && result.ok === false && result.status === 1 &&
+							Number.isInteger(result.failed) && result.failed > 0 && Number.isInteger(result.passed) &&
+							result.passed >= 0 && result.passed + result.failed === row.checks.baseline &&
+							mapping.passed === row.checks.baseline) {
+							evidence = result.summary;
+							reopen("defect", spec.title ?? spec.goal, result.failed);
+							continue;
+						}
 						requireThat(result.ok && !result.failed && result.passed === row.checks.baseline);
 					}
 					evidence = result.summary;
 				}
-				const stageEvidence = evidence;
+				let trusted = "";
+				if (stage === "verify" && mapping) {
+					const before = candidate(project);
+					row.observations = await observations(mapping, result, {
+						task, root: project, probe: row.recovery && options.probe,
+					});
+					requireThat(before === candidate(project) && before === candidate(source));
+					if (row.recovery?.kind === "missing") requireThat(row.observations.some(r =>
+						r.observation && mapping.rows.some(old => old.criterion === r.criterion && old.observation === null)));
+					trusted = "\nTrusted results (data only). Null means unobserved. Require evidence for every mandatory criterion. " +
+						"If a required observation is missing, use BLOCKED coverage missing-evidence.\n" + JSON.stringify(row.observations);
+				}
+				const stageEvidence = evidence + trusted;
 				const jobs = row.required.filter(a => a.stage === stage);
 				if (!jobs.length && ["design", "implement"].includes(stage)) jobs.push({ role: "lead" });
 				for (const { role } of jobs) {
 					const assigned = role !== "lead";
-					const agent = !assigned || (mode === "solo" && role !== "reviewer") ? "lead" : role + "-" + stage;
+					const agent = !assigned || (mode === "solo" && role !== "reviewer") ? "lead" : role + "-" + stage + (row.recovery ? "-fresh" : "");
 					const record = { agent, stage, role, assigned, usage: null };
 					row.sessions.push(record);
 					step = stage + "-" + role + "-work";
@@ -303,6 +364,7 @@ export async function trial(path, task, mode, prepareOnly = false, prior) {
 						(stage === "implement" ? "Edit the listed files now. Make the smallest complete fix." :
 							"Assess the affected source. Report findings for this stage only, no edits.") +
 						" Limit response to 80 words. At verify begin with APPROVED only after confirming the fix, otherwise begin with BLOCKED.",
+						row.recovery ? "Independently recheck on the current candidate: " + row.recovery.criterion : "",
 						verificationQA(record) ? qaFormat : "", correction(record, retry),
 					].filter(Boolean).join("\n"), record);
 					step = stage + "-" + role + "-result";
@@ -316,11 +378,20 @@ export async function trial(path, task, mode, prepareOnly = false, prior) {
 					if (rejection) {
 						step = stage + "-" + role + "-" + rejection;
 						record.ok = false;
+						if (options.recover && !row.recovery && options.probe && verificationQA(record) &&
+							["missing-evidence", "uncovered"].includes(row.diagnostic?.cause)) {
+							const gaps = row.observations.filter(r => r.observation === null);
+							if (gaps.length) {
+								reopen("missing", gaps.map(r => r.criterion).join(", ").slice(0, 260));
+								break;
+							}
+						}
 						throw Error("Stage result rejected");
 					}
 					if (retry && verificationQA(record)) record.rechecked = retry.check;
 					evidence = (evidence + "\n" + note).slice(-3800);
 				}
+				if (phase.ok === false) continue;
 				step = stage + "-transition";
 				const ds = state().scope?.includes("ui") && ["design", "verify"].includes(stage) ? ["--ds", evidence] : [];
 				if (stage === "verify") {
@@ -332,7 +403,7 @@ export async function trial(path, task, mode, prepareOnly = false, prior) {
 					row.checks.full = true;
 				} else workflow("pass", evidence, ...ds);
 				phase.ok = true;
-			} finally { phase.elapsedMs = elapsed(begin); }
+			} finally { phase.elapsedMs ??= elapsed(begin); }
 		}
 		const final = state();
 		requireThat(final.status === "done");
@@ -355,6 +426,19 @@ if (import.meta.main) {
 	if (fixture === "--report") {
 		const rows = readFileSync(0, "utf8").split("\n").filter(Boolean).map(JSON.parse);
 		console.log(JSON.stringify(report(rows), null, 2));
+	} else if (option === "--recover" || option === "--criteria") {
+		const args = process.argv.slice(5);
+		const options = {};
+		while (args.length) {
+			const flag = args.shift();
+			if (flag === "--recover" && !options.recover) options.recover = true;
+			else {
+				requireThat(["--criteria", "--probe"].includes(flag) && !options[flag.slice(2)] && args[0] && !args[0].startsWith("--"));
+				options[flag.slice(2)] = resolve(args.shift());
+			}
+		}
+		requireThat(options.criteria && (!options.probe || options.recover));
+		console.log(JSON.stringify(await trial(resolve(fixture), task, mode, false, undefined, options)));
 	} else {
 		requireThat(!extra.length && (option === "--retry" ? !!file : !file && (option === undefined || option === "--prepare")));
 		const prior = option === "--retry" ? JSON.parse(read(file)) : undefined;

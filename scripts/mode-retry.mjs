@@ -73,3 +73,33 @@ export function confirmed(row, runs) {
 		return false;
 	}
 }
+
+export function recoveryIdentity(row, kind) {
+	const { task, mode, input, prompt, grader, model, effort, entry, required, criteria } = row;
+	const retained = s => ["diagnose", "design"].includes(s.stage) || (kind === "missing" && s.stage === "implement");
+	return failureId({ task, mode, input, prompt, grader, model, effort, entry, required, criteria,
+		prefix: row.sessions.filter(retained), phases: row.phases.filter(retained) });
+}
+
+export function validRecovery(row) {
+	const { kind, revision, failed, criterion, identity, fingerprint } = row.recovery ?? {};
+	const defect = kind === "defect";
+	const reviewer = row.sessions.find(s => s.stage === "verify" && s.role === "reviewer");
+	if (!Array.isArray(row.phases) || !row.criteria || !criterion || !revision || identity !== recoveryIdentity(row, kind) ||
+		!failed || failed.status !== "failed" || !Array.isArray(failed.sessions) ||
+		!reviewer?.assigned || reviewer.agent === "lead" || !Array.isArray(failed.phases) ||
+		failed.phases.map(p => p.stage).join() !== (defect ? "implement,verify" : "verify") ||
+		failed.phases.at(-1).ok !== false || !failed.phases.every(p => Number.isFinite(p.elapsedMs) && p.elapsedMs >= 0) ||
+		fingerprint !== failureId({ kind, revision, failed, criterion, identity })) return false;
+	if (!failed.sessions.length || failed.sessions.some(s => !s.prompt || s.exit !== 0 ||
+		!Number.isFinite(s.elapsedMs) || s.elapsedMs < 0 || (s.assigned && s.finish !== revision))) return false;
+	if (defect ? revision === row.revision || failed.reason !== "verify-boundary" || !(failed.count > 0) ||
+		!failed.sessions.every(s => s.stage === "implement" && s.ok) :
+		kind !== "missing" || revision !== row.revision || failed.reason !== "verify-qa-declined" ||
+		!["uncovered", "missing-evidence"].includes(failed.diagnostic?.cause) ||
+		!failed.sessions.every(s => s.stage === "verify" && s.work === revision) ||
+		!verificationQA(failed.sessions.at(-1)) ||
+		failed.sessions.at(-1).ok !== false) return false;
+	return row.sessions.filter(s => s.stage === "verify").every(s =>
+		s.finish === row.revision && !failed.sessions.some(old => old.prompt === s.prompt || old.agent === s.agent));
+}

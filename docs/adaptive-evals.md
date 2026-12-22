@@ -222,3 +222,18 @@ node scripts/mode-evals.mjs "$fixture" "$task" "$mode" --retry "$failed_attempt"
 ```
 
 The coordinator records `retry-controls` and skips agent dispatch when the prior attempt is ineligible, its controls changed, or the check is unavailable. A matching retry starts from a fresh pre-fix fixture, gives the implementer the scoped correction and asks independent QA to repeat the named check on the new candidate. QA must confirm the check again before the usual isolated verification and delivery. Include the original attempt in the JSON Lines input so the report can verify the retry link. Mode totals include comparable retries. Use `retryOf` to identify assisted attempts when comparing timing and acceptance against the nine first-attempt controls.
+
+### Recover once in the live workspace
+
+Use trusted local files outside the candidate. Keep the JSON Lines output private.
+
+```sh
+node scripts/mode-evals.mjs "$fixture" "$task" "$mode" --criteria "$criteria" >> "$results"
+node scripts/mode-evals.mjs "$fixture" "$task" "$mode" --recover --criteria "$criteria" --probe "$probe" >> "$results"
+```
+
+The criteria JSON contains the original `grader` fingerprint and a `tasks` object keyed by task ID. Each task supplies the expected `passed` count and `rows` with `criterion`, `check`, `observation` and `source`. Set `observation` to null for a gap. The first command supplies these observations after a matching successful check. QA must confirm every mandatory criterion. A supplemental item can be outside the task scope.
+
+The second command allows one return before cleanup. A confirmed held-out failure returns to implementation. A QA decline with `missing-evidence` or `uncovered` and declared gaps returns to verification when a probe is available. The trusted module exports `probe(task, root)` and may return a promise of rows for existing gaps. The evaluator reruns the primary check first. Evidence-only recovery stops if the probe adds no observation. Fresh verification assignments, independent review and isolated full CI must succeed on the resulting revision. A second failure ends the trial. Omit `--probe` for defect recovery alone.
+
+The private `recovery.failed` record holds superseded phases and sessions. The main record keeps the shared prefix and current work. Elapsed time covers the entire run and report totals include each session once. Include unassisted controls for all three modes in the report. The report omits private observations, criteria text and QA diagnostics. A saved record cannot reopen a cleaned workspace.
