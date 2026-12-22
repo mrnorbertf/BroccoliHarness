@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import test from "node:test";
+import { costReport } from "../scripts/cost-report.mjs";
+
+const usage = { inputTokens: 1_000_000, cachedInputTokens: 500_000, outputTokens: 10_000 };
+
+function arms(task = "test") {
+    return ["plain", "solo", "auto", "team"].map(mode => ({
+        task, mode, input: "inputs", prompt: "prompt", grader: "grader", model: "gpt-6.3-astra", effort: "low",
+        status: "failed", checks: { baseline: 2, passed: 1 }, elapsedMs: 10, sessions: [{ usage }],
+        diagnostic: "private details",
+    }));
+}
+
+test("[accepted-result-cost] Cost includes unsuccessful effort and separates workflow delivery", () => {
+    const first = arms();
+    const solo = first[1];
+    Object.assign(solo, {
+        status: "done", entry: "implement", revision: "candidate", required: [],
+        phases: ["implement", "verify", "deliver"].map(stage => ({ stage, ok: true, elapsedMs: 2 })),
+        sessions: [{ usage, stage: "implement", ok: true, agent: "lead", role: "lead", assigned: false,
+            prompt: "arm prompt", exit: 0, elapsedMs: 2 }],
+        checks: { baseline: 2, passed: 2, full: true, isolated: true, delivered: "candidate" },
+    });
+    const auto = first[2];
+    auto.checks.passed = 2;
+    auto.reason = "verify-qa-declined";
+    auto.elapsedMs = 30;
+    auto.recovery = { failed: { sessions: [{ usage, diagnostic: "private recovery" }] } };
+
+    const rows = [...first, ...arms("second")];
+    const result = costReport(rows);
+    const [plain, soloTotal, autoTotal, team] = result.modes;
+    assert.equal(plain.workflowDelivered, null);
+    assert.equal(plain.estimatedCreditsPerPrimaryAccepted, null);
+    assert.equal(soloTotal.workflowDelivered, 1);
+    assert.equal(soloTotal.estimatedCreditsPerPrimaryAccepted, 230);
+    assert.equal(soloTotal.estimatedCreditsPerWorkflowDelivered, 230);
+    assert.equal(autoTotal.primaryAccepted, 1);
+    assert.equal(autoTotal.workflowDelivered, 0);
+    assert.equal(autoTotal.estimatedCreditsPerWorkflowDelivered, null);
+    assert.equal(autoTotal.elapsedMs, 40);
+    assert.equal(autoTotal.sessions, 3);
+    assert.equal(autoTotal.uncached, 1_500_000);
+    assert.equal(autoTotal.cached, 1_500_000);
+    assert.equal(autoTotal.output, 30_000);
+    assert.equal(autoTotal.estimatedCreditsPerPrimaryAccepted, 345);
+    assert.equal(result.cases[0].modes[2].elapsedMs, 30);
+    assert.equal(team.estimatedCredits, 230);
+    assert.equal(result.billedCostUsd, null);
+    assert.ok(!JSON.stringify(result).includes("private"));
+    const cli = spawnSync(process.execPath, ["scripts/cost-report.mjs"], {
+        input: rows.map(row => JSON.stringify(row)).join("\n"), encoding: "utf8",
+    });
+    assert.equal(cli.status, 0, cli.stderr);
+    assert.deepEqual(JSON.parse(cli.stdout), result);
+});
+
+test("[accepted-result-cost] Rejects unmatched or duplicated arms and preserves missing usage", () => {
+    const rows = arms();
+    assert.throws(() => costReport(rows.slice(1)), /Unmatched/);
+    assert.throws(() => costReport([...rows, rows[0]]), /Duplicate/);
+    for (const field of ["input", "prompt", "grader"]) {
+        assert.throws(() => costReport([{ ...rows[0], [field]: "different" }, ...rows.slice(1)]), /Unmatched/);
+    }
+    assert.throws(() => costReport([{ ...rows[0], effort: "high" }, ...rows.slice(1)]), /Invalid/);
+    assert.throws(() => costReport([...rows.slice(0, 3), { ...rows[3], criteria: "different" }]), /criteria/);
+    rows[2].checks.passed = 2;
+    rows[2].recovery = { failed: { sessions: [{}] } };
+    const auto = costReport(rows).modes[2];
+    assert.equal(auto.primaryAccepted, 1);
+    assert.equal(auto.sessions, 2);
+    assert.equal(auto.uncached, null);
+    assert.equal(auto.cached, null);
+    assert.equal(auto.output, null);
+    assert.equal(auto.estimatedCredits, null);
+    assert.equal(auto.estimatedCreditsPerPrimaryAccepted, null);
+});

@@ -1,0 +1,98 @@
+import { readFileSync } from "node:fs";
+import { report } from "./mode-evals.mjs";
+
+const modes = ["plain", "solo", "auto", "team"];
+const identity = ["task", "input", "prompt", "grader", "model", "effort"];
+const rates = { uncached: 200, cached: 10, output: 1000 };
+const nonempty = value => typeof value === "string" && value.trim().length > 0;
+const token = value => Number.isSafeInteger(value) && value >= 0;
+const sum = values => values.length && values.every(value => Number.isFinite(value) && value >= 0)
+    ? values.reduce((total, value) => total + value, 0) : null;
+
+function countUsage(session) {
+    const { inputTokens, cachedInputTokens, outputTokens } = session?.usage ?? {};
+    const validInput = token(inputTokens) && token(cachedInputTokens) && cachedInputTokens <= inputTokens &&
+        (session.uncached == null || session.uncached === inputTokens - cachedInputTokens);
+    return {
+        uncached: validInput ? inputTokens - cachedInputTokens : null,
+        cached: validInput ? cachedInputTokens : null,
+        output: token(outputTokens) ? outputTokens : null,
+    };
+}
+
+function armMetrics(row, delivered) {
+    const failed = row.recovery?.failed?.sessions;
+    const hasSessions = Array.isArray(row.sessions) && (!row.recovery || Array.isArray(failed));
+    const sessions = hasSessions ? [...row.sessions, ...(failed ?? [])] : null;
+    const usage = sessions?.map(countUsage) ?? [];
+    const baseline = row.checks?.baseline;
+    return {
+        mode: row.mode,
+        primaryAccepted: Number(Number.isSafeInteger(baseline) && baseline > 0 && row.checks.passed === baseline),
+        workflowDelivered: row.mode === "plain" ? null : Number(delivered),
+        elapsedMs: sum([row.elapsedMs]),
+        sessions: sessions?.length ?? null,
+        uncached: sum(usage.map(item => item.uncached)),
+        cached: sum(usage.map(item => item.cached)),
+        output: sum(usage.map(item => item.output)),
+    };
+}
+
+function totals(mode, arms) {
+    const fields = ["primaryAccepted", "workflowDelivered", "elapsedMs", "sessions", ...Object.keys(rates)];
+    const result = Object.fromEntries(fields.map(field => [field, sum(arms.map(arm => arm[field]))]));
+    const scaled = Object.entries(rates).map(([field, rate]) => result[field] === null ? null : result[field] * rate);
+    const creditUnits = sum(scaled);
+    const estimatedCredits = creditUnits === null ? null : creditUnits / 1_000_000;
+    const costPer = count => estimatedCredits !== null && count > 0 ? estimatedCredits / count : null;
+    return {
+        mode, attempts: arms.length, ...result, estimatedCredits,
+        estimatedCreditsPerPrimaryAccepted: costPer(result.primaryAccepted),
+        estimatedCreditsPerWorkflowDelivered: costPer(result.workflowDelivered),
+    };
+}
+
+export function costReport(rows) {
+    if (!rows.length) throw Error("Expected at least one matched case");
+    const cases = new Map();
+    for (const row of rows) {
+        if (!row || !modes.includes(row.mode) || !identity.every(field => nonempty(row[field])) ||
+            row.model !== "gpt-6.3-astra" || row.effort !== "low" || !["done", "failed"].includes(row.status))
+            throw Error("Invalid cost report arm");
+        if (!cases.has(row.task)) cases.set(row.task, new Map());
+        const arms = cases.get(row.task);
+        if (arms.has(row.mode)) throw Error("Duplicate cost report arm");
+        arms.set(row.mode, row);
+    }
+    const results = [];
+    for (const [task, arms] of cases) {
+        const plain = arms.get("plain");
+        if (arms.size !== modes.length || [...arms.values()].some(row => identity.some(field => row[field] !== plain[field])))
+            throw Error("Unmatched cost report arms");
+        const workflows = modes.slice(1).map(mode => arms.get(mode));
+        if (workflows.some(row => row.criteria !== workflows[0].criteria))
+            throw Error("Unmatched workflow criteria");
+        const delivery = report(workflows).attempts;
+        if (delivery.some(arm => !arm.comparable)) throw Error("Unmatched workflow arms");
+        results.push({
+            task,
+            modes: modes.map((mode, index) => totals(mode, [armMetrics(arms.get(mode), delivery[index - 1]?.accepted)])),
+        });
+    }
+    return {
+        creditEstimate: { model: "gpt-6.3-astra", effort: "low", creditsPerMillionTokens: rates },
+        billedCostUsd: null,
+        cases: results,
+        modes: modes.map(mode => totals(mode, results.map(result => result.modes.find(arm => arm.mode === mode)))),
+    };
+}
+
+if (import.meta.main) {
+    try {
+        const rows = readFileSync(0, "utf8").split(/\r?\n/).filter(line => line.trim()).map(line => JSON.parse(line));
+        console.log(JSON.stringify(costReport(rows), null, 2));
+    } catch {
+        console.error("Invalid or unmatched cost report input");
+        process.exitCode = 1;
+    }
+}
