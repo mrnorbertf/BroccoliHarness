@@ -8,10 +8,13 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Now
 
+- `release-0-5-0` (after accepted-result-cost) Update the README and publish BroccoliHarness 0.5.0 on GitHub with a verified source release.
+
 ## Next
 
 - `pilot-reading-list` (after pilot-workflow) P1. Run the [first application scenario](docs/architecture.md#first-application-pilot) with PostgreSQL, two users, concurrent updates, lost responses, retries, deletion, migration and recovery.
 - `architecture-boundaries` (after pilot-reading-list) P1. Fail CI on forbidden imports, dependency cycles, bypassed access checks and incompatible contracts using positive and negative fixtures from the pilot.
+- `team-stage-cost` P1. Review whether each Team stage needs a separate role. Compare assignments under matching tasks, models and acceptance gates, and measure cost, time and independently accepted outcomes.
 
 ## Later
 
@@ -26,6 +29,8 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Done
 
+- `accepted-result-cost` (after qa-evidence-recovery) P1. Compare BroccoliHarness with plain Codex on the same three tasks across Solo, Auto and Team under identical independent acceptance criteria. Measure observed tokens and cost per accepted result, include failed attempts and retries, and record measurement limits. [Cost comparison](docs/cost-comparison.md) · pnpm check:ci ✓ 2026-12-22
+- `qa-evidence-recovery` (after qa-failure-diagnostics) P0. **Criterion evidence and QA handoff.** Give QA the current candidate, each acceptance criterion, its check and result, and the evidence location. **Selective failed-stage repair.** Return failures to the responsible stage, retain evidence that still applies, and require fresh affected checks and acceptance gates before delivery. Prove both in one verification flow. · pnpm check:ci ✓ 2026-12-22
 - `project-knowledge-index` (after execution-cost) P1. Compare scoped reference discovery with a revision-aware project index and check that changed guides and access rules refresh results. Revisit planner caching only if repeated planning shows a material cost. [Cache experiments](docs/cache-options.md#adaptive-planner-repeats) · pnpm check:ci ✓ 2026-12-22
 - `dependency-build-stores` (after execution-cost) P1. Measure restored dependency downloads and build stores independently on cold and warm workers. Validate toolchain and lockfile invalidation, parallel isolation and output parity before adoption. [Cache experiments](docs/cache-options.md) · pnpm check:ci ✓ 2026-12-22
 - `qa-failure-diagnostics` (after execution-cost) P1. If replayed failures lack actionable reasons, capture the failed check and cause when available and verify that retries address the reported failure. [Evaluation plan](docs/adaptive-evals.md) · pnpm check:ci ✓ 2026-12-22
