@@ -36,14 +36,14 @@ Estimated credits use the local [historical rate basis](cost-comparison.md). Rat
 
 ## First pilot
 
-The pilot used one repetition per project and arm.
+The pilot used Harness revision `6c578cd` and one repetition per project and arm, for eight submissions.
 
-| Project | Starting tree | Historical fix | Task |
-| --- | --- | --- | --- |
-| personalOS | `55d8817fbdf6` | `2c1231a` | Enforce assistant run deadlines when synchronous work delays the timer callback. |
-| FilmSpec | `087e159ff482` | `21f3906` | Return stable committed receipts after owner settlement and preserve reviewed approval revisions through task inspection. |
+| Project | Base commit | Starting tree | Historical fix | Task |
+| --- | --- | --- | --- | --- |
+| personalOS | `8fa0f1b3efaa` | `55d8817fbdf6` | `2c1231a` | Enforce assistant run deadlines when synchronous work delays the timer callback. |
+| FilmSpec | `be84e44afd1b` | `087e159ff482` | `21f3906` | Return stable committed receipts after owner settlement and preserve reviewed approval revisions through task inspection. |
 
-Plain Codex kept ordinary project documentation. Harness arms used project-specific overlays from the same starting tree. The evaluator extracted product-only patches. All six Harness arms reached an active verify checkpoint for external CI handoff. Workflow delivery and product acceptance remain separate. All eight candidates passed the held-out checks and blinded quality review. Final acceptance awaits trusted product CI.
+Plain Codex kept ordinary project documentation. Harness arms used project-specific overlays from the same starting tree. The evaluator extracted product-only patches. All six Harness arms reached an active verify checkpoint for external CI handoff. Workflow delivery and product acceptance remain separate. All eight candidates passed the held-out checks and blinded quality review. Trusted product CI accepted all four personalOS candidates. All four FilmSpec candidates remain incomplete because the same baseline CI blocker prevented a trusted pass.
 
 Solver measurements use the observed Astra low token rates above. Input totals include cached tokens. Seconds are elapsed time to handoff, measured independently per attempt.
 
@@ -67,6 +67,26 @@ The eight judged submissions took 181.66 seconds and an estimated 32.70 credits 
 | Auto | 356.03 | 32.48 | 14.54 | 19.47 | 8 | 7 | 3 |
 | Team | 483.11 | 50.67 | 29.04 | 40.01 | 13 | 19 | 3 |
 
-Cached input credits are included in the lead and specialist totals. They account for 69.78 of 161.84 estimated solver credits. Workflow history recorded nine replans and 27 assignment starts, including one canceled Team assignment. The 26 CLI threads include eight lead threads and 18 specialist threads. Assignment starts count workflow events and can share a CLI thread.
+Cached input credits are included in the lead and specialist totals. They account for 69.78 of 161.84 estimated solver credits. Lead threads accounted for 94% of Solo, 69% of Auto and 64% of Team solver credits. Workflow history recorded nine replans, five in FilmSpec (Solo 1, Auto 2, Team 2) and four in personalOS (Solo 2, Auto 1, Team 1). There were 27 assignment starts, including one canceled Team assignment. The 26 CLI threads include eight lead threads and 18 specialist threads. Assignment starts count workflow events and can share a CLI thread.
 
-The judge received candidate material without arm labels or workflow verdicts. Patch contents can still provide clues about the arm. Runs shared one machine and could overlap, so summed durations reflect observed attempt effort, with possible contention. Active manual intervention time is unknown. The differences describe this pilot and cannot establish a causal effect of workflow mode on cost, time or quality.
+### Product CI and accepted outcomes
+
+| Arm | personalOS CI seconds | FilmSpec final CI seconds | FilmSpec infrastructure attempt seconds |
+| --- | ---: | ---: | ---: |
+| Plain | 162.77 | 2,514.05 | 1,193.72 |
+| Solo | 148.80 | 2,441.96 | — |
+| Auto | 195.26 | 2,479.11 | 798.24 |
+| Team | 196.29 | 2,331.62 | — |
+
+The evaluator retried two FilmSpec CI runs after infrastructure failures. All four final FilmSpec runs completed builds and coverage, with 207 browser tests passing and one skipped each. They failed at the unchanged baseline npm audit. The 19 findings, including four high severity findings, matched the clean original baseline after normalization. A trusted CI pass remained unavailable for each FilmSpec candidate. This is a baseline blocker for the acceptance gate.
+
+Each arm had one accepted personalOS result and one incomplete FilmSpec result. The ratios below include both solver attempts per arm, including the incomplete FilmSpec attempt. Evaluation time and credits are reported separately above. With one acceptance per arm, the per-accepted figures equal the observed solver totals.
+
+| Arm | Accepted / submitted | Solver seconds per accepted result | Est. solver credits per accepted result | Time vs. Plain | Credits vs. Plain |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Plain | 1/2 | 134.44 | 10.29 | 1.00× | 1.00× |
+| Solo | 1/2 | 251.13 | 24.83 | 1.87× | 2.41× |
+| Auto | 1/2 | 356.03 | 47.02 | 2.65× | 4.57× |
+| Team | 1/2 | 483.11 | 79.71 | 3.59× | 7.75× |
+
+The judge received candidate material without arm labels or workflow verdicts. Patch contents can still provide clues about the arm. Runs shared one machine and could overlap, so summed durations reflect observed attempt effort, with possible contention. Active manual intervention time is unknown. The pilot did not measure defect or false-positive rates. The differences describe this pilot and cannot establish a causal effect of workflow mode on cost, time or quality.
