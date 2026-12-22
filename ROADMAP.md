@@ -12,7 +12,6 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 - `pilot-reading-list` (after pilot-workflow) P1. Run the [first application scenario](docs/architecture.md#first-application-pilot) with PostgreSQL, two users, concurrent updates, lost responses, retries, deletion, migration and recovery.
 - `architecture-boundaries` (after pilot-reading-list) P1. Fail CI on forbidden imports, dependency cycles, bypassed access checks and incompatible contracts using positive and negative fixtures from the pilot.
-- `team-stage-cost` P1. Review whether each Team stage needs a separate role. Compare assignments under matching tasks, models and acceptance gates, and measure cost, time and independently accepted outcomes.
 
 ## Later
 
@@ -27,6 +26,8 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Done
 
+- `team-stage-cost` (after gate-failure-diagnostics) P0. Measure selective reductions in Team stage overhead while preserving stage ownership and independent acceptance gates. Repeat the matched comparison of plain Codex, Solo, Auto and Team on the same three historical fixes with the same models and acceptance criteria. Compare assignments, time, observed cost and independently accepted outcomes, including failures and retries. [Cost comparison](docs/cost-comparison.md#team-precheck-cohort) · pnpm check:ci ✓ 2026-12-22
+- `gate-failure-diagnostics` P0. Give reviewers and contract checkers a way to record actionable, privacy-safe rejection reasons. Prove that bounded recovery can reuse valid evidence on the same candidate revision and that independent review and contract gates still reject unresolved failures. [Evaluation plan](docs/adaptive-evals.md) · pnpm check:ci ✓ 2026-12-22
 - `release-0-5-0` (after accepted-result-cost) Update the README and publish BroccoliHarness 0.5.0 on GitHub with a verified source release. [GitHub release](https://github.com/mrnorbertf/BroccoliHarness/releases/tag/v0.5.0) · pnpm check:ci ✓ 2026-12-22
 - `accepted-result-cost` (after qa-evidence-recovery) P1. Compare BroccoliHarness with plain Codex on the same three tasks across Solo, Auto and Team under identical independent acceptance criteria. Measure observed tokens and cost per accepted result, include failed attempts and retries, and record measurement limits. [Cost comparison](docs/cost-comparison.md) · pnpm check:ci ✓ 2026-12-22
 - `qa-evidence-recovery` (after qa-failure-diagnostics) P0. **Criterion evidence and QA handoff.** Give QA the current candidate, each acceptance criterion, its check and result, and the evidence location. **Selective failed-stage repair.** Return failures to the responsible stage, retain evidence that still applies, and require fresh affected checks and acceptance gates before delivery. Prove both in one verification flow. · pnpm check:ci ✓ 2026-12-22
