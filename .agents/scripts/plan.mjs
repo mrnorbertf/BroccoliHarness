@@ -1,3 +1,8 @@
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { realpathSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { knownScopes, project, guidance, prefix } from "./guidance.mjs";
 import { parseArgs } from "node:util";
 import { parse } from "yaml";
@@ -32,13 +37,69 @@ function references({ names, local }, terms, research) {
 	return matches.sort((a, b) => b.score - a.score).slice(0, 8);
 }
 
-function knowledge(projectFiles, scopes, stages, files, goal, gates) {
+const entries = new WeakMap();
+
+// A caller explicitly opts in for one trusted checkout. Never run Git in an input-selected directory.
+export function knowledgeIndex(root = process.cwd()) {
+	const handle = Object.freeze(Object.defineProperty({}, "entry", { get: () => entries.get(handle).entry }));
+	entries.set(handle, { root: resolve(root) });
+	return handle;
+}
+
+function registryKey(root, scopes, text) {
+	try {
+		const cwd = realpathSync(root);
+		const [top, revision] = execFileSync("git", ["rev-parse", "--show-toplevel", "--verify", "HEAD^{commit}"], {
+			cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"],
+			env: { PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" },
+		}).trimEnd().split("\n");
+		if (top === cwd && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(revision))
+			return createHash("sha256").update(JSON.stringify([cwd, revision, scopes, text])).digest("hex");
+	} catch {
+		// No trustworthy revision. Use normal discovery.
+	}
+}
+
+// Unknown skills still work through discovery. Only retain identifiers shipped with the trial.
+const allowedIds = new Set([
+	"rust-patterns", "rust-async-patterns", "axum-development", "rust-testing", "typescript-patterns",
+	"vite-patterns", "vercel-react-best-practices", "tailwind-design-system", "vercel-composition-patterns",
+	"better-accessibility", "react-testing", "playwright-expert", "antialgorithm", "scrolltide",
+	"visualize", "agent-reach", "rea",
+].map(name => "broccoli-" + name));
+const allowedStages = "discovery requirements diagnose baseline design implement verify deliver collect compare findings".split(" ");
+function scopedRegistry(read, scopes, root, index) {
+	const state = entries.get(index);
+	const previous = state?.entry;
+	if (state) state.entry = undefined;
+	const text = read(".agents/skill-sources.yaml");
+	const key = state && text && resolve(root) === state.root && registryKey(root, scopes, text);
+	if (key && previous?.key === key) {
+		state.entry = previous;
+		return previous.registry;
+	}
+	const registry = parse(text, { maxAliasCount: 0 })?.skills ?? {};
+	if (!key || typeof registry !== "object" || Array.isArray(registry)) return registry;
+	const eligible = {};
+	for (const [id, skill] of Object.entries(registry)) {
+		if (!allowedIds.has(id) ||
+			!Array.isArray(skill?.scopes) || !skill.scopes.every(s => knownScopes.includes(s)) ||
+			!Array.isArray(skill.stages) || !skill.stages.every(s => allowedStages.includes(s))) return registry;
+		if (skill.scopes.some(s => scopes.includes(s)))
+			eligible[id] = Object.freeze({ stages: Object.freeze(skill.stages) });
+	}
+	state.entry = Object.freeze({ key, registry: Object.freeze(eligible) });
+	return eligible;
+}
+
+function knowledge(projectFiles, scopes, stages, files, goal, gates, root, index) {
 	const { read, names, local } = projectFiles;
-	const registry = parse(read(".agents/skill-sources.yaml"), { maxAliasCount: 0 })?.skills ?? {};
+	const registry = scopedRegistry(read, scopes, root, index);
+	const scoped = entries.get(index)?.entry;
 	const ids = Object.keys(registry).filter(
 		(id) =>
 			/^broccoli-[a-z0-9-]+$/.test(id) &&
-			registry[id].scopes.some((s) => scopes.includes(s)) &&
+			(scoped || registry[id].scopes.some((s) => scopes.includes(s))) &&
 			registry[id].stages.some((s) => stages.includes(s)),
 	);
 	if (scopes.some((s) => ["ai", "mcp"].includes(s))) ids.unshift("broccoli-ai");
@@ -192,12 +253,12 @@ function assignments(input, plan, owners, read) {
 	return agents;
 }
 
-export function plan(input) {
+export function plan(input, index) {
 	const { route, mode, size, reason, source, ...constraints } = input;
 	ensure(source === undefined || ["agent", "owner"].includes(source), "Expected --source agent or owner");
 	ensure(reason === undefined || (typeof reason === "string" && reason.trim()), "Expected an explanation");
 	const explicit = route !== undefined || mode !== undefined || size !== undefined;
-	const proposed = select(constraints, explicit);
+	const proposed = select(constraints, explicit, index);
 	const recommendation = {
 		route: proposed.route, mode: proposed.mode, size: proposed.size,
 		risk: proposed.risk, gates: proposed.gates, reasons: proposed.reasons,
@@ -210,11 +271,11 @@ export function plan(input) {
 	const deviations = overrides.map(([key, value]) =>
 		`${source ?? "Explicit"} --${key} ${value} (recommended ${recommendation[key]})${reason ? ": " + reason : ""}`,
 	);
-	const selected = explicit ? select(input) : proposed;
+	const selected = explicit ? select(input, false, index) : proposed;
 	return { ...selected, recommendation, deviations };
 }
 
-function select(input, summaryOnly = false) {
+function select(input, summaryOnly = false, index) {
 	const goal = input.goal?.trim();
 	ensure(goal, "Expected a goal");
 	const projectFiles = project(input.root ?? process.cwd());
@@ -341,6 +402,7 @@ function select(input, summaryOnly = false) {
 			files,
 			goal,
 			gates,
+			input.root ?? process.cwd(), index,
 		),
 	};
 }
