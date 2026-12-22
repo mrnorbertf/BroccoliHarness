@@ -247,3 +247,11 @@ The private `recovery.failed` record holds superseded phases and sessions. The m
 For a matched cohort, add `--team-precheck` to every Solo, Auto and Team invocation. The flag requires `--recover --criteria --probe` and the report compares this policy as part of the cohort controls. Solo and Auto still use the reactive path.
 
 Team uses the trusted probe once for known gaps after the primary check passes and before its first verification assignment. The evaluator accepts valid observations for that candidate revision. Missing or invalid observations remain gaps for the verification gates. The evaluator runs the probe at most once on the same candidate. The precheck itself adds no recovery attempt. A confirmed primary failure still allows implementation recovery on a changed candidate. The Team policy requires an independent reviewer for each trial. Assigned owners, isolated full CI and delivery gates still apply. [Matched cost comparison](cost-comparison.md)
+
+### Replay with a planning model
+
+Repeat the Team precheck cohort with `--planning-model gpt-6.2-sol` on all nine Harness invocations, alongside the same `--criteria`, `--recover`, `--team-precheck` and `--probe` options. Diagnosis and design run read-only on GPT-6.2 Sol at low effort. All other model sessions, including the separate Plain controls, use GPT-6.3 Astra at low effort.
+
+Diagnosis receives the shared brief and the declared file list. When the finding names a nonblank line in a declared file and matches the current revision and digest of the declared files, design receives the brief and that finding instead of the regular source context. Design can read missing details from the declared files. If the finding is missing, invalid or stale, design uses the regular context. The specialization preserves the stage owners, criteria, candidate checks and independent gates.
+
+The evaluator checks the workflow's effective model for each selected planning stage and includes the planning model in the criteria policy fingerprint. For opted-in trials, reporting checks the declared model for every session, including superseded recovery sessions, against the model expected at its stage. Keep the detailed records local. [Matched cost comparison](cost-comparison.md#planning-model-cohort)
