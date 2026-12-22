@@ -38,3 +38,19 @@ pnpm feedback promote e2e skill "Keep failed browser checks in the results and r
 ```
 
 Choose one planner scope and one destination. Use `skill` for verification practice in `.agents/skills/broccoli-verify/SKILL.md`, `guide` for procedures in `docs/operations.md` or `reference` for design constraints in `docs/architecture.md`. Cite a public report or regression test under `docs`, `apps`, `tests`, `e2e`, `crates` or `src` with its line number. Choose a line stating the result or assertion. The planner checks up to 16 citations and skips missing or changed lines using their stored fingerprint. Use 12–140 characters of plain text. Review the diff and check a matching and unrelated plan before committing. The Markdown bullet doubles as the discovery record. Remove it to retract the lesson.
+
+## Registry index trial
+
+Keep discovery as the default. In seven paired runs, even a warm index added about 10.8 ms per plan. A single CLI invocation has no later call to reuse its entry. Repeated calls still pay for Git revision lookup, reading and hashing the registry, and live access checks. Scope switches and edits require rebuilding the entry. Maintaining a list of recognized skills and stages adds work whenever the registry grows.
+
+Run `node scripts/knowledge-benchmark.mjs` from the harness root. The trial at revision `16b0d64716ec22bfde7641ff21e75d42d7c64cf6e6dcc29bb1c76ce0ff7e4846` used Node 24.18.0 on macOS, Apple M4. One process planned “Add API workflow planning” with API scope and a hint to this guide in a temporary Git checkout populated from harness files. The cold call includes handle creation and primes the warm call. Refresh measures the first indexed call after moving an API skill to UI scope without committing. Discovery ran on each corresponding state. All 35 timed plans matched their untimed discovery controls in full.
+
+| Elapsed milliseconds | 1 | 2 | 3 | 4 | 5 | 6 | 7 | Median |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Discovery | 3.447 | 2.202 | 2.199 | 1.937 | 2.073 | 1.920 | 1.936 | 2.073 |
+| Cold | 17.393 | 13.883 | 14.836 | 13.848 | 14.870 | 13.373 | 14.196 | 14.196 |
+| Warm | 13.402 | 13.138 | 12.249 | 12.965 | 12.019 | 12.888 | 12.179 | 12.888 |
+| Edited discovery | 2.538 | 2.095 | 1.991 | 2.231 | 1.832 | 1.942 | 2.071 | 2.071 |
+| Refresh | 14.874 | 13.809 | 14.032 | 12.885 | 13.930 | 13.035 | 13.340 | 13.809 |
+
+This measures one workload on one machine with a warm filesystem. It excludes process startup and gives no estimate for larger registries or end-to-end CI. For an in-process experiment only, create `const index = knowledgeIndex(root)` for a trusted checkout and call `plan(input, index)` with that root. Only scoped skill identifiers and stage lists survive alongside a digest. Guides, references, lessons, evidence and skill availability are checked again. Drop the handle and call `plan(input)` to resume discovery. Nothing persists on disk.
