@@ -10,7 +10,7 @@ import { taskContext } from "../.agents/scripts/task-context.mjs";
 import { validateUsage } from "../.agents/scripts/usage.mjs";
 import { loadCriteria, observations } from "./mode-evidence.mjs";
 import { recoveryIdentity, validRecovery, confirmed, correction, diagnostic, failureId, qaFormat, retryContext, verificationQA } from "./mode-retry.mjs";
-export { correction, diagnostic, failureId, retryContext };
+export { model, hash, copyFiles, session, correction, diagnostic, failureId, retryContext };
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const model = "gpt-6.3-astra";
@@ -127,14 +127,16 @@ function copyFiles(from, to, files) {
 	for (const file of files) {
 		const path = join(from, file);
 		requireThat(resolve(from, file) === path && path.startsWith(from + "/") &&
-			realpathSync(path) === path && lstatSync(path).isFile());
+			realpathSync(path) === path);
+		const stat = lstatSync(path);
+		requireThat(stat.isFile() && stat.nlink === 1);
 		mkdirSync(dirname(join(to, file)), { recursive: true });
 		writeFileSync(join(to, file), readFileSync(path));
 	}
 }
 
-function setup(dir, fixture, task, mode, row) {
-	const source = join(dir, "source"), project = join(dir, "trial");
+export function prepareInputs(dir, fixture, task, row) {
+	const source = join(dir, "source");
 	mkdirSync(source);
 	const spec = fixture.prepare(task, source);
 	const { files, goal, scope, brief, guide, title = goal } = spec;
@@ -143,6 +145,13 @@ function setup(dir, fixture, task, mode, row) {
 		"Report concise evidence and limitations. Never claim tests you haven't observed."].join("\n");
 	row.input = hash([files.map(f => [f, read(join(source, f))]), title, goal, scope, row.grader]);
 	row.prompt = hash([common, model, "low"]);
+	return { source, spec, common };
+}
+
+function setup(dir, fixture, task, mode, row) {
+	const { source, spec, common } = prepareInputs(dir, fixture, task, row);
+	const { files, goal, scope, brief, title = goal } = spec;
+	const project = join(dir, "trial");
 	run(dir, process.execPath, join(root, "scripts/broccoli.mjs"), "create", "starter");
 	const starter = join(dir, "starter");
 	for (const file of [".agents", ".codex", ".gitignore", "docs", "broccoli.yaml", "AGENTS.md"])
