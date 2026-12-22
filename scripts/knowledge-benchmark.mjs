@@ -1,22 +1,43 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, lstatSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { cpus, tmpdir } from "node:os";
 import { join } from "node:path";
+import { project } from "../.agents/scripts/guidance.mjs";
 import { knowledgeIndex, plan } from "../.agents/scripts/plan.mjs";
 
-const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+const git = (cwd, ...args) => execFileSync("git", args, {
+	cwd, encoding: "utf8",
+	env: { PATH: process.env.PATH, HOME: process.env.HOME, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
+}).trim();
 const registry = ".agents/skill-sources.yaml";
 
-export function fixture() {
+const active = new Set();
+
+export function commitFixture(root) {
+	assert.ok(active.has(root) && project(root).local(".git", true));
+	git(root, "-c", "user.email=test@example.org", "-c", "user.name=Test", "-c", "core.hooksPath=/dev/null",
+		"commit", "--allow-empty", "-qm", "fixture");
+}
+
+export function fixture(source = process.cwd()) {
 	const root = mkdtempSync(join(tmpdir(), "knowledge-"));
-	const cleanup = () => rmSync(root, { recursive: true, force: true });
+	const cleanup = () => {
+		active.delete(root);
+		rmSync(root, { recursive: true, force: true });
+	};
 	try {
-		for (const path of [registry, ".agents/workflows", ".agents/stages", ".codex/agents", ".agents/skills", "docs"])
-			cpSync(path, join(root, path), { recursive: true });
+		for (const path of [registry, ".agents/workflows", ".agents/stages", ".codex/agents", ".agents/skills", "docs"]) {
+			const input = project(source).local(path, path !== registry);
+			assert.ok(input, "Unsafe fixture input " + path);
+			cpSync(input, join(root, path), {
+				recursive: true,
+				filter: file => !lstatSync(file).isSymbolicLink(),
+			});
+		}
 		git(root, "init", "-q");
-		git(root, "-c", "user.email=test@example.org", "-c", "user.name=Test", "-c", "core.hooksPath=/dev/null",
-			"commit", "--allow-empty", "-qm", "fixture");
+		active.add(root);
+		commitFixture(root);
 		return { root, cleanup };
 	} catch (error) {
 		cleanup();
@@ -25,7 +46,13 @@ export function fixture() {
 }
 
 export function benchmark(root, count = 7) {
-	const file = join(root, registry);
+	function target() {
+		assert.ok(active.has(root) && lstatSync(root).isDirectory(), "Expected a disposable fixture");
+		const file = project(root).local(registry);
+		assert.ok(file, "Unsafe fixture registry");
+		return file;
+	}
+	const file = target();
 	const original = readFileSync(file, "utf8");
 	const input = { root, goal: "Add API workflow planning", scope: "api", files: ["docs/adaptive-planning.md"] };
 	const samples = [];
@@ -47,18 +74,18 @@ export function benchmark(root, count = 7) {
 			measure("warm", () => plan(input, index));
 			assert.equal(index.entry, entry);
 			if (!(i % 2)) measure("discovery", () => plan(input));
-			writeFileSync(file, original.replace("scopes: [api]", "scopes: [ui]"));
+			writeFileSync(target(), original.replace("scopes: [api]", "scopes: [ui]"));
 			const edited = plan(input);
 			assert.notDeepEqual(edited.skills, expected.skills);
 			if (i % 2) measure("edited", () => plan(input), edited);
 			measure("refresh", () => plan(input, index), edited);
 			assert.ok(index.entry && index.entry !== entry);
 			if (!(i % 2)) measure("edited", () => plan(input), edited);
-			writeFileSync(file, original);
+			writeFileSync(target(), original);
 			samples.push(row);
 		}
 	} finally {
-		writeFileSync(file, original);
+		writeFileSync(target(), original);
 	}
 	const medians = Object.fromEntries(Object.keys(samples[0]).map(key => {
 		const values = samples.map(row => row[key]).sort((a, b) => a - b);

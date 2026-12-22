@@ -1,11 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, linkSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, linkSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { plan, knowledgeIndex } from "../.agents/scripts/plan.mjs";
-import { fixture, benchmark } from "../scripts/knowledge-benchmark.mjs";
+import { commitFixture, fixture, benchmark } from "../scripts/knowledge-benchmark.mjs";
 
 const registry = ".agents/skill-sources.yaml";
 const marker = "DO_NOT_RETAIN_FIXTURE";
@@ -101,8 +100,7 @@ test("[project-knowledge-index] Repeat planning after project or access changes"
 	run();
 	assert.ok(index.entry && index.entry !== first);
 	const edited = index.entry;
-	execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.org",
-		"-c", "core.hooksPath=/dev/null", "commit", "--allow-empty", "-qm", "next"], { cwd: root });
+	commitFixture(root);
 	run();
 	assert.notEqual(index.entry, edited);
 	compare(index, { root: setup(t).root, ...request });
@@ -181,5 +179,37 @@ test("Index trust stays with the original checkout and failed plans discard entr
 		assert.throws(() => readFileSync(sentinel), { code: "ENOENT" });
 	} finally {
 		process.env.PATH = path;
+	}
+});
+
+test("Fixture skips nested links and isolates registry writes and Git state", t => {
+	const external = setup(t).root;
+	const source = setup(t).root;
+	const ref = readFileSync(join(external, ".git/HEAD"), "utf8").trim().slice(5);
+	const head = () => readFileSync(join(external, ".git", ref), "utf8");
+	const before = head();
+	const outside = join(external, registry);
+	const original = readFileSync(outside, "utf8");
+	symlinkSync(outside, join(source, "docs/redirect.md"));
+	const env = process.env;
+	try {
+		process.env = { ...env, GIT_DIR: join(external, ".git"), GIT_WORK_TREE: external,
+			GIT_INDEX_FILE: join(external, "foreign-index") };
+		const { root, cleanup } = fixture(source);
+		t.after(cleanup);
+		commitFixture(root);
+		assert.equal(existsSync(join(root, "docs/redirect.md")), false);
+		assert.equal(head(), before);
+		assert.equal(existsSync(join(external, "foreign-index")), false);
+		rmSync(join(root, registry));
+		symlinkSync(outside, join(root, registry));
+		assert.throws(() => benchmark(root), /Unsafe fixture registry/);
+		assert.equal(readFileSync(outside, "utf8"), original);
+		assert.throws(() => fixture(root), /Unsafe fixture input/);
+		rmSync(join(source, ".agents"), { recursive: true });
+		symlinkSync(join(external, ".agents"), join(source, ".agents"));
+		assert.throws(() => fixture(source), /Unsafe fixture input/);
+	} finally {
+		process.env = env;
 	}
 });
