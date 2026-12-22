@@ -6,7 +6,7 @@ Record primary test acceptance separately from workflow delivery. The primary ch
 
 Each arm has three tasks, with one observation per task. Parallel execution lanes can overlap and elapsed times include model and command latency. The sample describes the observed runs and cannot establish a causal cost or timing difference.
 
-## Live results
+## Historical results
 
 All 12 submissions passed the matched primary tests with Astra low. Four of nine Harness trials completed delivery. Elapsed time sums individual trial durations, including unsuccessful trials and in-place returns.
 
@@ -29,9 +29,9 @@ Four trials returned from QA for in-place corrections. Two reached delivery, one
 
 The previous replay delivered six of nine Harness trials after retries, using 43 model sessions and 991.48 summed seconds. This run delivered four of nine with 38 sessions and 793.82 summed seconds for the same three Harness arms. Total estimated credits fell from 96.33 to 81.70, while estimated credits per delivery rose from 16.06 to 20.42. The differing retry and gate paths and small sample limit comparisons across runs.
 
-## Reproduce the comparison
+## Reproduce the historical comparison
 
-From the harness checkout containing the evaluation scripts, set absolute paths to the authorized historic fixture module, shared criteria file, and standalone bundled probe. The recorded probe hash covers the entry file only. Run the following in a dedicated shell. The output directory must be new, and the individual JSONL files and summary are retained there.
+From the harness checkout at `c3f39cf`, set absolute paths to the authorized historic fixture module, shared criteria file, and standalone bundled probe. The recorded probe hash covers the entry file only. Run the following in a dedicated shell. The output directory must be new, and the individual JSONL files and summary are retained there.
 
 ```sh
 ABS_FIXTURE=/absolute/path/to/fixtures.mjs
@@ -55,3 +55,9 @@ cat "$ABS_OUTPUT_DIR/cards.jsonl" "$ABS_OUTPUT_DIR/fitness.jsonl" \
 node scripts/cost-report.mjs < "$ABS_OUTPUT_DIR/all.jsonl" \
   > "$ABS_OUTPUT_DIR/summary.json" || exit 1
 ```
+
+## Team precheck cohort
+
+Repeat the historical commands from a checkout containing the Team precheck, with a fresh output directory and the same fixture, criteria, probe, model and effort. Add `--team-precheck` alongside `--criteria`, `--recover` and `--probe` to each of the nine Harness invocations. Run the Plain command as shown above. The policy changes evidence collection for Team alone. When the primary check passes and criteria still have gaps, Team runs the trusted probe once before dispatching its first verification assignment. Solo and Auto use reactive recovery. All required gates, including independent review, still apply. [Evaluation procedure](adaptive-evals.md#collect-team-evidence-before-verification)
+
+The stage and role breakdown attributes model session time, tokens and estimated credits to the stage and role where each session ran. It counts each recorded session once, including declined sessions and sessions superseded during recovery. Session time sums recorded process durations. Trial elapsed time also includes the coordinator's work, such as primary checks and supplemental probes. Missing measurements stay unknown rather than contributing zero. The breakdown uses the same rates as the arm totals and excludes private observations and gate diagnostics.

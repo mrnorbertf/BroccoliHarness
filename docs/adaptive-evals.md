@@ -241,3 +241,9 @@ With criteria enabled, reviewer and contract can report a blocked check on the e
 A second failure ends the trial. Omit `--probe` for defect recovery alone.
 
 The private `recovery.failed` record holds superseded phases and sessions. The main record keeps the shared prefix and current work. Elapsed time covers the entire run and report totals include each session once. Run all three modes with matching criteria, recovery settings and probe contents. Each live trial counts toward its mode even when recovery fails. Only a separate `--retry` run needs the original attempt as a control. Legacy runs without criteria remain comparable with each other. The report omits private observations, criteria text and gate diagnostics. A saved record cannot reopen a cleaned workspace.
+
+### Collect Team evidence before verification
+
+For a matched cohort, add `--team-precheck` to every Solo, Auto and Team invocation. The flag requires `--recover --criteria --probe` and the report compares this policy as part of the cohort controls. Solo and Auto still use the reactive path.
+
+Team uses the trusted probe once for known gaps after the primary check passes and before its first verification assignment. The evaluator accepts valid observations for that candidate revision. Missing or invalid observations remain gaps for the ordinary verification and recovery path. The precheck itself adds no recovery attempt. Assigned owners, required independent review, isolated full CI and delivery gates still apply. See the [matched cost comparison](cost-comparison.md).
