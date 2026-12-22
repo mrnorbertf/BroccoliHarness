@@ -1,6 +1,6 @@
 # Broccoli Platform
 
-BroccoliHarness defines the development process. Broccoli Platform defines shared technical choices for products. BroccoliHarness 0.4.2 provides a working Web → HTTP → Rust slice and checks its contract. The rest of the catalog describes the target architecture. See the [ADRs](decisions.md) for decisions and when to revisit them.
+BroccoliHarness defines the development process. Broccoli Platform defines shared technical choices for products. BroccoliHarness 0.5.0 provides a working Web → HTTP → Rust slice and checks its contract. The rest of the catalog describes the target architecture. See the [ADRs](decisions.md) for decisions and when to revisit them.
 
 ## Repository boundaries
 

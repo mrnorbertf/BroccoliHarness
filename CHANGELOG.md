@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0 - 2026-12-22
+
+### What changed
+
+- **Adaptive planning.** Chat and Workspace use a shared planner to recommend a route, execution mode, roles and verification from the task scope. The workflow records overrides and can replan when risk changes. Eligible small Solo tasks start at implementation. Concurrent workflows share specialist capacity. [Planning guide](docs/adaptive-planning.md)
+- **Acceptance and recovery.** Workflows tie QA evidence to the current attempt and candidate revision. A targeted return sends a failure back to the responsible stage and requires fresh affected checks and independent review. Full isolated CI remains required for integration and release. [QA evidence and recovery](docs/adaptive-runtime.md#qa-evidence-and-targeted-recovery)
+- **Cost comparison.** Across three reduced historical fixtures, all 12 submissions passed the matched primary tests and four of nine Harness trials completed workflow delivery. The report includes failed attempts and recoveries. Credits are estimates from reported token usage. The small sample and reduced checks limit conclusions about cost, timing and full product CI. [Cost per accepted result](docs/cost-comparison.md)
+
+### Upgrading
+
+Finish or stop active runs before switching to 0.5.0. Keep the private journal and worktrees. For an existing project, compare the 0.4.2 and 0.5.0 generated references with the local installation. Transfer the workflow modules together, preserve local gates and approval rules, and run full product CI before integrating. [Adoption guide](.agents/skills/broccoli-adopt/SKILL.md)
+
+To roll back, pause dispatch and stop workers. Preserve edits and both versions' checkpoint history. Restart the previous checkout with its matching checkpoint state and reverify pending candidates before acceptance.
+
 ## 0.4.2 - 2026-12-20
 
 ### What changed
