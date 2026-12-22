@@ -137,6 +137,8 @@ Use `--roles explorer,contract` at start to require a call map and compatibility
 
 In a follow-up on the same three reduced historical tasks, all 12 submissions passed the matched primary checks. Harness deliveries rose from 4/9 to 8/9, and estimated credits per delivery fell from 20.42 to 10.56. Total estimated workflow credits rose from 81.70 to 84.46. The sample was small, verification timing differed and the trials omitted full product CI. [Cost comparison](docs/cost-comparison.md)
 
+An opt-in replay with Sol for read-only diagnosis and design again passed all 12 primary checks. Compared with the Team precheck cohort, estimated Harness credits per delivery fell from 10.56 to 9.18, and summed trial time rose from 828 to 935 seconds. Seven of nine Harness trials delivered, below the prior 8/9. [Planning model comparison](docs/cost-comparison.md#planning-model-cohort)
+
 ## Run an agent from the backlog
 
 From a BroccoliHarness checkout with dependencies installed, start the [optional workspace](docs/monitor-workspace.md) for one trusted project.

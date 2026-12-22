@@ -94,3 +94,36 @@ The observed reduction was in repeated Team verification and supports collecting
 Repeat the [Team precheck cohort](#team-precheck-cohort) with a fresh output directory. Add `--planning-model gpt-6.2-sol` alongside `--criteria`, `--recover`, `--team-precheck` and `--probe` to all nine Harness invocations. Use the same Plain command. The opt-in runs read-only diagnosis and design on GPT-6.2 Sol at low effort and leaves GPT-6.3 Astra at low effort for execution, verification and the Plain controls. Design can reuse a compact, revision-bound diagnosis. The comparison measures the combined change in context and model. [Evaluation procedure](adaptive-evals.md#replay-with-a-planning-model)
 
 Estimate credits per session by multiplying its uncached input, cached input and output tokens by the corresponding rates for its model and dividing by one million. The standard rates per million tokens are 50, 2.5 and 250 credits for Sol and 200, 10 and 1,000 for Astra. Sum every session once, including failed and superseded sessions, and keep affected totals unknown when usage is missing. Compare cost per primary pass and per workflow delivery separately. [ChatGPT rate card](https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business)
+
+### Observed results
+
+The replay used evaluator commit `a339a9c`. All 12 submissions passed the matched primary checks. Seven of nine Harness trials delivered, below the prior cohort's 8/9 delivery floor. Elapsed time sums individual trial durations, and credits include failed and superseded work. Ratios use the Plain arm from this replay.
+
+| Arm | Primary passes | Workflow deliveries | Seconds | Time vs. Plain | Sessions | Est. total credits | Credits per primary pass | Credits vs. Plain | Credits per delivery |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Plain | 3/3 | — | 114.780 | 1.00× | 3 | 8.48 | 2.83 | 1.00× | — |
+| Solo | 3/3 | 3/3 | 272.287 | 2.37× | 11 | 20.55 | 6.85 | 2.42× | 6.85 |
+| Auto | 3/3 | 2/3 | 309.085 | 2.69× | 13 | 21.37 | 7.12 | 2.52× | 10.68 |
+| Team | 3/3 | 2/3 | 353.697 | 3.08× | 15 | 22.33 | 7.44 | 2.63× | 11.16 |
+
+| Task | Plain seconds / credits | Solo seconds / credits | Auto seconds / credits | Team seconds / credits |
+| --- | ---: | ---: | ---: | ---: |
+| Card order | 27.302 / 1.84 | 46.508 / 2.47 | 42.678 / 2.32 | 92.960 / 6.25 |
+| Offline recovery | 57.969 / 4.05 | 99.251 / 7.77 | 117.983 / 8.28 | 111.749 / 6.03 |
+| Settlement receipt | 29.509 / 2.60 | 126.528 / 10.31 | 148.424 / 10.77 | 148.988 / 10.05 |
+
+| Diagnosis and design | Team precheck cohort | Planning model cohort |
+| --- | ---: | ---: |
+| Sessions | 14 | 14 |
+| Est. credits | 24.07535 | 6.93499 |
+| Summed session time (ms) | 197,481 | 220,655 |
+| Uncached input tokens | 94,081 | 100,572 |
+| Cached input tokens | 291,715 | 385,256 |
+| Output tokens | 2,342 | 3,773 |
+| Completed model commands | 10 | 13 |
+
+Design reused the compact finding in all five trials that ran diagnosis. Planning credits fell by 71%, while summed planning session time increased by 12% and token and command counts rose. Applying Astra rates to the replay's planning tokens gives 27.73996 credits. That figure is a rate calculation on the observed Sol usage. An Astra rerun could use a different number of tokens.
+
+Across the nine Harness trials, estimated workflow credits fell from 84.46132 to 64.24983 and credits per delivery fell from 10.56 to 9.18. Summed trial time rose from 828.013 to 935.069 seconds. Solo gained a delivery. Auto and Team both stopped at QA on offline recovery with a reset stale-state concern despite positive supplemental probe evidence. The concern remained unresolved and the runs did not establish a defect. Both trials stopped before independent review, so part of the measured cost change reflects different gate paths.
+
+The replay combined a change in model with a change in context. The small sample and differences in gate paths, model output and trial conditions limit causal conclusions. The replay missed the delivery floor, so the planning model remains opt-in.
