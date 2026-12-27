@@ -48,7 +48,7 @@ case "$1" in
     [ ! -f "$FIXTURE_FAIL_FULL" ] || exit 1
     printf '%s\n' '${requiredFullChecks("product", project, {}).map(name =>
 		JSON.stringify({ name, durationMs: 1, status: "passed" })).join("\n")}' >> "$BROCCOLI_CHECK_TIMINGS_FILE";;
-  spec:validate) echo spec >> "$FIXTURE_LOG"; [ ! -f "$FIXTURE_FAIL_FOCUSED" ];;
+  artifacts:validate) echo artifacts >> "$FIXTURE_LOG"; [ ! -f "$FIXTURE_FAIL_FOCUSED" ];;
   roadmap) echo roadmap >> "$FIXTURE_LOG"; sleep 0.3;;
   *) exit 2;;
 esac
@@ -99,13 +99,13 @@ process.exitCode = failed ? 1 : 0;
 
 	if (partial) {
 		writeFileSync(failFocused, "");
-		rejects("verify", "Fail OpenSpec");
+		rejects("verify", "Fail Artifacts");
 		const cold = history().at(-1);
 		run("resume", "Retry failed lane");
 		rejects("verify", "Fail again");
 		const retry = history().at(-1);
 		t.diagnostic("Cold " + cold.verification.durationMs + " ms, failed retry " + retry.verification.durationMs + " ms");
-		assert.deepEqual(traces().sort(), ["roadmap", "spec", "spec"]);
+		assert.deepEqual(traces().sort(), ["artifacts", "artifacts", "roadmap"]);
 		const reused = retry.verification.steps.find(step => step.name === "Roadmap");
 		assert.equal(reused.status, "reused");
 		assert.equal(reused.sourceEvidence, cold.evidence);
@@ -117,7 +117,7 @@ process.exitCode = failed ? 1 : 0;
 		run("resume", "Retry recovered lane");
 		run("verify", "Pass remaining checks");
 		assert.equal(traces().filter(line => line === "roadmap").length, 2);
-		assert.equal(history().at(-1).verification.steps.find(step => step.name === "OpenSpec").status, "passed");
+		assert.equal(history().at(-1).verification.steps.find(step => step.name === "Artifacts").status, "passed");
 		return;
 	}
 
@@ -191,6 +191,11 @@ test("a generated web feature cannot deliver a README as its implementation", t 
 	const task = join(project, ".work", "trees", id);
 	const command = (status, action, ...args) => run(project, process.execPath, [workflow, action, id, ...args], status);
 	command(0, "start", "feature", "Add a task on Enter", "--scope", "web,ui", "--size", "large");
+	const change = join(task, "changes", id);
+	mkdirSync(change, { recursive: true });
+	writeFileSync(join(change, "proposal.md"), "## Goal\nCreate a task.\n## Why\nSave time.\n## Approach\nSubmit on Enter.\n");
+	writeFileSync(join(change, "design.md"), "# Design\nTrim the title on submit per the [proposal](proposal.md).\n");
+	writeFileSync(join(change, "ux.md"), "# UX\nKeep focus per the [proposal](proposal.md) and [design](design.md).\n");
 	for (const stage of ["discovery", "requirements", "design", "implement"])
 		command(0, "pass", "ok", ...(stage === "design" ? ["--ds", "ok"] : []));
 	writeFileSync(join(task, "README.md"), "Add a task on Enter.\n");

@@ -11,7 +11,7 @@
 ## 3. Evaluation
 
 - [x] 3.1 Implement matched run accounting and reject incomplete or failed delivery.
-- [x] 3.2 Run comparable live tasks in Solo, Auto and Team and document observed outcomes and limits. The trials covered nine case and mode pairings and three retries. Eight pairings delivered and one still failed at the QA gate after a retry. See [Historical bugfix mode comparison](../../../../docs/adaptive-evals.md#historical-bugfix-mode-comparison).
+- [x] 3.2 Run comparable live tasks in Solo, Auto and Team and document observed outcomes and limits. The trials covered nine case and mode pairings and three retries. Eight pairings delivered and one still failed at the QA gate after a retry. See [Historical bugfix mode comparison](../../../../../docs/adaptive-evals.md#historical-bugfix-mode-comparison).
 
 ## 4. Integration
 

@@ -1,6 +1,6 @@
 # BroccoliHarness
 
-See [stage cards and Codex execution](docs/workflow-architecture.md) and [npm adoption](docs/npm-adoption.md).
+See [linked artifacts and Graphify](docs/artifacts.md), [stage cards and Codex execution](docs/workflow-architecture.md) and [npm adoption](docs/npm-adoption.md).
 
 Generate a standalone **React + Rust** project and give your coding agent a way to carry a change from a request to a verified handoff. The app, instructions, tests and task history live in the project. You can close this repository after generation.
 
@@ -15,9 +15,10 @@ Follow one request from the [React button](templates/product/apps/web/src/main.t
 
 ## Run the starter
 
-Use Node 24.18+, pnpm 11.25.0 and Rust 1.98.0 with Cargo, rustfmt and Clippy on your PATH. On macOS or Linux, start in the BroccoliHarness root with a fresh destination.
+Use Node 24.18+, pnpm 11.25.0 and Rust 1.98.0 with Cargo, rustfmt and Clippy on your PATH. Install the pinned Graphify tool with uv for local artifact checks and ensure its executable is on PATH. On macOS or Linux, start in the BroccoliHarness root with a fresh destination.
 
 ```sh
+uv tool install graphifyy==0.8.25
 pnpm install --frozen-lockfile
 pnpm broccoli create garden --out ../garden
 cd ../garden
@@ -54,7 +55,7 @@ pnpm broccoli create --config examples/reading-list.yaml --out ../reading-list-p
 
 - **Work in chat.** Ask [`$broccoli-create`](.agents/skills/broccoli-create/SKILL.md) to compare designs for a new product. For an existing repo, use [`$broccoli-adopt`](.agents/skills/broccoli-adopt/SKILL.md) to preserve local rules and review conflicts.
 
-**Generated today** · React, TypeScript, Vite, Base UI and Tailwind, plus Axum, Tokio, Utoipa, OpenAPI, OpenSpec, lockfiles and CI. Optional modules, native clients, Graphify and deployment profiles are [plans](docs/platform.md). Generation leaves Git initialization, external integrations and infrastructure provisioning to you.
+**Generated today** · React, TypeScript, Vite, Base UI and Tailwind, plus Axum, Tokio, Utoipa, OpenAPI, linked artifacts, lockfiles and CI. Optional modules, native clients, repository-wide indexing and deployment profiles are [plans](docs/platform.md). Generation leaves Git initialization, external integrations and infrastructure provisioning to you.
 
 </details>
 
@@ -66,7 +67,7 @@ In the generated project, fill in `docs/project-profile.md` and run `pnpm roadma
 
 > Use the Broccoli adaptive workflow. Replace the draft first scenario with `add-task`. A user can type a title and press Enter to add a task. Reject blank titles. If the response is lost, retrying must leave exactly one row. Show me the test that proves it.
 
-The lead uses the same ID in [the roadmap](docs/harness.md#roadmap), the workflow and the OpenSpec change. After a break, ask the next agent to resume `add-task`. It can inspect the recorded stage and compare earlier results with the current files.
+The lead uses the same ID in [the roadmap](docs/harness.md#roadmap), the workflow and the change directory. For this interface, run `pnpm artifacts init add-task --ui` once in the task tree printed by start. The proposal explains the goal, its motivation and the chosen approach. The design describes the technical solution. The UX document defines how the interface looks and behaves. After a break, ask the next agent to resume `add-task`. It can inspect the recorded stage and compare earlier results with the current files.
 
 **Prefer the terminal?** In the project’s `ROADMAP.md`, replace the draft under **Next** with the line below. Preview the plan, then start the task once. Give the resulting ID to your agent. The CLI records the task. Your agent client runs the work.
 
@@ -81,7 +82,7 @@ pnpm workflow start add-task adaptive "$goal" --scope api,web,ui
 pnpm workflow status add-task
 ```
 
-In 0.7.0, start with [adaptive planning](docs/adaptive-planning.md) by default. It recommends a route, size and mode based on scope and risk. A solo developer can use any mode. For an explicit choice, add the same flags to both commands, such as `--mode team --source owner`.
+In 0.8.0, start with [adaptive planning](docs/adaptive-planning.md) by default. It recommends a route, size and mode based on scope and risk. A solo developer can use any mode. For an explicit choice, add the same flags to both commands, such as `--mode team --source owner`.
 
 | Route | What the agent does first | Where it ends |
 | --- | --- | --- |
@@ -90,7 +91,7 @@ In 0.7.0, start with [adaptive planning](docs/adaptive-planning.md) by default. 
 | [Improvement](.agents/workflows/improvement.yaml) | Measure a baseline | Comparison against the baseline |
 | [Research](.agents/workflows/research.yaml) | Gather sources and compare options | Findings and an experiment |
 
-For small application changes, give the test a title such as `[add-task] Reject blank titles`. The ordinary verification run attaches the result to the task. If you already use OpenSpec, match each scenario title. See [scenario evidence](docs/harness.md#scenario-evidence).
+For small application changes, give the test a title such as `[add-task] Reject blank titles`. The ordinary verification run attaches the result to the task. For a linked change, match each proposal scenario title after the task prefix. See [scenario evidence](docs/harness.md#scenario-evidence).
 
 ## Research and verification reports
 
@@ -172,11 +173,11 @@ Run `pnpm workflow handoff add-task --qa` and share the output with QA. It lists
 
 ## Work on BroccoliHarness itself
 
-Run these in the **harness root**. OpenSpec 2.4.1 is pinned in both repositories. Use `pnpm exec openspec` from the one you are working in.
+Run these in the **harness root**. Use `pnpm artifacts:validate` to check the linked documents and `pnpm artifacts graph ID` to inspect one change in its checkout.
 
 | Command | What it checks |
 | --- | --- |
-| `pnpm check` | Strict OpenSpec validation, generation, profile conflicts, links, roles, workflows, recovery and Workspace tests and build |
+| `pnpm check` | Graphify artifact validation, generation, profile conflicts, links, roles, workflows, recovery and Workspace tests and build |
 | `pnpm check:ci` | All of the above plus a clean temporary project, dependency installation, builds and headless Chromium tests for the app and monitor |
 | `pnpm skills:check` and `pnpm roles:check` | Local provenance and pinned upstream snapshots |
 | `pnpm skills:updates` and `pnpm roles:updates` | Upstream changes on GitHub, leaving local adaptations untouched |

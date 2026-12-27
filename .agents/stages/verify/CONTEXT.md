@@ -14,6 +14,8 @@ In Team mode, check known gaps once on the green candidate before assigning veri
 
 Before assigning QA, share `pnpm workflow handoff ID --qa` for current scenario evidence and gaps. For [targeted recovery](../../../docs/adaptive-runtime.md#qa-evidence-and-targeted-recovery), return missing evidence to verify and confirmed defects to implement. Investigate uncertain findings first. Repeat independent review and isolated verification with `--full`.
 
+For linked changes, inspect `pnpm artifacts graph ID` in the task tree. Check that the design addresses the proposal and that the UI follows the approved UX states. A valid graph proves linkage only.
+
 Check the [scenario evidence](../../../docs/harness.md#scenario-evidence) against the actual assertions. Use a manual exception only for a real observation that cannot be automated. Never turn a missing automated test into a manual claim.
 
 Inspect the [report](../../../docs/harness.md#workflow-reports) from each verification attempt. Match the screenshots and annotations to the acceptance criteria. Explain missing evidence and repeat affected checks when needed.

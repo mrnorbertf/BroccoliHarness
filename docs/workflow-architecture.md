@@ -1,6 +1,6 @@
 # Stage cards and context reconstruction
 
-**BroccoliHarness 0.6.0 · December 2026.** The local Codex runner is an explicit execution option. This guide separates executable behavior from future work.
+**BroccoliHarness 0.8.0.** The local Codex runner is an explicit execution option. This guide separates executable behavior from future work.
 
 ## Run from the project root
 
@@ -19,7 +19,9 @@ node .agents/scripts/workflow.mjs start preview-home adaptive "Build the homepag
 node .agents/scripts/workflow.mjs card preview-home
 ```
 
-Continue an active task with `node .agents/scripts/workflow.mjs run ID`. Keep the initiating checkout for commands. Inside the registered tree workers can read project instructions, source and their packet. The CLI blocks recursive workflow writes from marked workers. This guard prevents mistakes, and is not a security sandbox. Run only trusted projects. Research uses the initiating checkout read-only. Work requiring approval must stop for the existing approval process.
+A UI task needs the proposal, design and UX document. The lead can run `pnpm artifacts init preview-home --ui` once in the task tree after starting manually, then save the agreed drafts as stages progress. Graphify validates the proposal at requirements and the completed links at design. See [linked artifacts](artifacts.md).
+
+Continue an active task with `node .agents/scripts/workflow.mjs run ID`. Keep the initiating checkout for commands. Inside the registered tree workers can read project instructions, source and their packet. The CLI blocks recursive workflow writes from marked workers. This guard prevents mistakes. Use a separate security sandbox when needed. Run only trusted projects. Research uses the initiating checkout read-only. Work requiring approval must stop for the existing approval process.
 
 | Control | Effect |
 | --- | --- |
@@ -65,7 +67,7 @@ A **stage card** describes one unit of work. The workflow defines its contract. 
 | Outputs | Expected artifacts, decision rationale, known omissions, evidence for each exit criterion |
 | Outcome | Accepted, returned for correction, or blocked, with reason and next permitted action |
 
-A card can reference existing OpenSpec files, code, tests, and reports. A small change may need only a checkpoint entry and a test result. Avoid copying documents into every card.
+A card can reference [linked change documents](artifacts.md), code, tests and reports. The proposal owns scenarios. The design owns technical decisions. The UX document owns visual and interaction decisions for UI work. A small change may need only a checkpoint entry and a test result. Avoid copying documents into every card.
 
 ```mermaid
 flowchart LR
@@ -87,10 +89,10 @@ The planner selects only necessary steps, preserving mandatory checks. This exam
 
 | Stage | Selected input | Durable output and exit check |
 | --- | --- | --- |
-| Discover and specify | Request, existing routes, audience, analysis guidance | Proposal and scenarios identify the action, destination, and acceptance conditions |
-| Design | Accepted requirements, design system, accessibility guidance | Design records responsive states, focus behavior, dependencies, and tradeoffs |
-| Plan | Requirements, design and planning skills | Tasks map each scenario to an implementation and a check |
-| Implement | Tasks, applicable design excerpts, UI skills, relevant source | Candidate changes and focused test results identify the exact revision tested |
+| Discover and specify | Request, existing routes, audience, analysis guidance | `proposal.md` explains the user need, choice of destination and observable registration outcome |
+| Design | Accepted requirements, design system, accessibility guidance | `design.md` links to the proposal and specifies the route and dependencies. `ux.md` links to both and describes layout, focus and responsive states |
+| Plan | Requirements, design and planning skills | A plan in the technical design maps scenarios to implementation steps and checks |
+| Implement | Plan, applicable design excerpts, UI skills, relevant source | Candidate changes and focused test results identify the exact revision tested |
 | Verify | Original criteria, integrated candidate, verification guidance | Recorded keyboard, navigation, viewport, accessibility and required CI results |
 | Deliver | Accepted candidate and evidence | User receives the outcome, limitations, and location of the work |
 
@@ -138,7 +140,7 @@ codex exec --ephemeral --sandbox read-only --json \
   < "$attempt/packet.md" > "$attempt/events.jsonl"
 ```
 
-The runner sets the working directory to the task worktree. Read-only probes return proposals in their summaries. Only the discovery lead and implementation owner on product routes are eligible to write in the task tree. A read-only role always wins. The analyst and architect return drafts in their cards. If a change requires saving a formal OpenSpec document, pause for the lead to materialize it and reconcile the checkpoint before continuing. OpenSpec-only instructions are advisory inside that sandbox. The runner checks existing proposal and specification fingerprints after design, and existing OpenSpec inputs except tasks.md after implementation. Implementation requires scoped write access. Never broaden permissions to get past a blocked step. Ephemeral mode controls session persistence. Starting a fresh invocation supplies the history boundary. A valid JSON response still needs artifact checks and actual acceptance evidence.
+The runner sets the working directory to the task worktree. Read-only probes return proposals in their summaries. Only the discovery lead and implementation owner on product routes are eligible to write in the task tree. A read-only role always wins. The analyst and architect return drafts in their cards. The lead saves approved documents in the task tree and validates their links with Graphify. If a read-only worker needs a missing decision, return a blocker. Reconcile changed inputs at the owning stage before continuing. Preserve the approved proposal during design and the linked documents during implementation. Implementation requires scoped write access. Never broaden permissions to get past a blocked step. Ephemeral mode controls session persistence. Starting a fresh invocation supplies the history boundary. A valid JSON response still needs artifact checks and actual acceptance evidence.
 
 The worker entry instructions must explicitly recognize an existing assignment so a worker does not start another planner or runner. Keep project policies intact. A worker cannot delegate recursively, change the route, approve itself or write workflow state. Enforce sensitive boundaries with permissions and independent validation. Record actual executor settings, stage duration and usage when available.
 

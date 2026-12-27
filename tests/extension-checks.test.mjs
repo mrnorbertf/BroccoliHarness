@@ -18,7 +18,7 @@ function fixture(t, npm = false) {
 			"check:ci": "node .agents/scripts/preflight.mjs --run check:ci:project",
 			"check:project": "node .agents/scripts/check-runner.mjs product check",
 			"check:ci:project": (npm ? "" : "pnpm check:project && ") + "node .agents/scripts/check-runner.mjs product ci",
-			"spec:validate": "spec", roadmap: "roadmap", plan: "plan", workflow: "workflow",
+			"artifacts:validate": "validate", roadmap: "roadmap", plan: "plan", workflow: "workflow",
 			test: "test", lint: "lint", build: "build",
 		},
 	};
@@ -58,7 +58,7 @@ test("[extension-layer] Resolve npm checks from project data only", t => {
 	save(profile);
 	assert.equal(standardProject(pkg), "product");
 	validateChecks(cwd);
-	assert.deepEqual(requiredFullChecks("product", cwd, {}), ["spec:validate", "Roadmap", "lint", "test"]);
+	assert.deepEqual(requiredFullChecks("product", cwd, {}), ["Artifacts", "Roadmap", "lint", "test"]);
 	assert.throws(() => checkBatches("product", "ci", [], cwd, { ONLY_FILE: "x" }), /unset/);
 	assert.ok(checkBatches("product", "focused", ["web"], cwd, {}).flat(2).some(step => step.name === "build"));
 	for (const change of [{ ci: [] }, { check: [[["unknown"]]] }, { ci: [[["check:project"]]] },
@@ -92,7 +92,7 @@ test("[extension-layer] Preserve baseline check evidence when an extension drops
 	save({ check: [[["lint"]]], ci: [[["lint"]]] });
 	writeFileSync(join(cwd, "npm"), `#!/bin/sh
 if [ "$*" = "ci --no-audit --no-fund" ]; then exit 0; fi
-for name in spec:validate Roadmap lint; do
+for name in Artifacts Roadmap lint; do
   echo "{\\"name\\":\\"$name\\",\\"durationMs\\":1,\\"status\\":\\"passed\\"}"
 done > "$BROCCOLI_CHECK_TIMINGS_FILE"
 `, { mode: 0o755 });
@@ -112,4 +112,20 @@ done > "$BROCCOLI_CHECK_TIMINGS_FILE"
 		assert.throws(() => validateChecks(cwd), /Missing .broccoli/);
 		assert.equal(verify().kind, "failed");
 	} finally { process.chdir(before); }
+});
+
+test("upgrading a project with an older package runs the managed artifact validator", t => {
+	for (const npm of [false, true]) {
+		const { cwd, pkg, put, save } = fixture(t, npm);
+		delete pkg.scripts["artifacts:validate"];
+		pkg.scripts["spec:validate"] = "exit 1";
+		put("package.json", pkg);
+		if (npm) save({ check: [[["lint"]]], ci: [[["test"]]] });
+		validateChecks(cwd);
+		for (const mode of ["check", "quick", "focused"]) {
+			const gate = checkBatches("product", mode, mode === "focused" ? ["docs"] : [], cwd, {}).flat(2)[0];
+			assert.deepEqual(gate, { name: "Artifacts", file: process.execPath,
+				args: [".agents/scripts/artifacts.mjs", "validate"] });
+		}
+	}
 });

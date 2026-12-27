@@ -6,6 +6,8 @@ Keep the generated Broccoli workflow modules unchanged. List the product's check
 {
   "packageManager": "npm@11.16.0",
   "scripts": {
+    "artifacts": "node .agents/scripts/artifacts.mjs",
+    "artifacts:validate": "node .agents/scripts/artifacts.mjs validate",
     "check": "node .agents/scripts/preflight.mjs --run check:project",
     "check:project": "node .agents/scripts/check-runner.mjs product check",
     "check:ci": "node .agents/scripts/preflight.mjs --run check:ci:project",
@@ -27,9 +29,11 @@ Create `.broccoli/checks.json` with the following structure. To migrate a 0.6 pr
 }
 ```
 
-Merge the example with the existing scripts. Define each referenced script and provide `spec:validate`, `roadmap`, `workflow`, and `plan`. For each of `check` and `ci`, the outer array holds ordered batches. Each batch contains parallel lanes. Each lane runs named npm scripts in order. The example runs lint and tests concurrently in CI, waits for both, then builds and runs browser tests. The CI list stands on its own. Include every mandatory check there once. The runner adds OpenSpec, roadmap and applicable Markdown checks automatically. Never include a script that starts the check runner recursively.
+Merge the example with the existing scripts. Define each referenced script and provide `artifacts:validate`, `roadmap`, `workflow`, and `plan`. For each of `check` and `ci`, the outer array holds ordered batches. Each batch contains parallel lanes. Each lane runs named npm scripts in order. The example runs lint and tests concurrently in CI, waits for both, then builds and runs browser tests. The CI list stands on its own. Include every mandatory check there once. The runner adds artifact validation, roadmap and applicable Markdown checks automatically. Never include a script that starts the check runner recursively.
 
 Focused and quick groups list ordered scripts. Keep builds ahead of integrated browser checks. The optional reporters forward scenario collection flags to Vitest or Playwright. The optional `requireUnset` list rejects partial-suite overrides during CI. Missing groups and unknown scripts fail closed. Candidate verification runs `npm ci` in the isolated checkout and checks full evidence against the union of the baseline and candidate inventories. Removing a required script from the candidate profile cannot make its missing result pass. Keep the original gate active while introducing a replacement.
+
+Run `uv tool install graphifyy==0.8.25` in development and CI. Keep the executable on PATH. Follow the [artifact guide](artifacts.md) with `npm run artifacts -- init ID`, `npm run artifacts:validate` and `npm run artifacts -- graph ID`.
 
 Use `npm run workflow --` in place of `pnpm workflow` and `npm run roadmap --` in place of `pnpm roadmap`. Keep arguments after the separator. Validate the installed profile with `npm run preflight`, `npm run workflow -- check`, and `npm run roadmap -- check`. Exercise failure, recovery and frozen installation in a disposable checkout before switching live tasks.
 

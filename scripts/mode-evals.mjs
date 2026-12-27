@@ -188,10 +188,14 @@ function setup(dir, fixture, task, mode, row) {
 		workflow: "node .agents/scripts/workflow.mjs", "check:ci": "node boundary.mjs",
 	} }));
 	put("ROADMAP.md", read(join(starter, "ROADMAP.md")).replace(/^- `first-scenario`.*$/m, "").replace("## Now", "## Now\n\n- `trial` " + goal));
-	put("openspec/changes/trial/specs/trial/spec.md", [
-		"## MODIFIED Requirements", "### Requirement: " + title, brief, "#### Scenario: " + title,
-		"- **WHEN** the reported operation is repeated", "- **THEN** " + brief, "",
+	put("changes/trial/proposal.md", [
+		"## Goal", goal, "", "## Why", brief, "",
+		"## Approach", "Exercise the reported operation at the public boundary.", "",
+		"### Scenario: " + title, brief, "",
 	].join("\n"));
+	put("changes/trial/design.md", "# Boundary\n\n[Proposal](proposal.md)\n\nLimit the fix to " + files.join(", ") + ".\n");
+	if (scope.split(",").includes("ui"))
+		put("changes/trial/ux.md", "# Interaction\n\n[Proposal](proposal.md) · [Design](design.md)\n\n" + brief + "\n");
 	put("boundary.mjs", read(join(root, "tests/fixtures/title-ci.mjs")));
 	put("tests/boundary.test.mjs", `
 import { test } from "node:test";

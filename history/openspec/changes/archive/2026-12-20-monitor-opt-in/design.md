@@ -1,6 +1,6 @@
 ## Context
 
-See [the approved architecture](../../../docs/monitor-workspace.md). The service runs outside the product. It reads the selected project and invokes its own workflow CLI only after an authenticated action.
+See [the approved architecture](../../../../../docs/monitor-workspace.md). The service runs outside the product. It reads the selected project and invokes its own workflow CLI only after an authenticated action.
 
 ## Goals / Non-Goals
 

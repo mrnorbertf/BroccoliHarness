@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { basename, join, relative, resolve } from "node:path";
 import test from "node:test";
 import { parse } from "yaml";
+import { loadProfile, plan } from "../.agents/scripts/profile.mjs";
 import { route } from "../.agents/scripts/tasks.mjs";
 
 const read = (path) => readFileSync(path, "utf8");
@@ -36,6 +37,9 @@ test("generation copies only the manifest, even with local agent files", (t) => 
 	const expected = read("templates/files.txt").trim().split("\n");
 	assert.deepEqual(output.sort(), [...expected, "broccoli.yaml", ".agents/VERSION", ".agents/managed.json"].sort());
 	const cwd = join(dir, "pilot");
+	assert.equal(output.some(file => file.startsWith("openspec/")), false);
+	for (const file of ["proposal.md", "design.md", "ux.md"])
+		assert.ok(output.includes("changes/project-health/" + file));
 	const check = () => execFileSync(process.execPath, [".agents/scripts/workflow.mjs", "check"], {
 		cwd, stdio: "pipe",
 	});
@@ -73,20 +77,36 @@ test("handoff example can be opened with workflow status", (t) => {
 	assert.match(result, /stage: verify/);
 });
 
-test("harness and product run the same pinned strict OpenSpec check", () => {
+test("harness and product run the same linked artifact check", () => {
 	const root = JSON.parse(read("package.json"));
 	const product = JSON.parse(read("templates/product/package.json"));
-	const version = root.devDependencies["@fission-ai/openspec"];
-	assert.match(version, /^\d+\.\d+\.\d+$/);
-	assert.equal(version, product.devDependencies["@fission-ai/openspec"]);
 	for (const pkg of [root, product]) {
-		assert.equal(pkg.scripts["spec:validate"], "openspec validate --all --strict --no-interactive");
+		assert.equal(pkg.devDependencies["@fission-ai/openspec"], undefined);
+		assert.equal(pkg.scripts["spec:validate"], undefined);
+		assert.equal(pkg.scripts.artifacts, "node .agents/scripts/artifacts.mjs");
+		assert.equal(pkg.scripts["artifacts:validate"], "node .agents/scripts/artifacts.mjs validate");
 		assert.equal(pkg.scripts.check, "node .agents/scripts/preflight.mjs --run check:project");
 		assert.equal(pkg.scripts["check:ci"], "node .agents/scripts/preflight.mjs --run check:ci:project");
 		assert.ok(pkg.scripts["check:ci:project"].split(" && ").includes("pnpm check:project"));
 		const runner = "node .agents/scripts/check-runner.mjs " + (pkg === root ? "harness" : "product");
 		assert.equal(pkg.scripts["check:project"], runner + " check");
 		assert.equal(pkg.scripts["check:ci:project"], "pnpm check:project && " + runner + " ci");
-		assert.match(read(".agents/scripts/check-inventory.mjs"), /"spec:validate"/);
+		assert.match(read(".agents/scripts/check-inventory.mjs"), /"artifacts:validate"/);
 	}
+});
+
+test("Graphify is a required part of every product profile", () => {
+	const config = parse(read("examples/minimal.yaml"));
+	assert.equal(plan(config).graphify,"required");
+	assert.throws(() => plan({ ...config, harness: { graphify: false } }), /harness.graphify/);
+});
+
+test("legacy profiles retire the old validator without rewriting the consumer file", t => {
+	const path = join(scratch(t), "broccoli.yaml");
+	const input = "product: pilot\nharness:\n  openspec: true\n  graphify: false\n";
+	writeFileSync(path, input);
+	const {config, result} = loadProfile(path);
+	assert.deepEqual(config.harness, {});
+	assert.equal(result.graphify, "required");
+	assert.equal(read(path), input);
 });

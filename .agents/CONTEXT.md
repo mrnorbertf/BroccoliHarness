@@ -15,6 +15,12 @@ The [lead](../.codex/agents/lead.toml) controls transitions. Load only the curre
 
 Read [broccoli-roadmap](skills/broccoli-roadmap/SKILL.md) and [ROADMAP.md](../ROADMAP.md) before starting. Compare `pnpm roadmap` with the request. Put significant new work in Now with an acceptance criterion. Reuse an existing goal ID for planned work. Before verify, check the criterion and prerequisites. At deliver and findings, report what changed and what is now available. See the [roadmap format](../docs/harness.md#roadmap).
 
+## Linked artifacts
+
+Use [linked artifacts](../docs/artifacts.md) for material changes. In the task tree the lead runs `pnpm artifacts init ID`, adding `--ui` for interfaces. Record the goal, problem, choice and scenarios in `changes/ID/proposal.md`. Link back to it from the planned technical solution in `design.md`. For interfaces, link `ux.md` to both documents and describe the planned visual states. Small local edits can use the checkpoint and a focused test.
+
+Run `pnpm artifacts:validate` before verification. Inspect `pnpm artifacts graph ID` for the current links. Graphify runs locally for artifact checks. Source indexing and hooks require separate approval. Keep the Markdown files in place after delivery so their paths remain stable.
+
 ## Task scopes
 
 For product or harness changes, pass relevant scopes after the goal, such as `--scope api,web,ui`. Combine with `--mode` as needed. Stage transitions and status print local skill paths. Open applicable skills and give the implementer their paths and acceptance criteria. The CLI prints guidance without launching agents or executing tests and external instructions.
@@ -60,11 +66,14 @@ For approved persistent test sign-in, use one separate agent profile per project
 
 Use the `ui` scope and apply the [design system](skills/broccoli-tailwind-design-system/SKILL.md) and [accessibility](skills/broccoli-better-accessibility/SKILL.md) on each stage of UI work, including investigations, fixes, tools, and templates. Start with each surface's DESIGN.md and tokens. For harness tools use the [monitor guide](dashboard/DESIGN.md). If there is no guide, record decisions from existing components and theme before implementing.
 
-At design, or findings for research, record the guide, tokens, components, and states in `--ds`. At verify, include actual keyboard, narrow and wide layouts, motion, failure, and recovery checks.
+For UI implementation, the lead runs `pnpm artifacts init ID --ui` once in the task tree and saves the visual plan in `ux.md`. At design, or findings for research, record the guide, tokens, components, and states in `--ds`. At verify, include actual keyboard, narrow and wide layouts, motion, failure, and recovery checks.
 
 ```sh
 pnpm workflow start filter-status feature "Choose a status" --scope web,ui
+# After discovery, the proposal and requirements approval, complete both plans in the task tree.
+# Return to the initiating checkout at design.
 pnpm workflow pass filter-status "Filter design ready" --ds "DESIGN.md, leaf and paper, Base UI RadioGroup, selection and focus"
+# After the implementation pass and required assignments, verify the integrated candidate.
 pnpm workflow verify filter-status "Filters verified" --ds "Chromium 390/1440, Tab and arrows, network failure and recovery, reduced motion"
 ```
 
@@ -92,7 +101,7 @@ Accept verified reports with `pnpm workflow finish ID AGENT_ID "Result"`. To can
 
 ## Commands
 
-Use one workflow ID per task, matching OpenSpec when present. Maintain one checkpoint writer from the project root. For a small local bugfix after reproducing the issue, use the following sequence. Include the real scope and adapt the evidence to the task.
+Use one workflow ID per task, matching the change directory when present. Maintain one checkpoint writer from the project root. For a small local bugfix after reproducing the issue, use the following sequence. Include the real scope and adapt the evidence to the task.
 
 ```sh
 pnpm workflow start fix-retry bugfix "Prevent duplicates on retry" --mode solo --size small --scope backend
@@ -105,9 +114,9 @@ pnpm workflow pass fix-retry "Retry creates one record"
 
 Follow the actual stage if the project retains additional checks. If new risks emerge, use `back` to revisit design or requirements and restore planning. Keep existing tasks on their recorded route. The CLI prints the next step and writes the report automatically.
 
-Run workflow, roadmap and feedback commands from the initiating checkout. Give each writer the [task worktree](../docs/harness.md#task-worktrees) shown by start or status. Edit source and OpenSpec there and run focused tests there. Use `--worktree off` at start to continue existing local edits in place. After an authorized external merge run `pnpm workflow cleanup ID`. Never force removal of a task tree.
+Run workflow, roadmap and feedback commands from the initiating checkout. Give each writer the [task worktree](../docs/harness.md#task-worktrees) shown by start or status. Edit source and linked artifacts there and run focused tests there. Use `--worktree off` at start to continue existing local edits in place. After an authorized external merge run `pnpm workflow cleanup ID`. Never force removal of a task tree.
 
-- `pass ID "Result, evidence, and next action"` advances after the exit criteria are met. For a small design, give a brief rationale. Keep requirements and tasks in OpenSpec.
+- `pass ID "Result, evidence, and next action"` advances after the exit criteria are met. For a small design, give a brief rationale. Keep requirements in the proposal and implementation order in the design.
 - `reclassify ID "Reason"` moves a bugfix before deliver to feature discovery. It keeps ID, history, mode, roles, and scope. Restart assignments.
 - `block ID "Reason and resolution"` stops advancement. `resume ID "Resolved cause"` unblocks the current stage. `back ID STAGE "Changed input"` revisits a stage while preserving history.
 - At verify, run `pnpm workflow verify ID "Environment, additional checks, and evidence"`. The [verification policy](../docs/harness.md#verification-levels) selects focused checks or full CI. Append `--full` for material risks, releases and unrecognized dependencies. During implementation the lead can use `pnpm workflow quick ID` for early feedback or `pnpm workflow focused ID` for an isolated reusable result. Skip duplicate check and CI runs. On failure, return to implement or fix the environment and retry before claiming acceptance.

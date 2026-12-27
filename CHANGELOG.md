@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0
+
+- Replace OpenSpec with a proposal, technical design and optional UI plan under `changes/ID/`. Preserve previous records under `history/openspec/`.
+- Require local Graphify for document acceptance and evidence graphs. Follow the [migration guide](docs/artifacts.md) before updating the runner.
+
 ## 0.7.0
 
 - Store project workflows, roles, skills, policies and checks in `.broccoli/`. Inspect effective stages before dispatch.

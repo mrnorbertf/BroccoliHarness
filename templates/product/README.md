@@ -6,7 +6,7 @@ The starter connects React to Axum through `GET /api/health`. Select **Check API
 
 ## Local setup
 
-Use Node 24.18+, pnpm 11.25.0, and Rust 1.98.0 with Cargo, rustfmt, and Clippy on PATH. Run from the project root. Setup installs dependencies including OpenSpec 2.4.1. Confirm with `pnpm exec openspec --version`.
+Use Node 24.18+, pnpm 11.25.0, and Rust 1.98.0 with Cargo, rustfmt, and Clippy on PATH. Run from the project root. Install the pinned local Graphify tool with `uv tool install graphifyy==0.8.25` and ensure it is on PATH. See [linked artifacts](docs/artifacts.md).
 
 ```sh
 pnpm setup
@@ -50,7 +50,7 @@ pnpm roles:updates
 
 The stage determines the [owner and supporting roles](docs/harness.md#role-assignments). Use `--roles` to require specific checks. The CLI also suggests useful roles. The [source registry](.agents/role-sources.yaml) links local roles to their upstream versions. The update check reads GitHub without changing the adaptations.
 
-For small application changes, give the test a title such as `[add-task] Reject blank titles`. The ordinary verification run attaches the result to the task. If you already use OpenSpec, match each scenario title. See [scenario evidence](docs/harness.md#scenario-evidence).
+For small application changes, give the test a title such as `[add-task] Reject blank titles`. The ordinary verification run attaches the result to the task. For a linked change, match each proposal scenario title after the task prefix. See [scenario evidence](docs/harness.md#scenario-evidence).
 
 ## Research and verification reports
 
@@ -74,6 +74,8 @@ Run `pnpm dashboard`, then open the [local monitor](http://127.0.0.1:4317). The 
 pnpm workflow start add-search feature "Search by title" --mode team --scope web,ui
 ```
 
+For this example, the lead runs `pnpm artifacts init add-search --ui` in the task tree and saves the proposal, design and UX plan at the relevant stages.
+
 In chat, ask the agent to use Team or Solo. Auto is the default. For work started in a terminal, give the agent its task ID. Solo uses one agent. Auto delegates a substantive task by default. Use `--size small` for a focused edit or `--size large` for split work and independent verification. Team uses a separate specialist for each specialist-led stage. The agent client launches subagents. The start command records the task. See [monitor events and limits](docs/harness.md#task-monitor).
 
 ## Stack skills
@@ -96,9 +98,9 @@ Before the first screen, record the agreed visual style, logo, icons, and motion
 Complete the [project profile](docs/project-profile.md). `pnpm plan` validates [broccoli.yaml](broccoli.yaml) and lists target dependencies in order. Additional clients, cloud services, and modules in the plan require implementation. The harness version lives in [.agents/VERSION](.agents/VERSION).
 
 1. Read [AGENTS.md](AGENTS.md). Start with `pnpm workflow start add-first-flow feature "Implement the first scenario from the profile"`.
-2. For a significant change, run `pnpm exec openspec new change add-first-flow`, write requirements and tasks, and run `pnpm spec:validate`. See the [health check spec](openspec/specs/project-health/spec.md).
+2. For a significant change, run `pnpm artifacts init add-first-flow` in the task tree. Add `--ui` for interfaces. Write the proposal and technical design, plus the visual plan when applicable. Run `pnpm artifacts:validate` and inspect the links with `pnpm artifacts graph add-first-flow`.
 3. After a Utoipa schema change, run `cargo run --locked -- --openapi > openapi.json`, review compatibility, and update the client. The Rust test compares the snapshot with the generated schema.
-4. Follow the [stage contracts](.agents/CONTEXT.md). `pnpm check` validates the profile, routes, OpenSpec, Rust, TypeScript, Biome, and Vitest. `pnpm check:ci` adds the web build and Playwright. Add module checks from the [operations guide](docs/operations.md).
+4. Follow the [stage contracts](.agents/CONTEXT.md). `pnpm check` validates the profile, routes, linked artifacts, Rust, TypeScript, Biome, and Vitest. `pnpm check:ci` adds the web build and Playwright. Add module checks from the [operations guide](docs/operations.md).
 
 The generator leaves Git setup and publication to you. For independent history, use a directory outside other Git repositories.
 

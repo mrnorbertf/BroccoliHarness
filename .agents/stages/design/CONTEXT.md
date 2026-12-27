@@ -2,7 +2,7 @@
 
 [architect](../../../.codex/agents/architect.toml) owns `design`.
 
-**Inputs** — Scenarios, catalog, baseline or reproduction, and architecture.
+**Inputs** — Proposal when present, scenarios, catalog, baseline or reproduction, and architecture.
 
 Reuse the diagnosis or baseline findings when their evidence still matches the current revision and scope. Follow the file and test references for gaps or changes. The design owner still checks constraints, dependencies, and risks and records the design decision.
 
@@ -12,4 +12,6 @@ Choose [scope guidance](../../CONTEXT.md#task-scopes). For API check types and e
 
 For public contracts record schema version, consumers, retries, and transition from the previous version. Give QA and contract testable examples.
 
-**Exit** — Pass a minimal design, dependency-ordered tasks, the relevant evidence references, and a check per risk. Strictly validate a significant OpenSpec change. For local edits a short plan suffices.
+For a material change, draft `changes/ID/design.md` with a `[Proposal](proposal.md)` link. Explain the planned technical solution, dependencies, order of work and how to verify each risk. For interfaces, draft `ux.md` with `[Proposal](proposal.md)` and `[Design](design.md)` links. Specify layout, visual hierarchy, tokens, responsive behavior, interaction states and accessibility. Refer to approved design sources.
+
+**Exit** — The lead saves approved drafts and runs `pnpm artifacts:validate` in the task tree. Check the Graphify links with `pnpm artifacts graph ID`. A short plan suffices for a small local edit without documents.

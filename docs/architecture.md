@@ -1,6 +1,6 @@
 # Broccoli Platform
 
-BroccoliHarness defines the development process. Broccoli Platform defines shared technical choices for products. BroccoliHarness 0.7.0 provides a working Web → HTTP → Rust slice and checks its contract. The rest of the catalog describes the target architecture. See the [ADRs](decisions.md) for decisions and when to revisit them.
+BroccoliHarness defines the development process. Broccoli Platform defines shared technical choices for products. BroccoliHarness 0.8.0 provides a working Web → HTTP → Rust slice and checks its contract. The rest of the catalog describes the target architecture. See the [ADRs](decisions.md) for decisions and when to revisit them.
 
 ## Repository boundaries
 
@@ -8,7 +8,7 @@ BroccoliHarness defines the development process. Broccoli Platform defines share
 | --- | --- | --- |
 | BroccoliHarness | Routes, skills, stages and catalog in `.agents/`, agent roles in `.codex/agents/`, CLI, template, docs and evals in tests | Pin the version and verify generation in a clean directory |
 | Broccoli Platform, planned separate repository | Frontend tokens, UI, admin and bridge. Backend core, auth and domain modules. AI runtime, tools, ingestion, retrieval and local inference. Infrastructure and testing | Publish versioned libraries with compatibility checks and migrations. Keep implementations in the product until extraction |
-| Product | `apps/web`, `apps/backend`, optional `apps/native`, domain modules, runtime agents, infrastructure, OpenSpec and local harness | Maintain independent releases and lockfiles. Update shared dependencies in separately verified changes |
+| Product | `apps/web`, `apps/backend`, optional `apps/native`, domain modules, runtime agents, infrastructure, linked changes and local harness | Maintain independent releases and lockfiles. Update shared dependencies in separately verified changes |
 
 ## Stack for new products
 
@@ -65,7 +65,7 @@ For a team reading list, verify that only invited members can edit shared entrie
 2. Point dependencies from delivery and adapters toward application and domain. Domain owns rules and validated values. Application orchestrates use cases and transactions through ports. HTTP, CLI, IPC, providers and DB sit at the edges. Modules interact through public contracts. Enforce critical import rules in CI.
 3. Stabilize the backend-to-client boundary. Name the canonical API artifact, generation command and drift check. Verify consumers, client versions, error statuses and retries. Pair client JSON types with runtime validation at trust boundaries.
 4. Document the data lifecycle, including the source of truth, offline sync, deletion rights, retention and recovery. Set idempotency, limits and retry policy for jobs. For AI and media, record provenance, model and schema version, validate output and account for cost and permission for side effects.
-5. Include a system diagram and one end-to-end path when a design changes processes, storage or trust boundaries. Show failure and recovery. Record decisions affecting multiple changes in ADRs and link them from OpenSpec design.
+5. Include a system diagram and one end-to-end path when a design changes processes, storage or trust boundaries. Show failure and recovery. Record decisions affecting multiple changes in ADRs and link them from `changes/ID/design.md`.
 
 ## Project profile
 
@@ -75,8 +75,8 @@ Keep the profile near `AGENTS.md` and architecture docs. In a new project, `broc
 | --- | --- |
 | Ownership | Project and release owners, supported clients, main user scenarios |
 | Architecture | Pinned stack, components, data owners and reasons for project-specific differences |
-| Harness | Standard version, OpenSpec profile, supported agent clients, routes, skills, graph scope and runbook |
+| Harness | Standard version, artifact rules, supported agent clients, routes, skills, graph scope and runbook |
 | Environments | Local/desktop/LAN, VPS or AWS, test environment, data sensitivity and permissions |
-| Commands | Equivalents for `setup`, `dev`, `check`, `check:ci` and `spec:validate`. Release, smoke, retention, backup and restore for applicable profiles |
+| Commands | Equivalents for `setup`, `dev`, `check`, `check:ci` and `artifacts:validate`. Release, smoke, retention, backup and restore for applicable profiles |
 
-The common commands may wrap existing npm, Cargo, Gradle or Make tasks. `setup` prepares a local environment with pinned dependencies. `dev` starts the minimal slice. `check` runs fast deterministic checks. `check:ci` covers integrations, builds and release artifacts required by the profile. `spec:validate` checks the current OpenSpec change. For a public release, apply the [operations checks](operations.md).
+The common commands may wrap existing npm, Cargo, Gradle or Make tasks. `setup` prepares a local environment with pinned dependencies. `dev` starts the minimal slice. `check` runs fast deterministic checks. `check:ci` covers integrations, builds and release artifacts required by the profile. `artifacts:validate` checks change documents and their Graphify links. For a public release, apply the [operations checks](operations.md).

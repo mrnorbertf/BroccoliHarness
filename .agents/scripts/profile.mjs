@@ -91,10 +91,10 @@ export function plan(config) {
 	flags(modules, Object.keys(catalog.modules), "modules");
 	flags(
 		harness,
-		["openspec", "icm", "graphify", "architecture_tests"],
+		["icm", "graphify", "architecture_tests"],
 		"harness",
 	);
-	for (const key of ["icm", "architecture_tests", "openspec"]) {
+	for (const key of ["icm", "architecture_tests", "graphify"]) {
 		requireValue(
 			harness[key] !== false,
 			`Required template setting harness.${key}`,
@@ -201,12 +201,18 @@ export function plan(config) {
 		implied: [...ordered].filter((key) => !requested[key]),
 		...(enabled && { inference, compute }),
 		...(config.design && { design: config.design }),
-		graphify: harness.graphify ? "requested" : "off",
+		graphify: "required",
 	};
 }
 
 export function loadProfile(path) {
 	const config = read(path);
+	// A 0.7 profile could explicitly require the former validator. Its graph
+	// flag controlled optional source indexing. No source index is built here.
+	if (config?.harness?.openspec === true) {
+		delete config.harness.openspec;
+		if (config.harness.graphify === false) delete config.harness.graphify;
+	}
 	return { config, result: plan(config) };
 }
 

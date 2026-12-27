@@ -12,7 +12,7 @@
 | Visual style, logo, icons, and landing page | [Sources and decisions](../DESIGN.md) |
 | Operations | Local only. Before an external release, define SLOs, RPO/RTO, backup, and restore |
 | Local exceptions and ADRs | None |
-| Search | Source search. Set up and verify Graphify separately |
+| Search | Graphify verifies linked change documents. Qualify wider source indexing separately |
 
 ## Product agents
 
@@ -25,4 +25,4 @@
 | Access | Identity and workspace, permitted sources and tools, authority per operation, preview, expiry and revocation |
 | Data | Memory scopes, temporary mode, retention, deletion, provenance, sharing and media consent |
 | Execution | Model policy, fallback, call and cost limits, queue, trigger owner, cancellation, retry window and outcome lookup |
-| Acceptance | OpenSpec change, tests, evidence by client, known limits, owner and disable procedure |
+| Acceptance | Proposal, design, applicable UX plan, tests, evidence by client, known limits, owner and disable procedure |

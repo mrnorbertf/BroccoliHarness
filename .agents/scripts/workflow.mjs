@@ -1,3 +1,4 @@
+import { approveDocuments, evidenceGraph } from "./artifacts.mjs";
 import { resolveExtensions } from "./extensions.mjs";
 import { validateChecks } from "./check-inventory.mjs";
 import { observe, preview, qaHandoff, recover } from "./qa.mjs";
@@ -427,6 +428,8 @@ function run([action, id, ...args], ticket) {
 					"Scenario titles changed. Return to " + approval + " with workflow back");
 				state.scenarios = names;
 			}
+			const graph = approveDocuments(cwd,state);
+			if (graph) actor.graph = graph;
 			if (action === "verify") {
 				const check = verifyTask({ state, cwd, sha, revision, inDirectory, actor, force, manual });
 				if (state.recovery && check.kind === "passed")
@@ -444,6 +447,8 @@ function run([action, id, ...args], ticket) {
 					break;
 				}
 			}
+			if (stage === "verify" || stage === "findings")
+				actor.evidenceGraph = evidenceGraph(cwd,state,actor,sha);
 			if (stage === "deliver") {
 				if (state.recovery) {
 					const accepted = state.history[attempt(state)];
@@ -451,11 +456,13 @@ function run([action, id, ...args], ticket) {
 						accepted.isolated && accepted.verification?.level === "full",
 						"Return to verify for fresh independent review and isolated full CI");
 				}
-				ensure(
-					state.history.findLast((item) => item.action === "verify")
-						?.revision === sha,
-					"Candidate changed. Return to verify using back",
-				);
+				const verified = state.history.findLast(item => item.action === "verify");
+				ensure(verified?.revision === sha, "Candidate changed. Return to verify using back");
+				// Reports are ignored by Git. Restore the accepted graph before final handoff.
+				const graph = evidenceGraph(cwd,state,verified,sha);
+				ensure(!verified.evidenceGraph || verified.evidenceGraph.digest === graph.digest,
+					"Evidence graph changed. Return to verify using back");
+				verified.evidenceGraph = graph;
 			}
 			if (stages[index + 1]) state.stage = stages[index + 1];
 			else status = "done";

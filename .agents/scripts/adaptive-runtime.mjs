@@ -56,7 +56,7 @@ export function handoff(state, revision, root, args = []) {
 	const { change, stage, status, goal, next, adaptive, history } = state;
 	const event = history.at(-1);
 	const peer = stage === "verify" && event?.stage === stage && ["finish", "cancel"].includes(event.action);
-	return { change, stage, status, goal, next, workflow:state.workflow, revision, attempt: attempt(state),
+	return { change, stage, status, goal, next, documents:state.documents, workflow:state.workflow, revision, attempt: attempt(state),
 		agents: adaptive?.agents, gates: adaptive?.gates,
 		planningModel: planningModelForStage(adaptive?.inputs?.planningModel, stage),
 		recommendation: adaptive?.recommendation, effective: adaptive?.effective, deviations: adaptive?.deviations,

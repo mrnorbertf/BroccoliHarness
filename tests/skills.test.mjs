@@ -270,7 +270,10 @@ test("creative choices stay separate from UI, landing and interactive explanatio
 		["visualize", /broccoli-visualize/, /broccoli-scrolltide/],
 	]) {
 		select("start", scope, "feature", "demo", "--scope", scope);
-		for (const step of ["brief", "criteria"]) select("pass", scope, step);
+		select("pass", scope, "brief");
+		assert.match(run(cwd,"pass",scope,"criteria").stderr,/Missing .*proposal.md/);
+		cpSync(join(cwd,"changes/project-health"),join(cwd,"changes",scope),{recursive:true});
+		select("pass", scope, "criteria");
 		const design = select("status", scope);
 		assert.match(design, skill);
 		assert.doesNotMatch(design, other);

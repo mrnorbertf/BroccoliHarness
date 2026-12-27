@@ -11,7 +11,7 @@ pnpm install --frozen-lockfile
 pnpm workspace /absolute/path/to/project
 ```
 
-The command builds a separate UI, binds to 127.0.0.1 and prints a private URL. Supply a port as a second argument if needed. Open the complete URL locally and keep it private. Opening the page launches no agent. The service recognizes Broccoli 0.3.1, 0.4.x, 0.5.x, 0.6.x and 0.7.x. Other versions are view-only. Use the repository's normal setup and ownership rules before starting a writer.
+The command builds a separate UI, binds to 127.0.0.1 and prints a private URL. Supply a port as a second argument if needed. Open the complete URL locally and keep it private. Opening the page launches no agent. The service recognizes Broccoli 0.3.1, 0.4.x, 0.5.x, 0.6.x, 0.7.x and 0.8.x. Other versions are view-only. Use the repository's normal setup and ownership rules before starting a writer.
 
 Agent runs need a signed-in local Codex client with app-server support. The launcher uses the absolute `CODEX_APP_RUNTIME_CLI_PATH` when present, otherwise `codex` on PATH. Set `BROCCOLI_CODEX_MODEL` to an available model if the client's default is unavailable. The provider may process project content and charge for use. Each attempt has a 30-minute timer. Billing limits and usage reporting belong to the provider.
 
@@ -20,7 +20,7 @@ Agent runs need a signed-in local Codex client with app-server support. The laun
 1. Search with **/**. Select individual goals or **Select available**, then preview the selection. Free Now and Next items are eligible. Prerequisites wait for delivery. Later and Ideas require an owner decision in the roadmap. Manual tasks remain under CLI control. An active manual workflow restricts new launches in that checkout to read-only inspection.
 2. Review the checkout, tasks, route, queue counts and access. Choose **Includes web UI** for interface changes. Start different routes or scopes in separate selections. **Read-only inspection** runs a planning turn without starting a workflow. A writer starts the project's workflow in Solo mode.
 3. In **Discussion**, save a private note, send a question to the active turn or answer a blocker. A sent status means the client accepted the input. Look for a reply before assuming the agent acted on it. When delivery fails, the thread records the failure. **Inbox** collects questions, stopped attempts, failures and pending decisions.
-4. **Revise brief** previews the new criterion, affected stage and direct dependents. Applying it interrupts the attempt, revisits the workflow, updates the roadmap text and invalidates earlier evidence. The agent must update any applicable OpenSpec change. The new brief is visible in Git. A chat message alone leaves the criterion intact.
+4. **Revise brief** previews the new criterion, affected stage and direct dependents. Applying it interrupts the attempt, revisits the workflow, updates the roadmap text and invalidates earlier evidence. The lead updates the applicable proposal and revisits dependent design and UX decisions. The new brief is visible in Git. A chat message alone leaves the criterion intact.
 5. Inspect the diff and actual checkout. Large previews are truncated. For an isolated worker, confirm integration first. **Verify** runs the selected project's checks with local permissions outside the agent sandbox. Review the report. Request another revision or accept the verified version. The project workflow performs delivery and unlocks dependents. Publishing is a separate action.
 
 ## Follow a task in Pipeline

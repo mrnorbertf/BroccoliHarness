@@ -99,6 +99,15 @@ export function writeReport(state) {
 		lines.push(`- **${plain(event.stage)}**${owner} · ${plain(event.action)} — ${plain(event.result)}`);
 		if (event.ds) lines.push(`  - **Design** — ${plain(event.ds)}`);
 	}
+	const graphs = state.history.filter(event => event.evidenceGraph);
+	if (graphs.length) {
+		lines.push("", "## Graphify evidence", "");
+		for (const { evidenceGraph:g } of graphs) {
+			const file = basename(g.path);
+			ensure(/^graph-[a-f0-9]{16}\.json$/.test(file),"Invalid evidence graph");
+			lines.push(`- [Graphify ${plain(g.version)}](${file}) · ${g.nodes} nodes · ${g.links} links`);
+		}
+	}
 	const attempts = state.history.filter(event => ["verify", "integration"].includes(event.action));
 	if (!attempts.length) lines.push("", "No verification recorded.");
 	for (const [index, event] of attempts.entries()) {

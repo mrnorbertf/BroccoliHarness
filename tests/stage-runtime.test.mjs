@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync, appendFileSync, readFileSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync, writeFileSync, appendFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runtime, selectStrategy } from "../.agents/scripts/stage-runtime.mjs";
@@ -25,12 +25,14 @@ test("[stage-runtime] Reconstruct the next stage",async t=>{
 		assert.equal(write,packet.stage==="discovery");
 		if (!packet.probe) assert.equal(packet.sandbox,write?"workspace-write":"read-only");
 		if (packet.stage==="discovery") {
+			cpSync(join(cwd,"changes/project-health"),join(cwd,"changes/homepage"),{recursive:true});
 			writeFileSync(join(cwd,"brief.md"),"Keyboard support");
 			return {...ready,artifacts:["brief.md"]};
 		}
 		if (packet.stage==="requirements" || packet.probe) {
 			assert.equal(packet.artifacts[0].path,"brief.md");
 			assert.equal(packet.goal,"Build the homepage");
+			if (packet.stage==="design") assert.equal(packet.graph.path,"graphify-out/changes/homepage/graph.json");
 			if(packet.probe) assert.equal(write,false);
 			else assert.equal(packet.alternatives.length,2);
 			return ready;

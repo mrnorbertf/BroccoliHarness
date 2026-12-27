@@ -7,7 +7,12 @@ const cargo = (name, ...args) => command(name, "cargo", ...args);
 const node = (name, ...args) => command(name, process.execPath, ...args);
 
 const withReporter = (testRunner, step) => ({ ...step, testRunner });
-const spec = pnpm("OpenSpec", "spec:validate");
+const artifacts = pnpm("Artifacts", "artifacts:validate");
+// Upgrades preserve the consumer package.json. Run the new managed validator
+// directly until the consumer has added the package script.
+const managedArtifacts = node("Artifacts", ".agents/scripts/artifacts.mjs", "validate");
+const artifactGate = pkg => pkg?.scripts?.["spec:validate"] && !pkg.scripts["artifacts:validate"]
+	? managedArtifacts : artifacts;
 const roadmap = pnpm("Roadmap", "roadmap", "check");
 const productChecks = [
 	[pnpm("Product profile", "plan")],
@@ -54,7 +59,8 @@ function documentation(cwd) {
 			else if (entry.isFile() && file.endsWith(".md")) files.push(file);
 		}
 	}
-	if (existsSync(resolve(cwd, "docs")) && inside(cwd, resolve(cwd, "docs"))) collect("docs");
+	for (const dir of ["docs", "changes"])
+		if (existsSync(resolve(cwd, dir)) && inside(cwd, resolve(cwd, dir))) collect(dir);
 	return files.filter(file => existsSync(resolve(cwd, file)));
 }
 
@@ -94,7 +100,7 @@ const extraChecks = Symbol("pnpm checks");
 function fullBatches(project, textCheck, pkg) {
 	const product = project === "product";
 	const batches = {
-		check: [[[spec], ...(textCheck ? [textCheck] : [])],
+		check: [[[artifactGate(pkg)], ...(textCheck ? [textCheck] : [])],
 			product ? [...productChecks, ...rust, [web]] : [[harnessTests], ...workspace]],
 		ci: product ? [[[dashboard], [webBuild], [apiBuild]], [[playwright]]] : [[[bootstrap]]],
 	};
@@ -200,12 +206,13 @@ function npmBatches(pkg, mode, groups, env, textCheck) {
 		if (!Array.isArray(value) || !value.length) throw new Error("Expected non-empty npm check list");
 		return value;
 	};
-	const docs = [[step("spec:validate")], [command("Roadmap", "npm", "run", "roadmap", "--", "check")]];
+	const validation = artifactGate(pkg) === managedArtifacts ? managedArtifacts : { ...step("artifacts:validate"), name: "Artifacts" };
+	const docs = [[validation], [command("Roadmap", "npm", "run", "roadmap", "--", "check")]];
 	if (textCheck) docs.push(textCheck);
 	if (mode === "ci" || mode === "check") {
 		if (mode === "ci") for (const key of profile.requireUnset ?? [])
 			if (env[key] !== undefined) throw new Error("Full CI requires " + key + " to be unset");
-		const seen = new Set(docs.flat().map(item => item.name));
+		const seen = new Set(["artifacts:validate", ...docs.flat().map(item => item.name)]);
 		const batches = list(profile[mode]).map(batch => list(batch).map(lane => list(lane).map(script => {
 			if (seen.has(script)) throw new Error("Duplicate npm check " + script);
 			seen.add(script);
@@ -240,7 +247,7 @@ export function mustRun(step) {
 }
 
 export function cheapLane(lane) {
-	return lane.every(step => step.check || [spec, roadmap, rustFormat].includes(step) ||
+	return lane.every(step => step.check || [artifacts, managedArtifacts, roadmap, rustFormat].includes(step) ||
 		productChecks.some(check => check.includes(step)));
 }
 
@@ -256,7 +263,7 @@ export function checkBatches(project, mode, groups, cwd, env) {
 	const files = allDocs ? [...new Set([...documentation(cwd), ...changedDocs])] : changedDocs;
 	const textCheck = [{ name: "Markdown", check: () => markdown(realpathSync(cwd), files) }];
 	if (npm) return npmBatches(pkg, mode, groups, env, files.length ? textCheck : null);
-	const docs = [[spec], [roadmap], textCheck];
+	const docs = [[artifactGate(pkg)], [roadmap], textCheck];
 	if (mode === "check" || mode === "ci")
 		return fullBatches(project, files.length ? textCheck : null, pkg)[mode];
 	if (mode === "quick") {

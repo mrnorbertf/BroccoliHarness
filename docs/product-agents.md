@@ -9,7 +9,7 @@ This standard applies when a product offers an agent. The core rules below apply
 ## Start with one outcome
 
 1. In the product's `docs/project-profile.md`, name the user, entry point, selected object, useful result, owner and success measure. Record capabilities as **off**, **planned** or **verified** with evidence per client. Default undeclared capabilities to off.
-2. Describe the operation, data lifecycle, permission decisions, failure states and acceptance examples in the product's OpenSpec change. Choose modules in `broccoli.yaml` and inspect `pnpm plan` in the product. Keep implementation settings, grants and secrets outside this planning file.
+2. Describe the operation, data lifecycle, permission decisions, failure states and acceptance examples in the product's proposal and technical design. Record visible states and interaction choices in `ux.md` for interface changes. Choose modules in `broccoli.yaml` and inspect `pnpm plan` in the product. Keep implementation settings, grants and secrets outside this planning file.
 3. Use [broccoli-ai](../.agents/skills/broccoli-ai/SKILL.md) through `--scope ai`. Combine with `api`, `backend`, `async`, `web`, `ui`, `e2e` or `mcp` for the work involved. For example, inspect the design instructions with `pnpm workflow skills design ai,web,ui`. These scopes guide developers. They never enable a product capability.
 4. Follow the [interaction guide](product-agent-experience.md) and the product's DESIGN.md. Verify the whole path and record limitations before advertising it.
 

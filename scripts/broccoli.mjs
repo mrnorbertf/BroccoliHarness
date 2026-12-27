@@ -59,7 +59,6 @@ function create(target, config, result, reference) {
 			mkdirSync(resolve(dest, ".."), { recursive: true });
 			writeFileSync(dest, content, { flag: "wx" });
 		}
-		mkdirSync(join(target, "openspec/changes"));
 	} catch (error) {
 		rmSync(target, { recursive: true, force: true });
 		throw error;

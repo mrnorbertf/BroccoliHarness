@@ -24,9 +24,9 @@ skills:
 `);
 	put(".agents/skills/broccoli-layout/SKILL.md", "Layout");
 	put(".agents/skills/broccoli-test/SKILL.md", "Testing");
-	put("openspec/changes/home/proposal.md", "Home");
-	put("openspec/changes/home/specs/links/spec.md", "Keyboard");
-	put("openspec/changes/other/proposal.md", "Unrelated");
+	put("changes/home/proposal.md", "Home");
+	put("changes/home/design.md", "Keyboard");
+	put("changes/other/proposal.md", "Unrelated");
 	const state = {
 		change: "home", stage: "design", goal: "Build home", scope: ["ui"],
 		scenarios: ["Keyboard"], history: [{ result: "Hidden transcript" }],
@@ -46,8 +46,8 @@ test("reconstruct current contract and decisions without transcripts or unrelate
 	}] });
 	assert.equal(card.inputs[0].summary, "Registration link");
 	assert.deepEqual(card.skills, [".agents/skills/broccoli-layout/SKILL.md"]);
-	assert.deepEqual(card.openSpec.map(a => a.path), [
-		"openspec/changes/home/proposal.md", "openspec/changes/home/specs/links/spec.md",
+	assert.deepEqual(card.documents.map(a => a.path), [
+		"changes/home/proposal.md", "changes/home/design.md",
 	]);
 	assert.match(card.instructions.join(" "), /Read-only alternative/);
 	assert.match(card.instructions.join(" "), /--ds/);
@@ -59,7 +59,7 @@ test("reconstruct current contract and decisions without transcripts or unrelate
 
 test("only a newer accepted artifact can replace a required digest", t => {
 	const args = fixture(t);
-	const paths = ["tasks.md"];
+	const paths = ["notes.md"];
 	args.put(paths[0], "draft");
 	const record = { stage: "requirements", summary: "Draft", evidence: ["OK"], artifacts: snapshot(args.cwd, paths) };
 	args.put(paths[0], "approved");

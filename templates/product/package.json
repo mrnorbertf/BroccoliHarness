@@ -23,7 +23,8 @@
     "skills:check": "node .agents/scripts/skills.mjs",
     "skills:updates": "node .agents/scripts/skill-updates.mjs",
     "plan": "node .agents/scripts/profile.mjs broccoli.yaml",
-    "spec:validate": "openspec validate --all --strict --no-interactive",
+    "artifacts": "node .agents/scripts/artifacts.mjs",
+    "artifacts:validate": "node .agents/scripts/artifacts.mjs validate",
     "preflight": "node .agents/scripts/preflight.mjs",
     "check": "node .agents/scripts/preflight.mjs --run check:project",
     "check:project": "node .agents/scripts/check-runner.mjs product check",
@@ -36,7 +37,6 @@
   },
   "devDependencies": {
     "@base-ui/react": "1.10.0",
-    "@fission-ai/openspec": "2.4.1",
     "@playwright/test": "1.66.1",
     "@tailwindcss/vite": "4.3.5",
     "react": "19.3.1",

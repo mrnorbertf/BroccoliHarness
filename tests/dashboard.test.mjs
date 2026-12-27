@@ -244,7 +244,7 @@ test("recorded verification keeps timings separate from implementation and accep
 	process.chdir(join(temp, "demo"));
 	const timing = {
 		level: "focused", reason: "Documentation changed", durationMs: 200,
-		steps: [{ name: "OpenSpec", durationMs: 0, status: "reused" }],
+		steps: [{ name: "Artifacts", durationMs: 0, status: "reused" }],
 	};
 	const event = (second, stage, action, extras = {}) => ({
 		at: new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString(),
@@ -278,5 +278,5 @@ test("recorded verification keeps timings separate from implementation and accep
 	writeReport(state);
 	const report = readFileSync(".work/reports/demo/report.md", "utf8");
 	assert.match(report, /Focused · 200 ms/);
-	assert.match(report, /OpenSpec · reused · 0 ms/);
+	assert.match(report, /Artifacts · reused · 0 ms/);
 });

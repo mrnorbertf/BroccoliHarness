@@ -9,6 +9,10 @@ Work on the standard and generator. Edit product repositories only when explicit
 - See the working features and platform plans in [Architecture](docs/architecture.md). External skills and graph hooks require explicit installation.
 - Install once with `pnpm install --frozen-lockfile`. Use [targeted checks](docs/harness.md#verification-levels) during development. The lead runs `pnpm workflow verify ID "Evidence"` once. Require full CI before integration or release. Avoid separate check and CI runs before verification. See [README](README.md) for prerequisites.
 
+## Linked artifacts
+
+Read the [artifact guide](docs/artifacts.md). For material changes the lead maintains `changes/ID/proposal.md` and `design.md`. Include `ux.md` for interface work. Use the same ID as the workflow. Validate the links with local Graphify. Keep evidence in the workflow report and tests.
+
 ## Roadmap
 
 Read [ROADMAP.md](ROADMAP.md) at session start. The lead uses [broccoli-roadmap](.agents/skills/broccoli-roadmap/SKILL.md) when planning, resuming, and handing off. Use a shared ID for each significant goal and its workflow. Confirm priority changes with the owner.

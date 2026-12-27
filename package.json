@@ -1,7 +1,7 @@
 {
   "name": "broccoli-harness",
   "private": true,
-  "version": "0.7.0",
+  "version": "0.8.0",
   "type": "module",
   "packageManager": "pnpm@11.25.0",
   "engines": {
@@ -21,7 +21,8 @@
     "roles:updates": "node .agents/scripts/role-updates.mjs",
     "skills:check": "node .agents/scripts/skills.mjs --originals",
     "skills:updates": "node .agents/scripts/skill-updates.mjs",
-    "spec:validate": "openspec validate --all --strict --no-interactive",
+    "artifacts": "node .agents/scripts/artifacts.mjs",
+    "artifacts:validate": "node .agents/scripts/artifacts.mjs validate",
     "preflight": "node .agents/scripts/preflight.mjs",
     "check": "node .agents/scripts/preflight.mjs --run check:project",
     "check:project": "node .agents/scripts/check-runner.mjs harness check",
@@ -34,7 +35,6 @@
   },
   "devDependencies": {
     "@base-ui/react": "1.10.0",
-    "@fission-ai/openspec": "2.4.1",
     "@tailwindcss/vite": "4.3.5",
     "react": "19.3.1",
     "react-dom": "19.3.1",

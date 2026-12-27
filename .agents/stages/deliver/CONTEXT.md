@@ -8,4 +8,4 @@ Confirm revision, criteria, and evidence. Prepare the handoff. For a release, in
 
 Include the local [workflow report](../../../docs/harness.md#workflow-reports) in the handoff. Check the refreshed report after the last pass.
 
-**Exit** — Record actual result, risks, outstanding work, and next action. After the last pass, the lead [syncs and archives](../../../docs/harness.md#closing-openspec) the accepted OpenSpec change with completed tasks and repeats checks for changed inputs.
+**Exit** — Record actual result, risks, outstanding work, and next action. Link the [accepted artifacts](../../../docs/harness.md#linked-artifacts) and evidence in the handoff. Keep the documents at their original paths. If inputs changed, return to the owning stage and repeat affected checks.

@@ -108,7 +108,7 @@ The [GitHub survey](skills-github.md) uses a threshold above 10,000 stars. It in
 | When | Use | Source |
 | --- | --- | --- |
 | Bootstrap or restructure a harness | ICM Architect for context and dependency maps and Walk Test | [RinDig/icm-architect](https://github.com/RinDig/icm-architect) |
-| Material behavior change | Skills from the project's OpenSpec CLI profile. Start a new profile with Explore, Propose, Apply, Archive and an explicit Verify check | [Fission-AI/OpenSpec](https://github.com/Fission-AI/OpenSpec) |
+| Material behavior change | Follow the local change skill. Draft scenarios in the proposal and link the technical and visual plans | [Artifact guide](artifacts.md) |
 | Find source relationships | Graphify with allowed inputs from the project profile | [Graphify-Labs/graphify](https://github.com/Graphify-Labs/graphify) |
 | Architecture decision | Compare module boundaries, data ownership, performance, reliability and delivery costs for the same scenario | [Architecture](architecture.md) · [Decisions](decisions.md) |
 | Implementation, review and QA | Run project checks, request independent review for material risks and verify the rendered UI | [Verification](../.agents/skills/broccoli-verify/SKILL.md) · [Adoption checklist](audit.md) |
@@ -127,7 +127,7 @@ The [GitHub survey](skills-github.md) uses a threshold above 10,000 stars. It in
 
 The selection considers project fit, dependencies, original sources, pinning and verification. [Top Agent Skills](https://top-agent-skills.com/top-skills-for-frontend-design) lists further candidates. Test the `ui-ux-pro-max` template in the target client. For the Vercel pilot, use the pinned rules snapshot. Anthropic's `brand-guidelines` describes the Anthropic identity.
 
-**Design contract.** OpenSpec defines scenarios and states. The local design system defines tokens and components. A design link records the accepted version. For significant UI changes, check the main scenario, loading, empty and error states as applicable, key breakpoints, keyboard, focus, readability, reduced motion and a screen reader. For KMP, verify semantics on a target device or simulator. For media and brand assets, save the source, export variants, attribution, license and approved version. [WCAG 2.2 AA](https://www.w3.org/TR/WCAG22/) · [Compose accessibility](https://kotlinlang.org/docs/multiplatform/compose-accessibility.html)
+**Design contract.** The proposal defines scenarios. The UX document describes visual states and interactions. The local design system defines tokens and components. A design link records the accepted version. For significant UI changes, check the main scenario, loading, empty and error states as applicable, key breakpoints, keyboard, focus, readability, reduced motion and a screen reader. For KMP, verify semantics on a target device or simulator. For media and brand assets, save the source, export variants, attribution, license and approved version. [WCAG 2.2 AA](https://www.w3.org/TR/WCAG22/) · [Compose accessibility](https://kotlinlang.org/docs/multiplatform/compose-accessibility.html)
 
 ## Provenance and updates
 

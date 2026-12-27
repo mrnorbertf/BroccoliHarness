@@ -185,7 +185,7 @@ test("standard full CI needs fresh passing results even after replacing the cand
 	git(["add", "package.json"]);
 	git(["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "standard baseline"]);
 	const state = { verificationBase: git(["rev-parse", "HEAD"]).trim() };
-	const names = ["OpenSpec", "Harness tests", "Workspace tests", "Workspace build", "Generated project and browser"];
+	const names = ["Artifacts", "Harness tests", "Workspace tests", "Workspace build", "Generated project and browser"];
 	const bin = mkdtempSync(join(tmpdir(), "broccoli-test-results-"));
 	t.after(() => rmSync(bin, { recursive: true, force: true }));
 	writeFileSync(join(bin, "pnpm"), `#!${process.execPath}
@@ -230,13 +230,13 @@ test("focused retries rerun checks when the candidate inventory differs", t => {
 		const result = run({
 			env: { ...process.env, PATH: bin + ":" + process.env.PATH }, steps,
 			plan: { level: "focused", project: "harness", groups: ["docs"] },
-			reuse: [{ name: "OpenSpec", durationMs: 1, status: "reused" }],
+			reuse: [{ name: "Artifacts", durationMs: 1, status: "reused" }],
 		});
 		assert.equal(result.kind, "passed", result.detail);
-		return steps.find(step => step.name === "OpenSpec").status;
+		return steps.find(step => step.name === "Artifacts").status;
 	}
 	assert.equal(retry(), "reused");
 	const inventory = scripts + "check-inventory.mjs";
-	put(inventory, readFileSync(join(cwd, inventory), "utf8").replace('"spec:validate"', '"custom:validate"'));
+	put(inventory, readFileSync(join(cwd, inventory), "utf8").replace('"artifacts:validate"', '"custom:validate"'));
 	assert.equal(retry(), "passed");
 });

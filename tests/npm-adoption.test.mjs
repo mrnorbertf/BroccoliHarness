@@ -19,7 +19,7 @@ function project(t) {
 			"check:ci": "node .agents/scripts/preflight.mjs --run check:ci:project",
 			"check:project": runner + "check",
 			"check:ci:project": runner + "ci",
-			"spec:validate": "spec", roadmap: "roadmap", plan: "plan", workflow: "workflow",
+			"artifacts:validate": "validate", roadmap: "roadmap", plan: "plan", workflow: "workflow",
 			test: "vitest run", build: "build", browser: "playwright test",
 		},
 		broccoliChecks: {
@@ -42,7 +42,7 @@ test("npm products declare their gates and use the pinned toolchain without Carg
 	writeFileSync(join(cwd, "npm"), "#!/bin/sh\necho 11.16.0\n", { mode: 0o755 });
 	assert.deepEqual(preflight({ cwd, env: { PATH: cwd } }).problems, []);
 	const checks = requiredFullChecks("product", cwd, {});
-	assert.deepEqual(checks, ["spec:validate", "Roadmap", "test", "build", "browser"]);
+	assert.deepEqual(checks, ["Artifacts", "Roadmap", "test", "build", "browser"]);
 	assert.throws(() => requiredFullChecks("product", cwd, { ONLY_FILE: "x" }), /unset/);
 	const batches = checkBatches("product", "focused", ["web", "browser"], cwd, {});
 	assert.deepEqual(batches.at(-1)[0][0], {
@@ -69,7 +69,7 @@ test("npm verification runs frozen install and rejects gates omitted from the or
 	writeFileSync(join(cwd, "npm"), `#!/bin/sh
 if [ "$*" = "ci --no-audit --no-fund" ]; then exit 0; fi
 [ "$*" = "run check:ci" ] || exit 1
-for name in spec:validate Roadmap test; do
+for name in Artifacts Roadmap test; do
   echo "{\\"name\\":\\"$name\\",\\"durationMs\\":1,\\"status\\":\\"passed\\"}"
 done > "$BROCCOLI_CHECK_TIMINGS_FILE"
 `, { mode: 0o755 });

@@ -31,7 +31,6 @@ infrastructure:
   profile: standard
   deployment: docker-compose
 harness:
-  openspec: true
   icm: true
   graphify: true
   architecture_tests: true

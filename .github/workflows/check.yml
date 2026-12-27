@@ -14,5 +14,9 @@ jobs:
       - run: npm install --global pnpm@11.25.0
       - run: rustup toolchain install 1.98.0 --profile minimal --component rustfmt,clippy
       - run: echo "RUSTUP_TOOLCHAIN=1.98.0" >> "$GITHUB_ENV"
+      - run: |
+          pipx install uv==0.11.17
+          "$HOME/.local/bin/uv" tool install graphifyy==0.8.25
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile
       - run: pnpm check:ci

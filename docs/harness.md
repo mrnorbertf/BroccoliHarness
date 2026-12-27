@@ -2,15 +2,15 @@
 
 See [stage cards and Codex execution](workflow-architecture.md) and [npm adoption](npm-adoption.md).
 
-## Executable profile 0.3
+## Executable profile
 
 The current stage and task scope determine which technical instructions to read. For example, `pnpm workflow start fix-health bugfix "Check retry behavior" --scope api,web,e2e`. The generated project includes [task scopes](../.agents/CONTEXT.md#task-scopes) and the [skill sources](../.agents/skill-sources.yaml). Stage order and role permissions stay the same across scopes.
 
-Start from the [router](../.agents/CONTEXT.md). Four YAML files in `.agents/workflows/` define the order, and `.agents/scripts/workflow.mjs` validates transitions. The stage result records the applicable scope. Bugfix planning belongs to design. Each run has a checkpoint at `.work/<id>.yaml`, with history maintained by the CLI. Adapt the examples below to existing projects. Graphify and agent comparisons require separate qualification.
+Start from the [router](../.agents/CONTEXT.md). Four YAML files in `.agents/workflows/` define the order, and `.agents/scripts/workflow.mjs` validates transitions. The stage result records the applicable scope. Bugfix planning belongs to design. Each run has a checkpoint at `.work/<id>.yaml`, with history maintained by the CLI. Adapt the examples below to existing projects. Graphify is required for linked artifact checks. Wider source indexing and agent comparisons require separate qualification.
 
 ## Roadmap
 
-[ROADMAP.md](../ROADMAP.md) records approved outcomes in order. OpenSpec owns requirements and implementation tasks. Local workflow history provides stage and blocker details. The roadmap remains available in Git without that history. The lead opens [broccoli-roadmap](../.agents/skills/broccoli-roadmap/SKILL.md) at session start. Subagents report findings to the lead.
+[ROADMAP.md](../ROADMAP.md) records approved outcomes in order. The proposal owns requirements and the technical design records implementation order. Local workflow history provides stage and blocker details. The roadmap remains available in Git without that history. The lead opens [broccoli-roadmap](../.agents/skills/broccoli-roadmap/SKILL.md) at session start. Subagents report findings to the lead.
 
 ```sh
 pnpm roadmap
@@ -44,7 +44,7 @@ Format v1 allows an introduction followed by five level-two headings in a fixed 
 
 Starting a linked feature, improvement or bugfix moves an available Next item into Now. The lead adds new outcomes during planning. Later holds deferred work and Ideas holds proposals. Ask the owner to confirm a new priority before moving one of those items into execution. A workflow can run without a roadmap row. Give research its own ID. Its findings can refine the plan without automatically moving rows.
 
-After verify, the final pass at deliver checks the candidate and moves the row into Done with the check and date. Release and OpenSpec archive are separate. A back transition reopens the row in Now and requires another verify before delivery. Without Git, compare candidate files manually as well. Save the roadmap with the work. Use one lead and one writing directory. If a write was interrupted, reconcile the roadmap and history, ensure no write is active before deleting a leftover `.work/roadmap.lock`, and recover the last confirmed stage.
+After verify, the final pass at deliver checks the candidate and moves the row into Done with the check and date. Keep accepted documents in place. Publication is a separate decision. A back transition reopens the row in Now and requires another verify before delivery. Without Git, compare candidate files manually as well. Save the roadmap with the work. Use one lead and one writing directory. If a write was interrupted, reconcile the roadmap and history, ensure no write is active before deleting a leftover `.work/roadmap.lock`, and recover the last confirmed stage.
 
 ## Selecting a workflow
 
@@ -58,7 +58,7 @@ The CLI retains the full route for research, custom stages, explicit roles and s
 
 | Role | Stage | Output for the lead |
 | --- | --- | --- |
-| [lead](../.codex/agents/lead.toml) | discovery, deliver, findings and transitions | Goal, scope, agreed OpenSpec artifacts and decision on evidence |
+| [lead](../.codex/agents/lead.toml) | discovery, deliver, findings and transitions | Goal, scope, agreed change artifacts and decision on evidence |
 | [analyst](../.codex/agents/analyst.toml) | requirements, collect | Scenarios, sources, gaps and requirements text |
 | [architect](../.codex/agents/architect.toml) | design, compare | Design, contract, options and rollback |
 | [implementer](../.codex/agents/implementer.toml) | diagnose, implement | Reproduction, change and before/after tests |
@@ -70,7 +70,7 @@ The CLI retains the full route for research, custom stages, explicit roles and s
 
 Each role's TOML sets its model and reasoning effort. The [model guide](agent-models.md) includes a per-assignment rubric and a cost comparison.
 
-The first five roles own stages. The last four provide additional checks based on risk. Analyst, architect and the four supporting roles are read-only. Subagents report to the lead. The lead writes checkpoints and OpenSpec changes and decides when to advance.
+The first five roles own stages. The last four provide additional checks based on risk. Analyst, architect and the four supporting roles are read-only. Subagents report to the lead. The lead writes checkpoints and approved change documents and decides when to advance.
 
 `pnpm workflow roles STAGE [SCOPE,...]` lists possible assignments. `pnpm workflow status ID` takes the route and start options into account. API and MCP suggest contract. A missing scope shows every option for the stage. Explicit `--roles` takes precedence. For example, require contract for TypeScript decoder changes with `--scope web`.
 
@@ -110,8 +110,8 @@ Each TOML uses `# parent:` comments with links to pinned versions. The [registry
 | BroccoliHarness | Versioned standard, contracts, templates and skills | This repository. Each product records its adopted version and local differences |
 | `AGENTS.md` and ICM | Local invariants, routing, selective context and stage checks | `AGENTS.md` → `.agents/CONTEXT.md` → selected `workflows/` and current `stages/<id>/CONTEXT.md` |
 | ICM Architect | Inventory instructions, consumers and artifacts and design the structure | Use on request for setup or restructuring. Keep a map of moved files and verify existing paths. [ICM Architect](https://github.com/RinDig/icm-architect) |
-| OpenSpec | Behavior, change-specific architecture, scenarios and tasks | `openspec/specs/` and `openspec/changes/<id>/`. Keep long-term module boundaries and system ADRs in `docs/` and link from changes. [OpenSpec CLI](https://openspec.dev/docs/cli) |
-| Graphify | Derived source and relationship index, subject to adapter support | Local index with SHA, version and input manifest. Cite verified source. [Graphify](https://github.com/Graphify-Labs/graphify) |
+| [Change artifacts](artifacts.md) | Goals, rationale, acceptance scenarios, technical decisions and planned UX | `changes/ID/proposal.md`, `design.md` and `ux.md` for UI work. Link to longer-lived ADRs in `docs/` |
+| [Graphify](https://github.com/Graphify-Labs/graphify) | Check links between the accepted documents | Local, derived `graphify-out/changes/ID/graph.json`. Keep the Markdown documents in Git |
 | Skills | Specialized guidance by role or stage | `.agents/skills/` or a platform skill. Follow project commands and invariants from the stage contract |
 | Evals | Regressions in routing, resume and decision quality | Fixtures and scorer in `tests/` or local `agent-evals/`. Keep results in evidence or authorized CI artifacts. [VERSE](https://github.com/wzekai/VERSE) |
 
@@ -135,17 +135,17 @@ Each contract has an ID, applicability, inputs and source of truth, actions, out
 | Stage | Input → output | Transition check |
 | --- | --- | --- |
 | Discovery / Diagnose | Request and product rules → scope, owners, source links, risks and reproduction | Identify responsible modules and applicable requirements. Mark hypotheses separately from observations |
-| Requirements | Scope and current spec → proposal and delta specs when requirements change | Scenarios have observable outcomes, including important errors and compatibility. Strict OpenSpec validation passes for the full set of artifacts |
-| Design / Plan | Accepted requirements, boundaries and data → design, risk decisions and ordered tasks | Name the data owner, contract, migration, rollback and evidence for applicable risks. Record required owner decisions with the checked revision |
+| Requirements | Scope and current behavior → proposal with goal, motivation, approach and acceptance scenarios | Scenarios have observable outcomes, including important errors and compatibility. The lead saves the accepted proposal |
+| Design / Plan | Accepted requirements, boundaries and data → technical design, applicable UX plan and order of work | Name the data owner, contract, migration, rollback and evidence for applicable risks. Record required owner decisions and check document links with Graphify |
 | Implement | Task, contract and criteria → changes and tests | Applicable static and focused checks pass. Results cover affected acceptance scenarios |
 | Verify | Candidate, criteria and environment → test results | Record command, SHA, environment, outcome and evidence for each required check on the frozen candidate. Flag outstanding checks |
-| Deliver / Findings | Verified results → handoff, PR or report. For release, also a release record | Record status, evidence, open items and the next action. After the final pass, the lead syncs the accepted change and validates the archive |
+| Deliver / Findings | Verified results → handoff, PR or report. For release, also a release record | Record status, evidence, open items and the next action. Keep the accepted artifacts at their original paths |
 
 ## Bootstrap, discovery and handoff
 
-1. From `AGENTS.md` and the catalog, open the route and current stage contract. Use `pnpm exec openspec list --json`, Git and stage inputs to confirm the active change and scope. Record the goal and criterion for a new task.
-2. To find relationships, search Graphify by symbol or path and check the matches in source. Use `rg` and an available language index for literal text, uncommitted changes or incomplete or stale graphs.
-3. Write the local checkpoint when changing stage or session. At handoff, save a sanitized copy beside the OpenSpec change. Include ID, route, current stage and status, links to inputs and evidence, completed checks, waiting conditions, any needed owner decision, Git SHA and branch, and one specific next action. `tasks.md` owns the task list.
+1. From `AGENTS.md` and the catalog, open the route and current stage contract. Use `pnpm workflow status ID`, Git and stage inputs to confirm the active change and scope. Record the goal and criterion for a new task.
+2. For a linked change inspect `pnpm artifacts graph ID` in the task tree. Read the referenced Markdown before relying on a link. Confirm code ownership with source search and an available language index.
+3. Write the local checkpoint when changing stage or session. At handoff, share a sanitized report with the next owner. Include ID, route, current stage and status, links to inputs and evidence, completed checks, waiting conditions, any needed owner decision, Git SHA and branch, and one specific next action.
 4. On resume, compare Git, active change, attached results and input versions. If they drifted, return to the first affected stage and rerun dependent checks. Preserve past results with their original revisions.
 
 A shortened v1 example for `.work/add-project-export.yaml` follows. Read it via `pnpm workflow status add-project-export`. For a real handoff, preserve full history and record the actual revision.
@@ -166,7 +166,7 @@ history:
     action: pass
     status: active
     revision: uncommitted
-    result: Implementation complete, scenarios in openspec/changes/add-project-export/tasks.md
+    result: Implementation complete, scenarios in changes/add-project-export/proposal.md
   - at: "2026-12-20T10:05:00.000Z"
     stage: verify
     action: block
@@ -175,13 +175,23 @@ history:
     result: Restore the synthetic fixture and rerun verification
 ```
 
-### Closing OpenSpec
+### Linked artifacts
 
-Use the project's OpenSpec via `pnpm exec openspec`. Run `pnpm spec:validate` before acceptance. After successful delivery, the lead confirms that tasks and scenarios are closed. Move accepted requirements into `openspec/specs/` and original artifacts into `openspec/changes/archive/`. For a simple delta, use `pnpm exec openspec archive ID --yes`. Check the result with `pnpm spec:validate` and `pnpm exec openspec validate --archived --strict --no-interactive`. Rerun `pnpm check:ci` if the candidate changes. Keep unrelated changes open.
+For material changes run `pnpm artifacts init ID` once in the task tree. Include `--ui` for interfaces. Implementation workflows require the documents for UI work, large tasks and high-risk adaptive plans. Research does not require these files. Follow the [artifact guide](artifacts.md) and use the same ID as the workflow and roadmap. Small local edits may use the checkpoint and a focused regression test.
+
+| File under `changes/ID/` | What it owns | Required links |
+| --- | --- | --- |
+| `proposal.md` | `## Goal` explains the desired outcome, `## Why` states the problem and `## Approach` justifies the choice. Add user stories or behavioral rules and testable `### Scenario: title` examples | Entry point |
+| `design.md` | Planned technical solution, dependencies, implementation order, risks and checks | `[Proposal](proposal.md)` |
+| `ux.md` for UI | Visual hierarchy, interaction, responsive and accessibility decisions, including error states | `[Proposal](proposal.md)` and `[Design](design.md)` |
+
+The analyst and architect can return drafts to the lead for approval. At requirements the feature route checks the proposal. Complete the linked documents before leaving design. The runner compares accepted content hashes on later transitions. Return to requirements to revise a feature proposal, or to design to revise the technical or visual plan. Validate with `pnpm artifacts:validate` and inspect the graph for the change. A broken link calls for correcting the source Markdown. A changed requirement calls for revisiting the dependent design, implementation and tests. At delivery keep accepted files in place and link to the evidence in the workflow report. Git preserves earlier decisions.
 
 ### Local graph
 
-Pin Graphify and its dependencies when adopting it. The adapter must support `build`, `status` and scoped search. Start with tracked source from authorized paths. Tie the index to its revision and configuration, and check freshness after a branch change. A project may index its tracked working tree if its fingerprint includes local edits. Exclude environment data, keys, customer data, copyrighted originals, binaries, generated output, evidence and symlinks. Default to deterministic local indexing. Qualify semantic processing, a shared graph artifact, MCP and hooks separately according to permissions. The upstream `graphify` CLI ships in `graphifyy`. Check that the adapter leaves global skills and configuration untouched. [Graphify privacy](https://github.com/Graphify-Labs/graphify#privacy)
+Install `graphifyy==0.8.25` with `uv tool install graphifyy==0.8.25` in development and CI. Ensure the executable is on PATH. The artifact graph runs locally without hooks or model calls. Inspect one change with `pnpm artifacts graph ID`. A linked graph confirms relationships between documents. Reviewers still check the meaning of decisions and compare implementation with observable acceptance criteria.
+
+For a separate source index, qualify the allowed paths, tool version, revision and freshness first. Exclude environment data, keys, customer data, copyrighted originals, binaries, generated output, evidence and symlinks. Get explicit permission before enabling semantic processing, shared graphs, MCP or hooks. See [Graphify privacy](https://github.com/Graphify-Labs/graphify#privacy).
 
 ## Research tools
 
@@ -191,11 +201,11 @@ Start a separate research task with `pnpm workflow start compare-retry research 
 
 For a small change, put the task ID in the ordinary test title, for example `[add-task] Reject blank titles`. The agent can do this while writing the test. Run the usual `pnpm workflow verify add-task "Checked blank titles"`. No additional command, manifest or backlog fields are needed.
 
-- With an OpenSpec change, use the exact text of each `#### Scenario: ...` heading after the prefix. Use distinct headings across the change. The runner reads the matching active or dated archived delta, ignores fenced examples and rejects ambiguous sources. If requirements change, return to requirements for a feature or design for a fix or improvement. Keep the implementation, tests and delta together.
-- Without a delta, one passing test with the task prefix and a descriptive title covers the task. New workflows require this for declared application scopes or detected implementation edits under `apps/`, `e2e/` or `workspace/`. Unscoped documentation, ordinary notes, research and older checkpoints keep their existing behavior.
+- For a proposal, use the exact title in each `### Scenario: ...` heading after the task prefix. Keep titles distinct. If requirements change, return to requirements for a feature or design for a fix or improvement. Commit the proposal with the implementation and tests.
+- Without proposal scenarios, one passing test with the task prefix and a descriptive title covers the task. New workflows require this for declared application scopes or detected implementation edits under `apps/`, `e2e/` or `workspace/`. Unscoped documentation, ordinary notes, research and older checkpoints keep their existing behavior.
 - Node, Vitest and Playwright use the individual test title. In Rust, use the task ID as the test module and the scenario as the function name, both in snake case. For example, `mod add_task` containing `#[test] fn reject_blank_titles()` produces `add_task::reject_blank_titles` in the standard Cargo test harness. A Rust name that would match two scenario titles cannot satisfy either one.
 - The existing report lists the matching test, suite, revision and whether the result was run or reused. A successful build, skipped test, different task or free-form verification note cannot supply missing proof. For a test outside the selected suites, use `--full`. After a failed attempt, correct the work and use the existing retry flow. A changed candidate needs a new verification.
-- For a genuinely manual check, state the observation explicitly on that verification, for example `pnpm workflow verify add-task "Checked input" --manual "Voice input=On-device dictation submitted one title"`. Without a delta use `--manual "Observed one title on the device"`. Repeat for different exceptions after any `--ds` and before `--full`. The report marks each exception as manual. A failed suite still blocks delivery. Workspace uses automatic results. Use the CLI for manual exceptions.
+- For a genuinely manual check, state the observation explicitly on that verification, for example `pnpm workflow verify add-task "Checked input" --manual "Voice input=On-device dictation submitted one title"`. Without proposal scenarios use `--manual "Observed one title on the device"`. Repeat for different exceptions after any `--ds` and before `--full`. The report marks each exception as manual. A failed suite still blocks delivery. Workspace uses automatic results. Use the CLI for manual exceptions.
 
 Test titles link results to requirements. Review assertions for relevance. The runner trusts the project's tests and reporters. A custom runner can supply matching titles in the successful step's `passedTests` array in the existing timing file. When updating existing projects, transfer the shared runner modules together, including `scenario-evidence.mjs` and `test-results.mjs`.
 
@@ -205,17 +215,17 @@ Run workflow commands from the initiating checkout. Install dependencies once in
 
 | Command | Use |
 | --- | --- |
-| `pnpm workflow quick ID` | Optional feedback during implementation or verification. Check the roadmap, OpenSpec and changed documentation, plus product profile, workflow, changed web files and Rust formatting where applicable. Runs in the task tree and cannot approve a change. |
+| `pnpm workflow quick ID` | Optional feedback during implementation or verification. Check the roadmap, linked artifacts and changed documentation, plus product profile, workflow, changed web files and Rust formatting where applicable. Runs in the task tree and cannot approve a change. |
 | `pnpm workflow focused ID` | Optional isolated preview for a low-risk diff at implementation or verification. A full-only plan directs the lead to verify. |
 | `pnpm workflow verify ID "Evidence"` | Required at verify. Select the minimum checks automatically and preserve the existing assignment and UI evidence requirements. |
 | `pnpm workflow verify ID "Evidence" --full` | Force a complete run. Put `--full` last, after any `--ds` evidence. Use for release and any risk outside the file rules. |
 | `pnpm check:ci` | Standalone full suite for CI, clean setup and integration. |
 
-For `web`, `ui`, `vite`, `backend`, `api`, `async`, `e2e`, `ai` or `mcp` scope, a reliable Git comparison showing no changes or only documentation and OpenSpec files blocks verification. This includes documentation assets under `docs/`. Interactive HTML, CSS and JavaScript or TypeScript demos there count as implementation. When an in-place task starts with local edits, a fingerprint keeps unchanged inherited edits from counting as new work. This applies to focused checks and `--full`. Check the task worktree and use `pnpm workflow back ID implement "Missing implementation"` to correct the candidate. Use the route alone for ordinary documentation. If the comparison is unavailable, the legacy full CI fallback applies. Always verify the requested behavior separately. A changed source file alone cannot establish it.
+For `web`, `ui`, `vite`, `backend`, `api`, `async`, `e2e`, `ai` or `mcp` scope, a reliable Git comparison showing no changes or only documentation and change documents blocks verification. This includes documentation assets under `docs/`. Interactive HTML, CSS and JavaScript or TypeScript demos there count as implementation. When an in-place task starts with local edits, a fingerprint keeps unchanged inherited edits from counting as new work. This applies to focused checks and `--full`. Check the task worktree and use `pnpm workflow back ID implement "Missing implementation"` to correct the candidate. Use the route alone for ordinary documentation. If the comparison is unavailable, the legacy full CI fallback applies. Always verify the requested behavior separately. A changed source file alone cannot establish it.
 
 Selection uses the starting Git commit, later commits, the index, local edits and new non-ignored files. A rename counts both paths. The runner combines these groups.
 
-- README, CHANGELOG, ROADMAP and Markdown under docs get roadmap, strict OpenSpec and Markdown checks. The Markdown check covers UTF-8 text, conflict markers and simple local Markdown links.
+- README, CHANGELOG, ROADMAP and Markdown under docs get roadmap, artifact validation and Markdown checks. The Markdown check covers UTF-8 text, conflict markers and simple local Markdown links.
 - Product CSS, TypeScript and TSX in `apps/web/src` get web checks, a build and the browser suite. The starter uses one Playwright invocation for all four tests with isolated contexts. The API and Vite run on 3100 and 5173.
 - Rust domain code in `apps/backend/src/domain` gets formatting, locked Clippy and workspace tests. The starter's combined API entry point gets full CI. Product code checks include profile and workflow validation.
 - Harness Workspace code gets its own tests and build. Template, generator and shared runner changes get full CI.
@@ -237,7 +247,7 @@ The monitor and report show elapsed time, the selection reason and step results.
 
 Start from the project root on a local Git branch with at least one commit. For feature, improvement and bugfix routes, `pnpm workflow start ID ROUTE "Goal"` creates `.work/trees/ID` on `codex/ID` from HEAD. Existing local edits stay in the initiating checkout. Use `--worktree off` at start when they belong to this task. Research, existing checkpoints without a managed tree, detached HEAD and projects before the first commit keep their current checkout.
 
-Run workflow, feedback and roadmap commands in the initiating checkout. Run edits, OpenSpec, dependency installation and focused tests in the printed task directory. Use `pnpm workflow status ID` to locate it again. The initiating checkout owns the checkpoint, shared roadmap, report and feedback. For managed tasks, unrelated roadmap rows can change while CI runs. The task and its dependencies must still match.
+Run workflow, feedback and roadmap commands in the initiating checkout. Run edits, artifact validation, dependency installation and focused tests in the printed task directory. Use `pnpm workflow status ID` to locate it again. The initiating checkout owns the checkpoint, shared roadmap, report and feedback. For managed tasks, unrelated roadmap rows can change while CI runs. The task and its dependencies must still match.
 
 Use `pnpm preflight` or `node .agents/scripts/preflight.mjs` before installing dependencies to diagnose Node, pnpm, Cargo and rustc. The check can find Cargo in the user installation directory and adjusts PATH for its children only. Resolve the reported prerequisite and resume a blocked task before retrying.
 

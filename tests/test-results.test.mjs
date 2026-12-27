@@ -20,7 +20,7 @@ test("[scenario-evidence] Named tests cover the change", async t => {
 	// Use the real Node runner while keeping unrelated project checks out of the fixture.
 	writeFileSync(join(cwd, "package.json"), JSON.stringify({
 		name: "fixture",
-		scripts: { "spec:validate": "node --version", "workspace:test": "node --version", "workspace:build": "node --version" },
+		scripts: { "artifacts:validate": "node --version", "workspace:test": "node --version", "workspace:build": "node --version" },
 	}));
 	writeFileSync(join(cwd, "pnpm-workspace.yaml"), "verifyDepsBeforeRun: false\n");
 	const steps = [];

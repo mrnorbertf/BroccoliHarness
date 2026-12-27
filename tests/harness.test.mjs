@@ -4,6 +4,7 @@ import {
 	appendFileSync,
 	existsSync,
 	mkdtempSync,
+	mkdirSync,
 	readdirSync,
 	readFileSync,
 	rmSync,
@@ -102,7 +103,7 @@ test("invalid inputs and existing destinations are never overwritten", (t) => {
 });
 
 function checkLinks(path) {
-	const links = read(path).matchAll(/(?:\]\(|\bsrc(?:set)?=")([^")]+)/g);
+	const links = read(path).replace(/```[^]*?```|`[^`\n]+`/g, "").matchAll(/(?:\]\(|\bsrc(?:set)?=")([^")]+)/g);
 	for (const [, link] of links) {
 		if (/^https?:/.test(link)) continue;
 		const [file, anchor] = link.split("#");
@@ -464,6 +465,14 @@ test("Team requires fresh specialist evidence on every visit", (t) => {
 	reject("pass", "demo", "cancelled");
 });
 
+function uiDocuments(cwd) {
+	const dir = join(cwd, "changes/demo");
+	mkdirSync(dir,{recursive:true});
+	writeFileSync(join(dir,"proposal.md"),"## Goal\nUsable form\n## Why\nMissing labels\n## Approach\nVisible labels");
+	writeFileSync(join(dir,"design.md"),"[Proposal](proposal.md)\nUse native controls.");
+	writeFileSync(join(dir,"ux.md"),"[Proposal](proposal.md) [Design](design.md)\nKeyboard focus.");
+}
+
 test("UI requires design choices and verification evidence on retry", (t) => {
 	const { cwd, run, reject, state } = fixture(t);
 	// This mock check must not trigger dependency resolution and change the candidate.
@@ -476,6 +485,7 @@ test("UI requires design choices and verification evidence on retry", (t) => {
 	run("pass", "demo", "diagnosed");
 	assert.match(reject("pass", "demo", "plan").stderr, /--ds/);
 	reject("pass", "demo", "plan", "--ds", " ");
+	uiDocuments(cwd);
 	run("pass", "demo", "plan", "--ds", "leaf, Base UI Radio");
 	assert.equal(state().history.at(-1).ds, "leaf, Base UI Radio");
 	run("pass", "demo", "implemented");
@@ -497,6 +507,7 @@ test("UI changes in tools or product require DS even with omitted scope", (t) =>
 		writeFileSync(join(cwd, file), "changed");
 		assert.match(reject("pass", "demo", "skip").stderr, /back demo design/);
 		run("back", "demo", "design", "UI changed");
+		uiDocuments(cwd);
 		run("pass", "demo", "updated", "--ds", "project theme and radio states");
 		assert.ok(state().scope.includes("ui"));
 		run("pass", "demo", "implemented");
@@ -582,8 +593,12 @@ test("report storage cannot redirect writes through a directory link", (t) => {
 	const outside = scratch(t);
 	symlinkSync(outside, join(cwd, ".work/reports"));
 	reject("report", "demo");
-	for (const stage of ["discovery", "collect", "compare", "findings"])
+	for (const stage of ["discovery", "collect", "compare"])
 		run("pass", "demo", stage);
+	assert.match(reject("pass","demo","findings").stderr,/Unsafe directory/);
+	assert.equal(state().stage,"findings");
+	rmSync(join(cwd,".work/reports"));
+	run("pass","demo","findings");
 	assert.equal(state().status, "done");
 	assert.deepEqual(readdirSync(outside), []);
 });
@@ -602,6 +617,7 @@ test("[solo-overhead] Higher risk retains planning", (t) => {
 	run("back", "demo", "design", "Scope grew");
 	assert.equal(state().stage, "design");
 	assert.match(reject("pass", "demo", "No evidence").stderr, /--ds/);
+	uiDocuments(cwd);
 	run("pass", "demo", "Layout", "--ds", "Use the existing design");
 	assert.equal(state().stage, "implement");
 	assert.equal(state().size, undefined);

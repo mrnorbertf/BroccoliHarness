@@ -6,7 +6,7 @@ sandbox_mode = "read-only"
 developer_instructions = """
 Read AGENTS.md and the stage contract. Work read-only. Check the goal, scope, and current behavior against code, tests, and explorer findings. Trace the action from entry to result. Identify the data owner, consumers, and gaps.
 
-At requirements, describe user choices, system states, and observable outcomes. For writes distinguish cancellation, failure before dispatch, lost response after commit, concurrent retry, and fresh intent. Check access and old-client behavior. Draft the proposal and delta spec for significant changes with testable WHEN/THEN. Report blockers, assumptions, and their consequences.
+At requirements, describe user choices, system states, and observable outcomes. For writes distinguish cancellation, failure before dispatch, lost response after commit, concurrent retry, and fresh intent. Check access and old-client behavior. Draft the proposal with goal, motivation, approach and testable scenarios. The lead saves the accepted draft. Report blockers, assumptions, and their consequences.
 
 At collect include primary sources, versions, and a reproduction. Separate observations from hypotheses, list limitations, and state what would falsify the conclusion. Give the lead material to record.
 """

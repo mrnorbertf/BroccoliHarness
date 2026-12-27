@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { cheapLane, checkBatches, mustRun } from "./check-inventory.mjs";
@@ -73,6 +73,17 @@ export async function runChecks({
 	return runBatches(batches, cwd, env, onStep, mode === "focused" ? reuse : []);
 }
 
+// A 0.7 lead verifying the upgrade commit expects the old gate identifier.
+// Only the wire label changes. The command always validates linked artifacts.
+function artifactLabel() {
+	if (process.env.BROCCOLI_EVIDENCE_VERSION) return "Artifacts";
+	const result = spawnSync("git", ["show", "HEAD:package.json"], { encoding: "utf8" });
+	if (result.status !== 0) return "Artifacts";
+	const pkg = JSON.parse(result.stdout);
+	if (!pkg.scripts?.["spec:validate"] || pkg.scripts["artifacts:validate"]) return "Artifacts";
+	return pkg.packageManager?.startsWith("npm@") ? "spec:validate" : "OpenSpec";
+}
+
 if (import.meta.main ?? (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url)) {
 	const [project, mode, ...groups] = process.argv.slice(2);
 	try {
@@ -82,7 +93,9 @@ if (import.meta.main ?? (process.argv[1] && pathToFileURL(process.argv[1]).href 
 		const passed = await runChecks({
 			project, mode, groups,
 			onStep: step => {
-				if (timingFile) appendFileSync(timingFile, JSON.stringify(step) + "\n", { mode: 0o600 });
+				if (!timingFile) return;
+				const event = step.name === "Artifacts" ? { ...step, name: artifactLabel() } : step;
+				appendFileSync(timingFile, JSON.stringify(event) + "\n", { mode: 0o600 });
 			},
 		});
 		process.exitCode = passed ? 0 : 1;

@@ -243,9 +243,8 @@ export async function runtime([action,id,...args], invoke = execute) {
 				ensure(live.stage===stage && live.attempt===packet.attempt && live.status==="active" &&
 					(write || live.revision===packet.revision), "Stale dispatch");
 				ensure(result.status!=="ready" || result.evidence.length, "Empty stage evidence");
-				const frozen = packet.openSpec.filter(({path}) =>
-					stage==="implement" ? !path.endsWith("/tasks.md") :
-					stage==="design" && (path.endsWith("/proposal.md") || path.endsWith("/spec.md")));
+				const frozen = packet.documents.filter(({path}) =>
+					stage==="implement" || (stage==="design" && path.endsWith("/proposal.md")));
 				ensure(JSON.stringify(snapshot(cwd,frozen.map(f=>f.path)))===JSON.stringify(frozen),
 					"Approved requirements changed. Return to the owning stage");
 				const artifacts = snapshot(cwd,result.artifacts);

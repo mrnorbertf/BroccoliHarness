@@ -1,4 +1,4 @@
-# Project extensions in BroccoliHarness 0.7.0
+# Project extensions in BroccoliHarness 0.8.0
 
 A product needs its own review steps and evidence without maintaining a fork of the runner. Put shared project decisions in Git under `.broccoli/`. Keep private defaults in the ignored `.broccoli.local/`. Keep the product application, runtime prompts and production skills in their existing locations.
 
@@ -7,7 +7,7 @@ A product needs its own review steps and evidence without maintaining a fork of 
 | Owner | Files | Why |
 | --- | --- | --- |
 | Distribution | Installed entries in `.agents/managed.json`, including router, core roles under `.codex/`, version and this guide | Detect drift before replacing any file |
-| Project | `.broccoli/`, root instructions, package scripts, dependencies, other docs and application | Preserve domain rules across updates |
+| Project | `.broccoli/`, change documents under `changes/`, root instructions, package scripts, dependencies, other docs and application | Preserve domain rules across updates |
 | Developer | `.broccoli.local/config.yaml` | Limit dispatch costs locally |
 | Runner | `.work/` | Keep checkpoints and task evidence separate from policy |
 
@@ -108,4 +108,8 @@ pnpm broccoli upgrade /path/to/product --dry-run
 
 The first upgrade from 0.6.0 compares installed bytes with the shipped baseline. Later upgrades use the installed manifest. A modified managed file or colliding new path stops the upgrade. Save the diff, port product rules to extensions and restore the original managed bytes before retrying. Never edit hashes to accept a conflict. Keep formatters from rewriting managed files. If interrupted, inspect the staging directory and compare against Git before restoring the affected files.
 
-The updater leaves project configuration and package files alone. On a first adoption create the config and knowledge files above, ignore the private directory, point root instructions at project knowledge and optionally add the package script `"broccoli": "node .agents/scripts/extension-cli.mjs"`. Check dependency compatibility and maintain project documentation separately. Repeating the preview should report zero changes. Inspect the effective workflow, run product CI and commit the managed update and project migration together. To roll back a committed upgrade revert that commit as a unit.
+The updater leaves project configuration and package files alone. On upgrade to 0.8, follow the [artifact guide](artifacts.md) to add the `artifacts` and `artifacts:validate` scripts, install the pinned Graphify tool in development and CI, and migrate active decisions. Retain historical records. On a first adoption create the config and knowledge files above, ignore the private directory, point root instructions at project knowledge and optionally add the package script `"broccoli": "node .agents/scripts/extension-cli.mjs"`. Check dependency compatibility and maintain project documentation separately. Repeating the preview should report zero changes. Inspect the effective workflow, run product CI and commit the managed update and project migration together. To roll back a committed upgrade revert that commit as a unit.
+
+### Profile transition in 0.8
+
+The profile loader accepts a legacy `harness.openspec: true`, removes it in memory and leaves the original file untouched. Remove the obsolete field when updating your profile. If the same legacy profile disabled Graphify, that setting applied to optional source indexing. For a profile with only `graphify: false`, remove the flag or set it to `true` before validation. Graphify is required for linked change documents. The validator does not index the repository or install Git hooks.

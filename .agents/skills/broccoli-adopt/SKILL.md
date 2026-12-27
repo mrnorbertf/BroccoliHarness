@@ -1,6 +1,6 @@
 ---
 name: broccoli-adopt
-description: Adopt or upgrade BroccoliHarness in a repository with its own rules, stack, and OpenSpec.
+description: Adopt or upgrade BroccoliHarness in a repository with its own rules, stack, and change history.
 ---
 
 # Adopt the harness
@@ -13,11 +13,11 @@ For application agents, compare the [standard](../../../docs/product-agents.md),
 
 Transfer each adapted skill with its [registry entry](../../skill-sources.yaml), license notice, and CLI support. Keep local changes separate from the parent version. Run `pnpm skills:check` and `pnpm workflow skills verify api,web`. See [upgrade steps](../../../docs/skills.md#upgrading).
 
-Map local setup, check, check:ci, and spec:validate to working commands. The full runner needs Node, pnpm, yaml, and smol-toml. For another stack, start with Markdown and document the differences. Exercise a bugfix through failure and recovery in a test directory. Record .agents/VERSION, deviations, evidence, and rollback.
+Map local setup, check, check:ci, and artifacts:validate to working commands. Install the pinned Graphify tool for local and CI checks as described in the [artifact guide](../../../docs/artifacts.md). Preserve earlier requirements as history. Move current decisions into the matching proposal, design and applicable UX document. The full runner needs Node, pnpm, yaml, and smol-toml. For another stack, start with Markdown and document the differences. Exercise a bugfix through failure and recovery in a test directory. Record .agents/VERSION, deviations, evidence, and rollback.
 
 When transferring [roles](../../../docs/harness.md#role-assignments), compare TOML, the [registry](../../role-sources.yaml), licenses, runner, validation scripts, dependencies, and lockfile. Run `pnpm roles:check` and `pnpm workflow roles verify api,web`. Preserve existing `--roles` assignments.
 
-For 0.3.1, compare the YAML with [route stages](../../../docs/harness.md#routes). Transfer workflow modules including `.agents/scripts/roadmap.mjs`, the [roadmap skill](../broccoli-roadmap/SKILL.md), and the product's own ROADMAP.md. Preserve priorities. Run `pnpm roadmap check` and `pnpm workflow check`. If a linked task at deliver lacks roadmapDigest, run `pnpm workflow back ID verify "Workflow upgrade"` and gather fresh evidence. Validate the local OpenSpec version and lockfile with `pnpm spec:validate`.
+For 0.3.1, compare the YAML with [route stages](../../../docs/harness.md#routes). Transfer workflow modules including `.agents/scripts/roadmap.mjs`, the [roadmap skill](../broccoli-roadmap/SKILL.md), and the product's own ROADMAP.md. Preserve priorities. Run `pnpm roadmap check` and `pnpm workflow check`. If a linked task at deliver lacks roadmapDigest, run `pnpm workflow back ID verify "Workflow upgrade"` and gather fresh evidence. Run `pnpm artifacts:validate` after converting active work.
 
 For 0.4.0, transfer the workflow runner together with `report.mjs`, `feedback.mjs` and `feedback-snapshot.mjs` from the generated reference. Merge the product feedback command, the Playwright evidence helper and the [monitor](../../../docs/harness.md#task-monitor) changes. Keep the local connection registry and the harness-only collection command in BroccoliHarness. Review the scoped `tar` override in `pnpm-workspace.yaml` with the matching lockfile. Check a frozen installation, `pnpm workflow report ID` for a synthetic task and `pnpm feedback report`. Preserve each project's private `.work/` directory.
 

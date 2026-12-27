@@ -60,9 +60,15 @@ function generate(t, ids) {
 		const reject = (reason, ...args) => assert.match(invoke(project, process.execPath, cli(...args), 1), reason);
 		run("start", "feature", goal, "--scope", "web", "--mode", ...(review ? ["auto", "--roles", "reviewer"] : ["solo"]));
 		if (interrupt) {
-			const dir = join(tree, "openspec/changes", id, "specs/titles");
+			const dir = join(tree, "changes", id);
 			mkdirSync(dir, { recursive: true });
-			writeFileSync(join(dir, "spec.md"), "#### Scenario: Reject blank titles\n#### Scenario: Accept normal titles\n");
+			writeFileSync(join(dir, "proposal.md"), [
+				"## Goal", goal, "", "## Why", "Empty titles make items indistinguishable.", "",
+				"## Approach", "Validate titles before saving.", "",
+				"### Scenario: Reject blank titles", "Reject empty and whitespace-only titles.", "",
+				"### Scenario: Accept normal titles", "Accept titles with visible text.", "",
+			].join("\n"));
+			writeFileSync(join(dir, "design.md"), "# Titles\n\n[Proposal](proposal.md)\n\nCheck the trimmed length.\n");
 		}
 		for (const stage of ["discovery", "requirements", "design"]) run("pass", "Completed " + stage);
 		if (interrupt) {

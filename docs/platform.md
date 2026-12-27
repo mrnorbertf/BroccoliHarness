@@ -34,7 +34,7 @@ See the [full profile example](../examples/reading-list.yaml). Unknown keys are 
 | ai | Set enabled=true for AI. Use flags from the ai group in the matrix. For Telegram and MCP use bots: [telegram], mcp.client and mcp.server. For agents, apply the [product agent standard](product-agents.md) |
 | ai.inference and ai.compute | Inference defaults to remote and supports local or hybrid. Media compute defaults to local_first and supports local_only, adaptive, server_first and server_only. See the [consent policy](decisions.md) |
 | infrastructure | deployment supports docker-compose. Target [profiles](operations.md) include minimal, standard (default), multi-product, growth and workers |
-| harness | icm, openspec and architecture_tests are required. OpenSpec 2.4.1 installs locally. Starter checks cover the OpenAPI snapshot, health response and workflow links. Add module import checks when extending the template. graphify=true requests separate index qualification by the owner |
+| harness | Keep `icm`, `architecture_tests` and `graphify` enabled. Graphify validates linked change documents locally. Additional source indexing requires separate qualification. Starter checks cover the OpenAPI snapshot, health response and workflow links. Add module import checks when extending the template |
 
 Enabling rag adds content_ingestion and search, which require storage and jobs. If storage=false, the command fails with the dependency chain. Until shared libraries exist, the plan defines the scope and order of work.
 
@@ -52,4 +52,4 @@ Follow the [roadmap](../ROADMAP.md) for priority. First exercise incomplete impl
 2. **Run the first application path.** Test the [reading list pilot](architecture.md#first-application-pilot) with PostgreSQL, Rauthy, import, RAG, task creation and MCP. Capture access, search quality, retries, deletion, budget and recovery evidence.
 3. **Extract shared libraries.** With a second consumer, establish package boundaries, versioning and a compatibility test for both. Then add `module add`, `agent create`, `bot create` and `mcp expose` with previews, migrations, access checks and rollback.
 4. **Rehearse delivery.** Measure standard on a temporary Linux host and rehearse backup, restore and rollback before adding benchmark and deploy commands. Verify Tauri build, signing, IPC, offline behavior and the audio upload opt-out on a real device.
-5. **Evaluate the harness.** Rerun synthetic tests on each change. Save live trials in two clients and Graphify qualification with SHA, permissions, telemetry and limitations. See the [process](harness.md).
+5. **Evaluate the harness.** Rerun synthetic tests on each change. Save live trials in two clients and any broader graph indexing qualification with SHA, permissions, telemetry and limitations. See the [process](harness.md).

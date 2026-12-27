@@ -10,7 +10,7 @@ const versionPath = ".agents/VERSION";
 const lock = ".broccoli-upgrade";
 const hash = data => createHash("sha256").update(data).digest("hex");
 const stat = path => lstatSync(path, { throwIfNoEntry: false });
-const core = path => path === "docs/extension-layer.md" ||
+const core = path => path === "docs/extension-layer.md" || path === "docs/artifacts.md" ||
 	/^\.(agents|codex)\/(?:[a-zA-Z0-9_-][a-zA-Z0-9._-]*\/)*[a-zA-Z0-9_-][a-zA-Z0-9._-]*$/.test(path);
 
 function inventory(files, version) {

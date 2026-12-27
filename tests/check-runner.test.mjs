@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
@@ -63,7 +63,7 @@ test("product CI runs the checks once and keeps builds before Playwright", t => 
 	assert.equal(result.status, 0, result.stderr);
 	const commands = f.commands();
 	assert.deepEqual([...commands].sort(), [
-		"pnpm plan", "pnpm workflow check", "pnpm spec:validate", "cargo fmt --all -- --check",
+		"pnpm plan", "pnpm workflow check", "pnpm artifacts:validate", "cargo fmt --all -- --check",
 		"cargo clippy --workspace --all-targets --locked -- -D warnings", "cargo test --workspace --locked",
 		"pnpm --filter web check", "cargo build --locked", "pnpm dashboard:build", "pnpm --filter web build", "pnpm exec playwright test",
 	].sort());
@@ -85,7 +85,7 @@ test("harness full checks include Workspace and the generated browser path", t =
 	result = f.run(["harness", "ci"]);
 	assert.equal(result.status, 0, result.stderr);
 	assert.match(result.stdout, /Generated fixture ran/);
-	assert.deepEqual(f.commands().sort(), ["pnpm spec:validate", "pnpm workspace:build", "pnpm workspace:test"]);
+	assert.deepEqual(f.commands().sort(), ["pnpm artifacts:validate", "pnpm workspace:build", "pnpm workspace:test"]);
 	assert.ok(f.timings().some(step => step.name === "Generated project and browser" && step.status === "passed"));
 });
 
@@ -106,7 +106,7 @@ test("focused docs reports a broken changed Markdown link without running produc
 	});
 	assert.equal(result.status, 1, result.stderr);
 	assert.match(result.stderr, /README\.md.*missing\.md/);
-	assert.deepEqual(f.commands().sort(), ["pnpm roadmap check", "pnpm spec:validate"]);
+	assert.deepEqual(f.commands().sort(), ["pnpm artifacts:validate", "pnpm roadmap check"]);
 	assert.ok(f.timings().some(step => step.name === "Markdown" && step.status === "failed"));
 });
 
@@ -117,7 +117,7 @@ test("quick checks use only supported changed files and formatting", t => {
 	});
 	assert.equal(result.status, 0, result.stderr);
 	assert.deepEqual(f.commands().sort(), [
-		"pnpm plan", "pnpm workflow check", "pnpm spec:validate", "pnpm roadmap check",
+		"pnpm plan", "pnpm workflow check", "pnpm artifacts:validate", "pnpm roadmap check",
 		"pnpm --filter web exec biome check src/view.tsx", "cargo fmt --all -- --check",
 	].sort());
 });
@@ -135,7 +135,7 @@ test("full verification catches changed documentation before expensive suites", 
 	const result = f.run(["product", "check"], { BROCCOLI_DOC_FILES: '["README.md"]' });
 	assert.equal(result.status, 1);
 	assert.match(result.stderr, /unavailable Markdown link/);
-	assert.deepEqual(f.commands(), ["pnpm spec:validate"]);
+	assert.deepEqual(f.commands(), ["pnpm artifacts:validate"]);
 });
 
 test("removed documentation cannot leave an inbound link broken", t => {
@@ -181,9 +181,9 @@ test("[execution-cost] Prioritize failed CI lanes without serializing independen
 		HARNESS_READY: join(f.cwd, "harness-ready"),
 	}, ["--require", preload]);
 	assert.equal(result.status, 0, result.stdout + result.stderr);
-	assert.deepEqual(f.launches().slice(0, 2), ["spec:validate", "workspace:test"]);
+	assert.deepEqual(f.launches().slice(0, 2), ["artifacts:validate", "workspace:test"]);
 	assert.deepEqual(f.timings().map(step => step.name).sort(),
-		["Harness tests", "OpenSpec", "Workspace build", "Workspace tests"]);
+		["Artifacts", "Harness tests", "Workspace build", "Workspace tests"]);
 });
 
 test("[execution-cost] Run every required final CI check", t => {
@@ -191,7 +191,7 @@ test("[execution-cost] Run every required final CI check", t => {
 	writeFileSync(join(f.cwd, "README.md"), "# Product\n");
 	const retry = { BROCCOLI_FAILED_CHECKS: "Web checks", BROCCOLI_REUSE: "Rust tests,Playwright" };
 	const checkNames = [
-		"Markdown", "OpenSpec", "Product profile", "Rust Clippy", "Rust format", "Rust tests",
+		"Markdown", "Artifacts", "Product profile", "Rust Clippy", "Rust format", "Rust tests",
 		"Web checks", "Workflow rules",
 	];
 	const ciNames = ["API build", "Dashboard build", "Playwright", "Web build"];
@@ -218,5 +218,22 @@ test("a failed formatting retry still stops before expensive checks", t => {
 	const f = fixture(t);
 	const result = f.run(["product", "check"], { BROCCOLI_FAILED_CHECKS: "Rust format", FAIL: "fmt" });
 	assert.equal(result.status, 1);
-	assert.deepEqual(f.commands(), ["pnpm spec:validate", "cargo fmt --all -- --check"]);
+	assert.deepEqual(f.commands(), ["pnpm artifacts:validate", "cargo fmt --all -- --check"]);
+});
+
+test("a legacy lead receives compatible timing labels for the new artifact command", t => {
+	const f = fixture(t);
+	const git = (...args) => execFileSync("git", args, { cwd: f.cwd, stdio: "pipe" });
+	git("init", "-q");
+	const pkg = join(f.cwd, "package.json");
+	writeFileSync(pkg, JSON.stringify({ version: "0.7.0", scripts: { "spec:validate": "exit 1" } }));
+	git("add", "package.json");
+	git("-c","user.name=Test","-c","user.email=test@example.com","-c","commit.gpgsign=false","commit","-qm","legacy");
+	writeFileSync(pkg, JSON.stringify({ scripts: { "artifacts:validate": "node .agents/scripts/artifacts.mjs validate" } }));
+	for (const version of ["", "2"]) {
+		const result = f.run(["product", "focused", "docs"], { BROCCOLI_EVIDENCE_VERSION: version });
+		assert.equal(result.status, 0, result.stderr);
+	}
+	assert.deepEqual(f.commands().filter(name => name.includes("validate")), ["pnpm artifacts:validate", "pnpm artifacts:validate"]);
+	assert.deepEqual(f.timings().filter(step=>["OpenSpec","Artifacts"].includes(step.name)).map(step=>step.name), ["OpenSpec","Artifacts"]);
 });

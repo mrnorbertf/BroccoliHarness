@@ -155,7 +155,7 @@ function runCheck(cwd, env, revision, sha, isolated, plan, steps, reuse = [], ba
 			...(reuse.length && { input: JSON.stringify({ project: plan.project, groups: plan.groups,
 				reuse: reuse.map(step => step.name) }) }),
 			cwd, stdio: reuse.length ? ["pipe", "inherit", "inherit"] : "inherit",
-			env: { ...env, BROCCOLI_CHECK_TIMINGS_FILE: timingFile },
+			env: { ...env, BROCCOLI_CHECK_TIMINGS_FILE: timingFile, BROCCOLI_EVIDENCE_VERSION: "2" },
 		});
 		const info = lstatSync(timingFile, { throwIfNoEntry: false });
 		if (info && (!info.isFile() || info.size > 64 * 1024 ** 2))

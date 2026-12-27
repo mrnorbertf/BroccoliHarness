@@ -6,7 +6,7 @@ roles:
       verifier: Accept only evidence from the current revision.
   analyst:
     parents:
-      analyst: Separate requirements, testable assumptions, and unknowns. The lead records OpenSpec.
+      analyst: Separate requirements, testable assumptions, and unknowns. The lead saves the accepted proposal.
       spec-flow-analyzer: Branch scenarios at failure before dispatch and after a committed write.
       code-explorer: Verify the current path in source before refining requirements.
   architect:

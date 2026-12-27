@@ -58,19 +58,20 @@ export function fixture(t, compact = false) {
 	const start = (...flags) => run("start", "feature", "Handle both cases", "--scope", "web", "--mode", "solo", ...flags);
 	if (!compact) start();
 	const tree = join(project, ".work", "trees", "demo");
-	const delta = "openspec/changes/demo/specs/example";
-	const scenarios = join(compact ? project : tree, delta);
+	const change = "changes/demo";
+	const scenarios = join(compact ? project : tree, change);
 	mkdirSync(scenarios, { recursive: true });
-	const specFile = join(tree, delta, "spec.md");
-	const spec = [
-		"## ADDED Requirements", "", "### Requirement: Handle cases",
-		"The feature SHALL handle both cases.", "",
-		"#### Scenario: Case A", "- **WHEN** A is requested", "- **THEN** handle A", "",
-		"#### Scenario: Case B", "- **WHEN** B is requested", "- **THEN** handle B", "",
+	const proposalFile = join(tree, change, "proposal.md");
+	const proposal = [
+		"## Goal", "Handle both cases.", "", "## Why", "Users require both operations.", "",
+		"## Approach", "Verify each request independently.", "",
+		"### Scenario: Case A", "When A is requested, handle A.", "",
+		"### Scenario: Case B", "When B is requested, handle B.", "",
 	].join("\n");
-	writeFileSync(join(scenarios, "spec.md"), spec);
+	writeFileSync(join(scenarios, "proposal.md"), proposal);
+	writeFileSync(join(scenarios, "design.md"), "# Case handling\n\n[Proposal](proposal.md)\n\nDispatch A and B independently.\n");
 	if (compact) {
-		git("add", "openspec");
+		git("add", "changes");
 		git("commit", "-m", "Agreed scenarios");
 		assert.match(start("--size", "small"), /active implement/);
 	} else {
@@ -82,5 +83,6 @@ export function fixture(t, compact = false) {
 		writeFileSync(join(tree, "apps/web/src/scenario-fixture.ts"), "export const implemented = true;\n");
 	};
 	const report = () => readFileSync(join(project, ".work/reports/demo/report.md"), "utf8");
-	return { run, reject, put, report, specFile, spec };
+	const readGraph = () => JSON.parse(readFileSync(join(tree, "graphify-out", change, "graph.json"), "utf8"));
+	return { project, run, reject, put, report, proposalFile, proposal, readGraph };
 }

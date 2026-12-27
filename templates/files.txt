@@ -25,6 +25,7 @@
 .agents/modules.yaml
 .agents/role-sources.yaml
 .agents/scripts/adaptive-runtime.mjs
+.agents/scripts/artifacts.mjs
 .agents/scripts/capacity.mjs
 .agents/scripts/cards.mjs
 .agents/scripts/cargo-cache.mjs
@@ -161,10 +162,14 @@ apps/web/src/main.tsx
 apps/web/src/style.css
 apps/web/tsconfig.json
 apps/web/vite.config.ts
+changes/project-health/design.md
+changes/project-health/proposal.md
+changes/project-health/ux.md
 docs/adaptive-planning.md
 docs/adaptive-runtime.md
 docs/agent-models.md
 docs/architecture.md
+docs/artifacts.md
 docs/decisions.md
 docs/extension-layer.md
 docs/harness.md
@@ -178,8 +183,6 @@ e2e/browser-isolation.spec.ts
 e2e/evidence.ts
 e2e/health.spec.ts
 openapi.json
-openspec/config.yaml
-openspec/specs/project-health/spec.md
 package.json
 playwright.config.ts
 pnpm-lock.yaml

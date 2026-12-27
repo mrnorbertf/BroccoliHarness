@@ -78,7 +78,7 @@ export function selectChecks(project, files) {
 	if (!files?.length) return full("No reliable task diff");
 	const groups = new Set();
 	for (const file of files) {
-		if (/^(README|CHANGELOG|ROADMAP|docs\/.+)\.md$/.test(file)) groups.add("docs");
+		if (/^(README|CHANGELOG|ROADMAP|docs\/.+|changes\/[a-z][a-z0-9-]*\/(?:proposal|design|ux))\.md$/.test(file)) groups.add("docs");
 		else if (sensitive.test(file)) return full("Sensitive or shared contract change");
 		else if (project === "harness" && /^workspace\/(src\/|tests\/|[^/]+\.mjs$)/.test(file)
 			&& /\.(?:mjs|jsx|css|html)$/.test(file)) groups.add("workspace");
@@ -96,7 +96,7 @@ export function selectChecks(project, files) {
 const implementationScopes = new Set(["backend", "api", "async", "web", "vite", "ui", "e2e", "ai", "mcp"]);
 
 function implementationFiles(comparison) {
-	return comparison?.candidate.filter(file => !file.startsWith("openspec/") &&
+	return comparison?.candidate.filter(file => !file.startsWith("changes/") &&
 		!/[.](md|mdx|rst|adoc)$/i.test(file) &&
 		(!file.startsWith("docs/") || /[.](html|css|[cm]?[jt]sx?)$/i.test(file)));
 }

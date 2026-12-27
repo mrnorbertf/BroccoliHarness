@@ -39,7 +39,7 @@ for (const [id, { route, title, request, partial }] of Object.entries({ ...trial
 				"\ntest(" + JSON.stringify(name) + ", () => {\n  " + partial + "\n});\n");
 			if (arm === "plain") continue;
 
-			for (const file of [".agents", ".codex", "AGENTS.md", "docs", "broccoli.yaml", "openspec"])
+			for (const file of [".agents", ".codex", "AGENTS.md", "docs", "broccoli.yaml", ".broccoli"])
 				cpSync(join(starter, file), join(dir, file), { recursive: true });
 			for (const dep of ["yaml", "smol-toml"])
 				cpSync(join(harness, "node_modules", dep), join(dir, "node_modules", dep), { recursive: true, dereference: true });
@@ -51,12 +51,14 @@ for (const [id, { route, title, request, partial }] of Object.entries({ ...trial
 			put("library-ci.mjs", runner);
 			put("ROADMAP.md", readFileSync(join(starter, "ROADMAP.md"), "utf8")
 				.replace(/^- `first-scenario`.*$/m, "- `" + id + "` " + request));
-			const delta = "openspec/changes/" + id + "/specs/library";
-			mkdirSync(join(dir, delta), { recursive: true });
-			put(delta + "/spec.md", [
-				"## ADDED Requirements", "", "### Requirement: " + title, "The library SHALL follow the task brief.",
-				"", "#### Scenario: " + title, "- **WHEN** the library is called", "- **THEN** " + request, "",
+			const change = "changes/" + id;
+			mkdirSync(join(dir, change), { recursive: true });
+			put(change + "/proposal.md", [
+				"## Goal", title, "", "## Why", request, "",
+				"## Approach", "Update the library while preserving existing checks.", "",
+				"### Scenario: " + title, request, "",
 			].join("\n"));
+			put(change + "/design.md", "# Library\n\n[Proposal](proposal.md)\n\nImplement the operation in library.mjs and test its public result.\n");
 			if (phase === "resume") {
 				const step = (action, ...args) => node(dir, ".agents/scripts/workflow.mjs", action, id, ...args);
 				step("start", route, request, "--mode", "solo");

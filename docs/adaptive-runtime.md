@@ -125,7 +125,7 @@ The optional key describes client reuse and grants no authority. Never persist c
 
 At implementation or verification, run `pnpm workflow focused ID` when eligible. Use `pnpm workflow observe ID "Exact scenario" "Public observation"` for a lead observation. Supply only a short, single-line observation without private paths or decisions. This record grants no approval or manual exception.
 
-Give QA the output of `pnpm workflow handoff ID --qa`. It lists up to 32 OpenSpec criteria with a check, observation and source. A current passing focused check takes precedence over a lead observation. A gap has a null observation. The omitted count covers overflow and titles unsuitable for sharing. An implementation preview carries into verification on immediate pass of the same revision. Other attempt changes or edits invalidate observations. A failed focused refresh retires prior matches.
+Give QA the output of `pnpm workflow handoff ID --qa`. It lists up to 32 proposal scenarios with a check, observation and source. A current passing focused check takes precedence over a lead observation. A gap has a null observation. The omitted count covers overflow and titles unsuitable for sharing. An implementation preview carries into verification on immediate pass of the same revision. Other attempt changes or edits invalidate observations. A failed focused refresh retires prior matches.
 
 From verification or delivery, stop outstanding workers and choose the return that matches the evidence.
 
@@ -133,4 +133,4 @@ From verification or delivery, stop outstanding workers and choose the return th
 - For a confirmed defect, run `pnpm workflow back ID implement "Reason" --defect "Exact scenario"`. Fix the candidate before verification.
 - Investigate ambiguous results before choosing either return.
 
-Without a delta, name the affected criterion directly. Both returns preserve history and start a new attempt. Assign an independent reviewer even in Solo, repeat all required verification assignments on the current revision, then run `pnpm workflow verify ID "Evidence" --full`. Delivery requires successful isolated full CI. After further edits or another return, repeat review and verification.
+Without proposal scenarios, name the affected criterion directly. Both returns preserve history and start a new attempt. Assign an independent reviewer even in Solo, repeat all required verification assignments on the current revision, then run `pnpm workflow verify ID "Evidence" --full`. Delivery requires successful isolated full CI. After further edits or another return, repeat review and verification.
