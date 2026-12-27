@@ -83,7 +83,9 @@ export function buildCard({ cwd, state, handoff, records = [], role, probe }) {
 		"Return status, summary with decisions and omissions, evidence as an array of observations and artifacts as an array of relative paths to existing local regular files (at most 256 KiB each). List all new or updated dependencies, including OpenSpec files. Keep summary and evidence under 4 KiB total. Exclude secrets, logs and transcripts.",
 	];
 	if (probe) instructions.push("Read-only alternative. Do not edit files. Put your proposal in summary.");
-	else if (["discovery", "requirements", "design"].includes(stage))
+	else if (["requirements","design"].includes(stage))
+		instructions.push("Read-only. Return decisions and draft scenarios or tasks in summary and evidence. Only the lead may save agreed OpenSpec changes. Block if required material is missing.");
+	else if (stage === "discovery")
 		instructions.push("Limit edits to this task's OpenSpec change when authorized. Preserve accepted scenario titles.");
 	if (scope.includes("ui"))
 		instructions.push("Include design system evidence for --ds in summary. At design cover guide, tokens and states. At verify report observed viewports, keyboard, states and reduced motion.");

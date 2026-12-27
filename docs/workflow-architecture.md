@@ -133,12 +133,12 @@ The adapter starts a new [non-interactive Codex invocation](https://developers.o
 An illustrative invocation for a read-only planning stage follows. The runner supplies the packet on standard input and captures the final structured reply in a private attempt directory. The adapter uses private temporary files and consumes event lines in memory.
 
 ```sh
-codex exec --ephemeral --sandbox read-only --json \\
-  --output-schema "$schema" -o "$attempt/result.json" - \\
+codex exec --ephemeral --sandbox read-only --json \
+  --output-schema "$schema" -o "$attempt/result.json" - \
   < "$attempt/packet.md" > "$attempt/events.jsonl"
 ```
 
-The runner sets the working directory to the task worktree. Read-only probes return proposals in their summaries. Discovery, requirements, design and implementation can write in the task tree on product routes. OpenSpec-only instructions are advisory inside that sandbox. The runner checks existing proposal and specification fingerprints after design, and existing OpenSpec inputs except tasks.md after implementation. Implementation requires scoped write access. Never broaden permissions to get past a blocked step. Ephemeral mode controls session persistence. Starting a fresh invocation supplies the history boundary. A valid JSON response still needs artifact checks and actual acceptance evidence.
+The runner sets the working directory to the task worktree. Read-only probes return proposals in their summaries. Only the discovery lead and implementation owner on product routes are eligible to write in the task tree. A read-only role always wins. The analyst and architect return drafts in their cards. If a change requires saving a formal OpenSpec document, pause for the lead to materialize it and reconcile the checkpoint before continuing. OpenSpec-only instructions are advisory inside that sandbox. The runner checks existing proposal and specification fingerprints after design, and existing OpenSpec inputs except tasks.md after implementation. Implementation requires scoped write access. Never broaden permissions to get past a blocked step. Ephemeral mode controls session persistence. Starting a fresh invocation supplies the history boundary. A valid JSON response still needs artifact checks and actual acceptance evidence.
 
 The worker entry instructions must explicitly recognize an existing assignment so a worker does not start another planner or runner. Keep project policies intact. A worker cannot delegate recursively, change the route, approve itself or write workflow state. Enforce sensitive boundaries with permissions and independent validation. Record actual executor settings, stage duration and usage when available.
 

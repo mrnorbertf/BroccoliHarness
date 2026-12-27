@@ -1,3 +1,4 @@
+import { parse as parseToml } from "smol-toml";
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -85,12 +86,18 @@ function accepted(state, dir) {
 	return [...records.values()].filter(r => stages.indexOf(r.stage) < stages.indexOf(state.stage));
 }
 
-function jobs(state) {
+function jobs(state,cwd) {
 	const owner = roleFor(state.stage);
 	const team = state.mode === "team" && owner !== "lead";
 	const required = requiredRoles(state);
 	const roles = required.map(role => ({ role, assigned:true, write:false }));
-	const primary = { role:owner, assigned:team, write:state.route!=="research" && ["discovery","requirements","design","implement"].includes(state.stage) };
+	// Enforce the narrower of the trusted policy and the worker tree's role.
+	const guide = ".codex/agents/" + owner + ".toml";
+	const write = state.route !== "research" &&
+		((state.stage === "discovery" && owner === "lead") ||
+		(state.stage === "implement" && owner === "implementer")) &&
+		[guide,join(cwd,guide)].every(path => parseToml(read(path)).sandbox_mode === undefined);
+	const primary = { role:owner, assigned:team, write };
 	// An independent reviewer can own verification in Double. Team still requires QA.
 	return !team && state.stage === "verify" && required.includes("reviewer") ? roles : [...roles, primary];
 }
@@ -154,8 +161,11 @@ export async function runtime([action,id,...args], invoke = execute) {
 			const step = dir + "/attempt-" + attempt(state);
 			const marker = step + ".pending";
 			const stage = state.stage;
-			const queue = jobs(state);
-			const card = role => ({...buildCard({cwd,state,handoff,records,role}),corrections});
+			const queue = jobs(state,cwd);
+			const card = role => ({
+				...buildCard({cwd,state,handoff,records,role}), corrections,
+				sandbox:queue.find(job=>job.role===role).write ? "workspace-write" : "read-only",
+			});
 			if (action === "card") return console.log(JSON.stringify(card(queue[0].role),null,2));
 			ensure(state.worktree || state.route==="research", "Dispatch requires a task worktree");
 			ensure(!existsSync(marker), "Uncertain dispatch. Inspect worker and worktree before recovery: " + marker);
