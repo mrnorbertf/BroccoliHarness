@@ -21,7 +21,7 @@ import {
 import { checkDesign, uiRevision } from "./ui.mjs";
 import { writeReport } from "./report.mjs";
 import { recordFeedback } from "./feedback.mjs";
-import { readRoadmap, saveRoadmap, showRoadmap, transition } from "./roadmap.mjs";
+import { fullCheckLabel, readRoadmap, saveRoadmap, showRoadmap, transition } from "./roadmap.mjs";
 import { stringify } from "yaml";
 import { checkSkills, parseScopes, showSkills } from "./skills.mjs";
 import { checkRoles } from "./roles.mjs";
@@ -418,7 +418,7 @@ function run([action, id, ...args], ticket) {
 				if (state.recovery && check.kind === "passed")
 					ensure(check.isolated && actor.verification.level === "full", "Recovery requires isolated full CI");
 				verification = "verify." + check.kind;
-				const label = actor.verification.level === "full" ? "pnpm check:ci" : "Focused checks";
+				const label = actor.verification.level === "full" ? fullCheckLabel() : "Focused checks";
 				result = check.kind === "preflight" ? "Preflight failed — " + note :
 					label + " (" + (check.status ?? check.kind) + ") — " + note;
 				if (check.detail) result += ". " + check.detail;

@@ -48,7 +48,7 @@ function fixture(t) {
 	writeFileSync(
 		"package.json",
 		JSON.stringify({
-			version: "0.4.0",
+			version: "0.6.0",
 			private: true,
 			scripts: { "check:ci": "node --check .agents/scripts/workflow.mjs" },
 		}),
@@ -128,7 +128,7 @@ function ready(worker, id = ids[0], file = "feature.txt") {
 	}
 	worker.resolve({ ok: true });
 }
-test("40 goals: two questions, eight dependencies, three isolated runs, 27 queued, pause, answer, stop and restart", async (t) => {
+test("[runner-compat] 40 goals: two questions, eight dependencies, three isolated runs, 27 queued, pause, answer, stop and restart", async (t) => {
 	const { workers, send, get, snapshot, reopen, root } = fixture(t);
 	assert.equal(snapshot().tasks.length, 40);
 	assert(!existsSync(".work"));
