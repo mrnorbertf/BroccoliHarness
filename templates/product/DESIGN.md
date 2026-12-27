@@ -2,6 +2,14 @@
 
 Use the first scenario in the [project profile](docs/project-profile.md) to make the decisions below before designing the screen. For each reference, record what serves the user and what you will adapt.
 
+## Component system
+
+Use [shadcn/ui](https://ui.shadcn.com/) with Base UI and Tailwind 4. Check [local components](apps/web/src/components/ui) first. Run `pnpm dlx shadcn@latest add dialog` from `apps/web` when a dialog is needed. Review the diff and preserve local variants. The [configuration](apps/web/components.json) uses base-nova and the @/ alias for src.
+
+Map brand choices to semantic roles in [style.css](apps/web/src/style.css). Paper supplies the background and leaf supplies primary and ring. Keep visible focus and test foreground contrast across states.
+
+For AI interfaces, start with [AI Elements](https://ui.shadcn.com/docs/ai-elements). Add only the components the scenario needs. Test streaming, cancellation, failure and retry with keyboard access and concise status announcements. The official [shadcn skill](https://ui.shadcn.com/docs/skills) is an optional installation for coding agents.
+
 ## Sources selected at setup
 
 __DESIGN_SOURCES__

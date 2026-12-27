@@ -153,11 +153,15 @@ README.md
 ROADMAP.md
 apps/backend/Cargo.toml
 apps/backend/src/main.rs
+apps/web/LICENSE-shadcn.md
 apps/web/biome.json
+apps/web/components.json
 apps/web/index.html
 apps/web/package.json
+apps/web/src/components/ui/button.tsx
 apps/web/src/health.test.ts
 apps/web/src/health.ts
+apps/web/src/lib/utils.ts
 apps/web/src/main.tsx
 apps/web/src/style.css
 apps/web/tsconfig.json

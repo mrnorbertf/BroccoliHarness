@@ -55,7 +55,7 @@ pnpm broccoli create --config examples/reading-list.yaml --out ../reading-list-p
 
 - **Work in chat.** Ask [`$broccoli-create`](.agents/skills/broccoli-create/SKILL.md) to compare designs for a new product. For an existing repo, use [`$broccoli-adopt`](.agents/skills/broccoli-adopt/SKILL.md) to preserve local rules and review conflicts.
 
-**Generated today** · React, TypeScript, Vite, Base UI and Tailwind, plus Axum, Tokio, Utoipa, OpenAPI, linked artifacts, lockfiles and CI. Optional modules, native clients, repository-wide indexing and deployment profiles are [plans](docs/platform.md). Generation leaves Git initialization, external integrations and infrastructure provisioning to you.
+**Generated today** · React, TypeScript, Vite, shadcn/ui over Base UI and Tailwind, plus Axum, Tokio, Utoipa, OpenAPI, linked artifacts, lockfiles and CI. Optional modules, native clients, repository-wide indexing and deployment profiles are [plans](docs/platform.md). Generation leaves Git initialization, external integrations and infrastructure provisioning to you.
 
 </details>
 

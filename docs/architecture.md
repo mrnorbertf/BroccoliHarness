@@ -14,7 +14,7 @@ BroccoliHarness defines the development process. Broccoli Platform defines share
 
 | Boundary | Starter slice | Add when the use case requires it |
 | --- | --- | --- |
-| Web | pnpm workspace, React, strict TypeScript, Vite, Base UI, Tailwind, tokens | TanStack Router, Query for server state, Zustand for client state, Table and Virtual, React Hook Form + Zod, Lingui, Motion, Lucide, Storybook. Service Worker for PWA, Astro for public pages with SEO |
+| Web | pnpm workspace, React, strict TypeScript, Vite, shadcn/ui over Base UI, Tailwind, tokens | TanStack Router, Query for server state, Zustand for client state, Table and Virtual, React Hook Form + Zod, Lingui, Motion, Lucide, Storybook. Service Worker for PWA, Astro for public pages with SEO |
 | Native | Shared web UI and schemas | Tauri 2 for Windows, macOS, Linux, Android and iOS. Swift/Kotlin for system features. SQLite on device, IndexedDB in browser, sync API with conflict resolution |
 | Backend | Cargo workspace, Rust, Tokio, Axum, Serde | Tower, Garde, Reqwest, Tracing, Moka, Governor, WebSocket/SSE. Apalis with PostgreSQL for jobs, Lettre and MiniJinja for email, rusty-s3 for object storage, image for processing |
 | Contract | Utoipa → OpenAPI, openapi.json snapshot, drift test and runtime health validation | Orval for application API clients, Scalar for docs and backward compatibility checks |

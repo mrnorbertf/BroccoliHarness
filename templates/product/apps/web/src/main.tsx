@@ -1,6 +1,6 @@
-import { Button } from "@base-ui/react/button";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
+import { Button } from "@/components/ui/button";
 import { product } from "../../../package.json";
 import { isReady } from "./health";
 import "./style.css";
@@ -21,7 +21,7 @@ function App() {
 		}
 	}
 	return (
-		<main className="grid min-h-dvh place-items-center bg-paper px-6 text-leaf">
+		<main className="grid min-h-dvh place-items-center bg-background px-6 text-foreground">
 			<section className="w-full max-w-lg">
 				<p className="font-mono text-xs tracking-widest uppercase">
 					Broccoli / local build
@@ -29,12 +29,12 @@ function App() {
 				<h1 className="mt-4 text-5xl font-semibold tracking-tight wrap-anywhere">
 					{product}
 				</h1>
-				<div className="mt-10 flex flex-wrap items-center gap-5 border-t border-leaf/20 pt-6">
+				<div className="mt-10 flex flex-wrap items-center gap-5 border-t border-border pt-6">
 					<Button
 						onClick={check}
 						disabled={pending}
 						focusableWhenDisabled
-						className="cursor-pointer rounded-lg bg-leaf px-5 py-3 font-medium text-white hover:not-data-disabled:bg-green-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-leaf data-disabled:cursor-wait data-disabled:bg-leaf/90"
+						size="lg"
 					>
 						Check API
 					</Button>

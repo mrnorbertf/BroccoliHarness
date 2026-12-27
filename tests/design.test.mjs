@@ -35,7 +35,7 @@ function fixture(t) {
 	return { cwd, cli, read: (file) => readFileSync(join(cwd, file), "utf8") };
 }
 
-test("init records independent choices, sites and a separate local guide", (t) => {
+test("[shadcn-default] Choose an external reference", (t) => {
 	const { cwd, cli, read } = fixture(t);
 	const reference = "# External\n__PRODUCT__\n";
 	writeFileSync(join(cwd, "sample guide.md"), reference);
@@ -57,6 +57,7 @@ test("init records independent choices, sites and a separate local guide", (t) =
 	assert.equal(read("copy/docs/design-reference.md"), reference);
 	assert.doesNotMatch(read("copy/broccoli.yaml"), /sample guide/);
 	const brief = read("copy/DESIGN.md");
+	assert.match(brief, /ui\.shadcn\.com\/docs\/ai-elements/);
 	for (const text of [
 		"linear.app",
 		"stripe.com",
@@ -70,7 +71,7 @@ test("init records independent choices, sites and a separate local guide", (t) =
 	assert.doesNotMatch(read("copy/ROADMAP.md"), /External|__PRODUCT__/);
 });
 
-test("skip preserves the simple create profile, interrupted input writes nothing", (t) => {
+test("[shadcn-default] Create without a reference", (t) => {
 	const { cwd, cli, read } = fixture(t);
 	cli(["init", "demo"], "shadcn\n", 1);
 	assert.ok(!existsSync(join(cwd, "demo")));
@@ -78,6 +79,11 @@ test("skip preserves the simple create profile, interrupted input writes nothing
 	cli(["create", "demo", "--out", "--preview"]);
 	assert.equal(read("demo/broccoli.yaml"), read("--preview/broccoli.yaml"));
 	assert.equal(read("demo/ROADMAP.md"), read("--preview/ROADMAP.md"));
+	const config = JSON.parse(read("demo/apps/web/components.json"));
+	assert.equal(config.style, "base-nova");
+	assert.match(read("demo/apps/web/" + config.tailwind.css), /--color-primary:/);
+	assert.match(read("demo/apps/web/src/main.tsx"), /@\/components\/ui\/button/);
+	assert.match(read("demo/DESIGN.md"), /ui\.shadcn\.com\/docs\/ai-elements/);
 	assert.ok(!("design" in loadProfile(join(cwd, "demo/broccoli.yaml")).result));
 	assert.doesNotMatch(read("demo/DESIGN.md"), /design-reference.md|__DESIGN/);
 	assert.match(cli(["init", "demo"], "", 1).stderr, /already exists/);

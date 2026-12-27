@@ -66,6 +66,8 @@ For approved persistent test sign-in, use one separate agent profile per project
 
 Use the `ui` scope and apply the [design system](skills/broccoli-tailwind-design-system/SKILL.md) and [accessibility](skills/broccoli-better-accessibility/SKILL.md) on each stage of UI work, including investigations, fixes, tools, and templates. Start with each surface's DESIGN.md and tokens. For harness tools use the [monitor guide](dashboard/DESIGN.md). If there is no guide, record decisions from existing components and theme before implementing.
 
+For generated React apps, reuse local shadcn/ui components and semantic tokens. Check [AI Elements](https://ui.shadcn.com/docs/ai-elements) for AI interfaces. Preserve adopted projects’ existing systems.
+
 For UI implementation, the lead runs `pnpm artifacts init ID --ui` once in the task tree and saves the visual plan in `ux.md`. At design, or findings for research, record the guide, tokens, components, and states in `--ds`. At verify, include actual keyboard, narrow and wide layouts, motion, failure, and recovery checks.
 
 ```sh

@@ -2,6 +2,8 @@
 
 With [broccoli-create](../.agents/skills/broccoli-create/SKILL.md), describe the user and their first action. The agent suggests three sites, links to them and explains what to borrow and how they differ. Pick one or ask for more options. The agent waits for your choice, downloads the chosen guide and adapts it in the new project.
 
+New React products use [shadcn/ui](https://ui.shadcn.com/) over Base UI. The optional shadcn.io gallery supplies visual references independently. See the [starter guide](../templates/product/DESIGN.md#component-system) for tokens and AI Elements.
+
 ## Terminal suggestions
 
 ```sh

@@ -93,6 +93,8 @@ Use `creative` for [ideas and names](.agents/skills/broccoli-antialgorithm/SKILL
 
 ## First change
 
+The web app uses [shadcn/ui over Base UI](DESIGN.md#component-system). Run component commands from `apps/web`.
+
 Before the first screen, record the agreed visual style, logo, icons, and motion in [DESIGN.md](DESIGN.md). Update the guide manually if the YAML selection changes.
 
 Complete the [project profile](docs/project-profile.md). `pnpm plan` validates [broccoli.yaml](broccoli.yaml) and lists target dependencies in order. Additional clients, cloud services, and modules in the plan require implementation. The harness version lives in [.agents/VERSION](.agents/VERSION).

@@ -10,6 +10,8 @@ for (const width of [390, 1440]) {
     const button = page.getByRole("button", { name: "Check API" });
     const status = page.getByRole("status");
     await page.keyboard.press("Tab");
+    await expect(button).toHaveCSS("outline-style", "solid");
+    await expect(button).toHaveCSS("outline-width", "2px");
     await expect(button).toBeFocused();
 
     await expect(status).toHaveText("Ready to check");
