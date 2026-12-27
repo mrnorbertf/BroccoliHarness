@@ -130,3 +130,7 @@ In BroccoliHarness, use `pnpm feedback collect` to refresh [connected local proj
 ## Task skills
 
 [Run a change](skills/broccoli-change/SKILL.md) · [Add a module](skills/broccoli-module/SKILL.md) · [AI and media](skills/broccoli-ai/SKILL.md) · [Verify](skills/broccoli-verify/SKILL.md) · [Hand off or resume](skills/broccoli-handoff/SKILL.md) · [Prepare a release](skills/broccoli-release/SKILL.md)
+
+## Project extensions
+
+Keep product guidance, workflows, skills and checks in `.broccoli/`. Read the knowledge files listed in `.broccoli/config.yaml` when present. Follow the [extension guide](../docs/extension-layer.md) to validate changes and preview upgrades. Preserve managed files during adoption.

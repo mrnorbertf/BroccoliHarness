@@ -1,3 +1,4 @@
+import { resolveExtensions } from "./extensions.mjs";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
@@ -97,7 +98,7 @@ function scopedRegistry(read, scopes, root, index) {
 	return eligible;
 }
 
-function knowledge(projectFiles, scopes, stages, files, goal, gates, root, index) {
+function knowledge(projectFiles, scopes, stages, files, goal, gates, root, index, ext) {
 	const { read, names, local } = projectFiles;
 	const registry = scopedRegistry(read, scopes, root, index);
 	const scoped = entries.get(index)?.entry;
@@ -122,6 +123,13 @@ function knowledge(projectFiles, scopes, stages, files, goal, gates, root, index
 			}),
 		]),
 	);
+	for (const skill of Object.values(ext.skills)) {
+		if (!skill.scopes.some(s => scopes.includes(s))) continue;
+		for (const stage of stages) if (skill.stages.includes(stage)) {
+			stageSkills[stage].push(skill.path);
+			if (!skills.includes(skill.path)) skills.push(skill.path);
+		}
+	}
 	const terms = unique([...scopes, ...(goal.toLowerCase().match(/[\p{L}\d]{4,}/gu) ?? [])]).slice(0, 24);
 	const relevant = (text) => terms.some((term) => text.toLowerCase().includes(term));
 	const sources = [];
@@ -139,6 +147,7 @@ function knowledge(projectFiles, scopes, stages, files, goal, gates, root, index
 		if (excerpt) sources.push({ path, excerpt });
 	}
 	sources.push(...guidance(projectFiles, scopes).slice(0, 4));
+	for (const path of ext.knowledge) add(path);
 	if (scopes.includes("ui")) {
 		if (files.some((f) => f.startsWith(".agents/dashboard/"))) add(".agents/dashboard/DESIGN.md");
 		add("DESIGN.md");
@@ -198,7 +207,7 @@ export function planningModelForStage(model, stage) {
 	return stage === "diagnose" || stage === "design" ? model : undefined;
 }
 
-function assignments(input, plan, owners, read) {
+function assignments(input, plan, owners, read, ext) {
 	const { mode, size, stages, roles, risk, reasons, blockers, planningModel } = plan;
 	const models = input.models === undefined ? null : list(input.models);
 	const agents = [];
@@ -207,7 +216,7 @@ function assignments(input, plan, owners, read) {
 	if (mode === "team" && limit < 2) blockers.push("Team needs a specialist slot.");
 	if (mode === "auto" && limit < 2) reasons.push("Lead covers work within the agent limit.");
 	function assign(role, stage) {
-		const config = read(`.codex/agents/${role}.toml`);
+		const config = read(ext.roles[role]?.path ?? `.codex/agents/${role}.toml`);
 		const elevated = risk === "high" || input.failures > 0;
 		const routine = risk === "low" && role === "lead";
 		const preferred =
@@ -317,9 +326,13 @@ function select(input, summaryOnly = false, index) {
 	);
 	const explicit = list(input.scopes ?? input.scope);
 	const jsOnly = signals.web.test(text) && !/\.rs\b|\brust\b|tokio|axum/.test(text);
-	const route = input.route ?? chooseRoute(normalize(goal));
+	const ext = resolveExtensions(input.root ?? process.cwd());
+	const requested = input.workflow;
+	ensure(!requested || Object.hasOwn(ext.workflows, requested), "Unknown project workflow: " + requested);
+	const route = input.route ?? ext.workflows[requested]?.extends ?? chooseRoute(normalize(goal));
+	ensure(!requested || ext.workflows[requested].extends === route, "Conflicting base route and workflow");
 	const owners = new Map();
-	const full = summaryOnly && !projectFiles.local(`.agents/workflows/${route}.yaml`) ? [] : projectRoute(route, projectFiles.read, (stage) =>
+	let full = summaryOnly && !projectFiles.local(`.agents/workflows/${route}.yaml`) ? [] : projectRoute(route, projectFiles.read, (stage) =>
 		owners.set(stage, projectOwner(stage, projectFiles.read, projectFiles.local)),
 	);
 	const research = route === "research" && /izuchi|sravni|analog|compare|alternative|competitor/.test(text);
@@ -332,9 +345,23 @@ function select(input, summaryOnly = false, index) {
 	]);
 	if (scopes.some((s) => ["landing", "visualize"].includes(s)) && !scopes.includes("ui")) scopes.push("ui");
 	ensure(
-		scopes.every((s) => knownScopes.includes(s)),
+		scopes.every((s) => knownScopes.includes(s) || ext.scopes.includes(s)),
 		"Invalid scope",
 	);
+	const matches = input.autoWorkflow === false ? [] : Object.keys(ext.workflows).filter(id => {
+		const variant = ext.workflows[id];
+		return variant.extends === route && variant.scopes.length &&
+			variant.scopes.every(tag => scopes.includes(tag));
+	});
+	ensure(requested || matches.length <= 1, "Multiple matching workflows. Select --workflow explicitly.");
+	const workflow = requested ?? matches[0];
+	if (workflow) {
+		const variant = ext.workflows[workflow];
+		full = variant.stages;
+		for (const tag of variant.scopes) if (!scopes.includes(tag)) scopes.push(tag);
+		if (scopes.some(s => ["visualize","landing"].includes(s)) && !scopes.includes("ui")) scopes.push("ui");
+		for (const stage of full) if (ext.stages[stage]) owners.set(stage, ext.stages[stage].owner);
+	}
 	const permissions =
 		/\bauth(?:z|n|oriza\w*|entication)?\b|permission|access[ _-]?(control|rules?|rights?|policy|check)|\baccess\b|\b(acl|rbac|abac)\b|owner[- ]scoped|security|prava|prav dostup|dostup|avtorizats/.test(
 			text,
@@ -374,7 +401,7 @@ function select(input, summaryOnly = false, index) {
 	if (permissions) gates.push("permissions");
 	if (concurrency) gates.push("concurrency");
 	if (scopes.includes("ui")) gates.push("ui");
-	const compact = full.length > 0 && compactSolo({ route, mode, size, scope: scopes, roles: [...roles] }, full);
+	const compact = full.length > 0 && compactSolo({ route, workflow, mode, size, scope: scopes, roles: [...roles] }, full);
 	const stages = compact ? full.slice(full.indexOf("implement")) : full;
 	const reasons = [
 		input.route ? "Explicit route." : `Goal suggests ${route}.`,
@@ -407,7 +434,7 @@ function select(input, summaryOnly = false, index) {
 			active.some((other) => path === other || path.startsWith(other + "/") || other.startsWith(path + "/"))
 		)
 			blockers.push(`Coordinate overlapping edits to ${path}.`);
-	const result = { route, mode, size, scopes, roles: [...roles], stages, risk, gates, reasons, blockers };
+	const result = { route, ...(workflow && { workflow, extensionDigest:ext.digest }), mode, size, scopes, roles: [...roles], stages, risk, gates, reasons, blockers };
 	if (input.planningModel !== undefined) {
 		ensure(typeof input.planningModel === "string" && input.planningModel.trim(), "Expected a planning model");
 		if (input.models !== undefined && !list(input.models).includes(input.planningModel))
@@ -416,7 +443,7 @@ function select(input, summaryOnly = false, index) {
 		if (planningStages.length)
 			result.planningModel = Object.fromEntries(planningStages.map(stage => [stage, input.planningModel]));
 	}
-	const agents = assignments(input, result, owners, projectFiles.read);
+	const agents = assignments(input, result, owners, projectFiles.read, ext);
 	return {
 		...result,
 		agents,
@@ -430,7 +457,7 @@ function select(input, summaryOnly = false, index) {
 			files,
 			goal,
 			gates,
-			input.root ?? process.cwd(), index,
+			input.root ?? process.cwd(), index, ext,
 		),
 	};
 }
@@ -439,6 +466,7 @@ if (import.meta.main) {
 	const keys = [
 		"id",
 		"route",
+		"workflow",
 		"mode",
 		"size",
 		"files",

@@ -252,6 +252,8 @@ test("research completes without implementation and resumes at the relevant stag
 test("failure blocks delivery, retry succeeds, changed working files invalidate evidence", (t) => {
 	const { cwd, run, reject, state } = fixture(t);
 	assert.equal(spawnSync("git", ["init", "-q"], { cwd }).status, 0);
+	// The synthetic package has no workspace dependencies. Avoid pnpm rewriting the product lockfile.
+	writeFileSync(join(cwd, "pnpm-workspace.yaml"), "verifyDepsBeforeRun: false\n");
 	const writeCheck = (source) =>
 		writeFileSync(
 			join(cwd, "package.json"),

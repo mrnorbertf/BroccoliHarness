@@ -28,3 +28,7 @@ For 0.4.2, compare `check-runner.mjs`, `verification-plan.mjs`, `verification.mj
 For 0.4.2 to 0.5.0, compare both generated references with the product. Port the planner, [runtime and client bridge](../../../docs/adaptive-runtime.md), roles, stage guidance, task, scenario and verification modules together. Preserve the product package manager, custom checks, role ownership and approval boundaries. Finish or stop active attempts on the old runner and preserve their checkpoints and worktrees before switching. Install external skills and hooks only with explicit approval.
 
 In a disposable checkout, rehearse an existing route, adaptive replan, duplicate client events, and [QA recovery with fresh independent review](../../../docs/adaptive-runtime.md#qa-evidence-and-targeted-recovery). Record the installed version and rollback point, then require full product CI before integration. To roll back, pause dispatch and stop workers. Preserve task edits and checkpoint history, restore the previous runner and matching checkpoint state, and reverify pending candidates.
+
+## Project extensions
+
+Keep product guidance, workflows, skills and checks in `.broccoli/`. Read the knowledge files listed in `.broccoli/config.yaml` when present. Follow the [extension guide](../../../docs/extension-layer.md) to validate changes and preview upgrades. Preserve managed files during adoption.

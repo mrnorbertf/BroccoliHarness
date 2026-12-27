@@ -8,6 +8,7 @@
     "node": ">=24.18"
   },
   "scripts": {
+    "broccoli": "node .agents/scripts/extension-cli.mjs",
     "setup": "node .agents/scripts/preflight.mjs --run setup:project",
     "setup:project": "pnpm install --frozen-lockfile && cargo fetch --locked",
     "dev": "pnpm --filter web dev",

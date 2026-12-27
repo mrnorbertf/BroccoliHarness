@@ -10,7 +10,7 @@ import {
 	modeOf,
 	modelSlug,
 	roleFor,
-	route,
+	taskStages,
 	taskIds,
 } from "./tasks.mjs";
 
@@ -45,11 +45,11 @@ function implementationTime(history) {
 function snapshot(id) {
 	const task = loadTask(id);
 	const { goal, stage, status } = task;
-	const full = route(task.route);
+	const full = taskStages(task);
 	const selected = compactSolo(task, full) ? full.slice(full.indexOf("implement")) : full;
 	const stages = selected.map((name) => ({
 		name,
-		role: roleFor(name),
+		role: task.workflowOwners?.[name] ?? roleFor(name),
 	}));
 	ensure(
 		typeof goal === "string" && stages.some((item) => item.name === stage) &&

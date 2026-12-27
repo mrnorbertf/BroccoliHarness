@@ -1,3 +1,5 @@
+import { resolveExtensions } from "./extensions.mjs";
+import { validateChecks } from "./check-inventory.mjs";
 import { observe, preview, qaHandoff, recover } from "./qa.mjs";
 import { admit, checkQueuedEvent, withdraw } from "./capacity.mjs";
 import { adapt, clientEvent, handoff, withWriter } from "./adaptive-runtime.mjs";
@@ -27,7 +29,7 @@ import { checkSkills, parseScopes, showSkills } from "./skills.mjs";
 import { checkRoles } from "./roles.mjs";
 import { checkAssignments, showRoles, validateRoles } from "./role-plan.mjs";
 
-import { attempt, ensure, route, routes, compactSolo, roleFor, currentCrew, loadTask, agentId, modeOf, sessionKey, contextKey } from "./tasks.mjs";
+import { attempt, ensure, route, routes, stageGuide, roleGuide, taskStages, compactSolo, roleFor, currentCrew, loadTask, agentId, modeOf, sessionKey, contextKey } from "./tasks.mjs";
 
 // New generated projects need a stable candidate even before git init.
 function projectFiles() {
@@ -107,9 +109,10 @@ function showNext(state) {
 
 function showPlan(state) {
 	const role = roleFor(state.stage);
+	const label = resolveExtensions().roles[role] ? role : "broccoli_" + role;
 	if (state.mode !== "auto") {
 		const plan = state.mode === "solo" ? "lead only"
-			: role === "lead" ? "lead" : `start subagent broccoli_${role}`;
+			: role === "lead" ? "lead" : `start subagent ${label}`;
 		console.log(`${state.mode} · ${role} · ${plan}`);
 		return;
 	}
@@ -119,7 +122,7 @@ function showPlan(state) {
 		.map(e => e.agent));
 	const goal = size === "large" ? 2 : size === "medium" ? 1 : 0;
 	const next = role === "lead" ? "plan the next independent assignment"
-		: `delegate to broccoli_${role}`;
+		: `delegate to ${label}`;
 	const guide = size === "small" ? "lead handles focused work"
 		: size === "large" ? "split work and reserve independent verification"
 		: "delegate a substantive task early";
@@ -138,6 +141,9 @@ function saveCheck(file, state) {
 function run([action, id, ...args], ticket) {
 	if (action === "cleanup" && !id) return sweepTrees();
 	if (action === "check") {
+		const ext = resolveExtensions();
+		validateChecks(process.cwd());
+		for (const [id, variant] of Object.entries(ext.workflows)) console.log(id, variant.stages.join(" → "));
 		console.log("ROADMAP.md", readRoadmap().items.size);
 		for (const name of routes) console.log(name, route(name).join(" → "));
 		console.log("Stack skills:", checkSkills());
@@ -166,7 +172,7 @@ function run([action, id, ...args], ticket) {
 	const options = start && state.route === "adaptive" ? {} : null;
 	while (start && args.length > 1) {
 		const [flag, value] = args.splice(1, 2);
-		if (options && ["--files", "--route", "--model", "--models", "--planning-model", "--effort", "--source", "--reason", "--max-agents"].includes(flag)) {
+		if (options && ["--files", "--workflow", "--route", "--model", "--models", "--planning-model", "--effort", "--source", "--reason", "--max-agents"].includes(flag)) {
 			const key = { "--max-agents": "maxAgents", "--planning-model": "planningModel" }[flag] ?? flag.slice(2);
 			ensure(value && !Object.hasOwn(options, key), "Invalid or duplicate " + flag);
 			options[key] = key === "files" ? value.split(",") : value;
@@ -199,7 +205,10 @@ function run([action, id, ...args], ticket) {
 		ensure((state.mode === "auto" && ["small", "medium", "large"].includes(state.size)) ||
 			(state.mode === "solo" && state.size === "small"),
 			"Use --size small, medium or large with Auto, or small with Solo");
-	const stages = route(state.route);
+	const stages = taskStages(state);
+	if (start && state.workflow) state.workflowOwners = Object.fromEntries(stages.map(name => [name, roleFor(name)]));
+	if (action === "back" && state.status === "done" && state.workflow)
+		ensure(resolveExtensions().digest === state.extensionDigest, "Restore the workflow configuration before reopening");
 	validateRoles(state, stages);
 	if (start) {
 		const compact = compactSolo(state, stages);
@@ -234,6 +243,8 @@ function run([action, id, ...args], ticket) {
 	}
 	const closed = state.status === "done";
 	const cwd = closed ? process.cwd() : taskDirectory(state, action === "handoff");
+	if (!closed && state.workflow && !start) ensure(resolveExtensions(cwd).digest === state.extensionDigest,
+		"Task tree extension inputs differ from the selected workflow");
 	let sha = closed ? state.revision : revision(cwd);
 	if (process.env.BROCCOLI_EXPECT) {
 		ensure(process.env.BROCCOLI_EXPECT === JSON.stringify([state.history.length,sha]), "Checkpoint or candidate changed");
@@ -302,7 +313,7 @@ function run([action, id, ...args], ticket) {
 		const role = action === "work" ? args.shift() : previous?.role;
 		const external = (state.adaptive || state.recovery) && stage === "verify" && role === "reviewer" && state.roles?.includes(role);
 		ensure(state.mode !== "solo" || agent === "lead" || external, "Solo allows only lead");
-		ensure(role && /^[a-z]+$/.test(role) && existsSync(`.codex/agents/${role}.toml`), "Unknown role");
+		ensure(role && /^[a-z]+$/.test(role) && existsSync(roleGuide(role)), "Unknown role");
 		ensure(action === "work" || previous?.action === "work", "No active assignment");
 		if (actor.eventId && action === "work") ensure(previous?.action !== "work", "Assignment already active");
 		ensure(previous?.action !== "work" || role === previous.role, "Finish the current assignment first");
@@ -372,7 +383,7 @@ function run([action, id, ...args], ticket) {
 			const inputs = planningModel === undefined
 				? state.adaptive.inputs : { ...state.adaptive.inputs, planningModel };
 			const grew = adapt(state, cwd, inputs);
-			validateRoles(state, stages);
+			validateRoles(state, taskStages(state));
 			if (grew) state.stage = stages[0];
 			else if (stage === "deliver") state.stage = "verify";
 			actor.gates = [...state.adaptive.gates];
@@ -388,6 +399,9 @@ function run([action, id, ...args], ticket) {
 			state.route = actor.toRoute;
 			if (state.adaptive?.effective) state.adaptive.effective.route = state.route;
 			if (state.mode === "solo") delete state.size;
+			delete state.workflow;
+			delete state.extensionDigest;
+			if (state.adaptive) delete state.adaptive.inputs.workflow;
 			const nextStages = route(state.route);
 			validateRoles(state, nextStages);
 			state.stage = nextStages[0];
@@ -463,6 +477,8 @@ function run([action, id, ...args], ticket) {
 			if (start) sweepTrees();
 			if (start ? isolate : state.worktree && !existsSync(".work/trees/" + id)) rollback = createTree(state);
 			const directory = taskDirectory(state);
+			if (start && state.workflow) ensure(resolveExtensions(directory).digest === state.extensionDigest,
+				"Commit workflow extensions before starting an isolated task");
 			if (start && compactSolo(state, stages)) state.scenarios = readScenarios(directory, id);
 			if (start && !state.scope?.includes("ui")) state.uiBaseline = inDirectory(directory, uiRevision);
 			sha = revision(directory);
@@ -482,7 +498,7 @@ function run([action, id, ...args], ticket) {
 				? "—"
 				: status === "blocked"
 					? result
-					: `.agents/stages/${state.stage}/CONTEXT.md`;
+					: stageGuide(state.stage);
 		// Carry an implementation preview only across the immediate verification entry.
 		if (action === "pass" && stage === "implement" && state.stage === "verify" &&
 			state.qa?.revision === sha && state.qa.attempt === attempt(state))

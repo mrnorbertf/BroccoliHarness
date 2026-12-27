@@ -41,7 +41,7 @@ For example, the harness workout evaluation recorded two failed checks and a sep
 pnpm feedback promote e2e skill "Keep failed browser checks in the results and report follow-up probes separately." --reviewed docs/adaptive-evals.md#L106
 ```
 
-Choose one planner scope and one destination. Use `skill` for verification practice in `.agents/skills/broccoli-verify/SKILL.md`, `guide` for procedures in `docs/operations.md` or `reference` for design constraints in `docs/architecture.md`. Cite a public report or regression test under `docs`, `apps`, `tests`, `e2e`, `crates` or `src` with its line number. Choose a line stating the result or assertion. The planner checks up to 16 citations and skips missing or changed lines using their stored fingerprint. Use 12–140 characters of plain text. Review the diff and check a matching and unrelated plan before committing. The Markdown bullet doubles as the discovery record. Remove it to retract the lesson.
+Choose one planner scope and one destination. Use `skill` for verification practice in `.broccoli/knowledge/project.md` on managed installations, `guide` for procedures in `docs/operations.md` or `reference` for design constraints in `docs/architecture.md`. Cite a public report or regression test under `docs`, `apps`, `tests`, `e2e`, `crates` or `src` with its line number. Choose a line stating the result or assertion. The planner checks up to 16 citations and skips missing or changed lines using their stored fingerprint. Use 12–140 characters of plain text. Review the diff and check a matching and unrelated plan before committing. The Markdown bullet doubles as the discovery record. Remove it to retract the lesson.
 
 ## Registry index trial
 

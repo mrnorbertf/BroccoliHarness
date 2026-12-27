@@ -80,7 +80,7 @@ export function project() {
 		JSON.parse(read(cwd, "package.json") || "{}").version ||
 		"unknown";
 	let warning = "";
-	if (!/^0\.(3\.1|[456]\.\d+)$/.test(version) || !existsSync(join(cwd, runner)))
+	if (!/^0\.(3\.1|[4567]\.\d+)$/.test(version) || !existsSync(join(cwd, runner)))
 		warning = "Unsupported Broccoli version. Viewing only.";
 	try {
 		if (

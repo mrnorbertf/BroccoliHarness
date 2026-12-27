@@ -7,6 +7,7 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { stringify } from "yaml";
+import { markManaged, upgrade } from "./upgrade.mjs";
 import { loadProfile, plan } from "../.agents/scripts/profile.mjs";
 import { chooseDesign, prepareDesign, renderDesign } from "./design.mjs";
 import {
@@ -50,7 +51,7 @@ function create(target, config, result, reference) {
 		renderDesign(output.get("DESIGN.md"), result, reference),
 	);
 	if (reference.text) output.set("docs/design-reference.md", reference.text);
-	output.set(".agents/VERSION", `${version}\n`);
+	markManaged(output, version);
 	mkdirSync(target);
 	try {
 		for (const [file, content] of output) {
@@ -69,9 +70,27 @@ const usage = `pnpm broccoli suggest "Product brief"
 pnpm broccoli init SLUG|--config FILE [--out DIR] [--brief TEXT | --design-md FILE]
 pnpm broccoli create SLUG|--config FILE [--out DIR] [--brief TEXT --reference ID | --design-md FILE]
 pnpm broccoli plan FILE
+pnpm broccoli upgrade PATH [--dry-run]
+pnpm broccoli validate [--project PATH]
+pnpm broccoli inspect workflow NAME [--project PATH]
+pnpm broccoli add TYPE NAME [OPTIONS] [--project PATH]
 init prompts for design, logo, icons and landing page. create runs without prompts.`;
 async function main([command, ...args]) {
 	if (command === "--help" || !command) return console.log(usage);
+	if (command === "upgrade") {
+		if (!args[0] || args[0].startsWith("-") || args.length > 2 || (args.length === 2 && args[1] !== "--dry-run"))
+			throw new Error(usage);
+		return upgrade(root, version, args[0], args.length === 2);
+	}
+	if (["add", "validate", "inspect"].includes(command)) {
+		let project = process.cwd();
+		if (args.includes("--project")) {
+			if (args.indexOf("--project") !== args.length - 2 || !args.at(-1)) throw new Error(usage);
+			project = resolve(args.splice(-2)[1]);
+		}
+		const { extensionCLI } = await import("../.agents/scripts/extension-cli.mjs");
+		return extensionCLI([command, ...args], project);
+	}
 	if (command === "suggest" && args.length === 1)
 		return showSuggestions(suggest(args[0]));
 	if (command === "plan" && args.length === 1)

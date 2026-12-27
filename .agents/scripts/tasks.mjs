@@ -1,19 +1,32 @@
+import { resolveExtensions, milestones } from "./extensions.mjs";
 import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { parse } from "yaml";
 
 // Product workflows may insert local stages but must preserve these milestones.
-const milestones = {
-	feature: ["discovery", "requirements", "design", "implement", "verify", "deliver"],
-	improvement: ["discovery", "baseline", "design", "implement", "verify", "deliver"],
-	bugfix: ["diagnose", "design", "implement", "verify", "deliver"],
-	research: ["discovery", "collect", "compare", "findings"],
-};
 export const routes = Object.keys(milestones);
 export const read = (path) => readFileSync(path, "utf8");
 export function ensure(condition, message) {
 	if (!condition) throw new Error(message);
 }
+// Gate logic always sees the base route. A variant may only add stages.
+export function taskStages(state) {
+	if (!state.workflow) return route(state.route);
+	if (state.status === "done" && state.workflowOwners) return Object.keys(state.workflowOwners);
+	const ext = resolveExtensions();
+	const variant = ext.workflows[state.workflow];
+	ensure(variant?.extends === state.route && state.extensionDigest === ext.digest,
+		"Workflow extension changed. Restore the pinned configuration before resuming.");
+	return variant.stages;
+}
+
+export function stageGuide(stage, ext = resolveExtensions()) {
+	return ext.stages[stage]?.path ?? `.agents/stages/${stage}/CONTEXT.md`;
+}
+export function roleGuide(role, ext = resolveExtensions()) {
+	return ext.roles[role]?.path ?? `.codex/agents/${role}.toml`;
+}
+
 export function route(name) {
 	return projectRoute(name, read, roleFor);
 }
@@ -45,13 +58,17 @@ export function projectRoute(name, load, owner) {
 
 // A small change can fold the lead's initial analysis into start. Always
 // validate the complete project route first, including any local stages.
-export function compactSolo(state, stages = route(state.route)) {
-	return state.mode === "solo" && state.size === "small" && state.route !== "research" &&
+export function compactSolo(state, stages = taskStages(state)) {
+	return !state.workflow && state.mode === "solo" && state.size === "small" && state.route !== "research" &&
 		!state.roles?.length && !state.scope?.some(s => !["backend", "web", "vite", "e2e"].includes(s)) &&
 		stages.length === milestones[state.route].length;
 }
 
 export function roleFor(stage) {
+	if (!Object.values(milestones).some(names=>names.includes(stage))) {
+		const extra = resolveExtensions().stages[stage];
+		if (extra) return extra.owner;
+	}
 	return projectOwner(stage, read, existsSync);
 }
 

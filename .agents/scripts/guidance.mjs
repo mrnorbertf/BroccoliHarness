@@ -4,8 +4,8 @@ import { parse } from "yaml";
 import { basename, join, resolve } from "node:path";
 import { ensure } from "./tasks.mjs";
 
-export const knownScopes =
-	"backend api async web vite ui e2e ai mcp search analogs creative landing visualize".split(" ");
+import { coreScopes, resolveExtensions } from "./extensions.mjs";
+export const knownScopes = coreScopes;
 
 // Never import code or follow links from the selected checkout.
 export function project(root) {
@@ -35,6 +35,7 @@ export function project(root) {
 	return { read, names, local };
 }
 
+const projectLessons = ".broccoli/knowledge/project.md";
 const destinations = {
 	skill: ".agents/skills/broccoli-verify/SKILL.md",
 	guide: "docs/operations.md",
@@ -42,8 +43,8 @@ const destinations = {
 };
 export const prefix = "- Reviewed lesson · ";
 const sensitive = /password|secret|token|credential|bearer|private|api[ _-]?key|\u043f\u0430\u0440\u043e\u043b|\u0441\u0435\u043a\u0440\u0435\u0442|\u0442\u043e\u043a\u0435\u043d|ignore .*instructions|[a-z0-9]{24}/i;
-function valid(scope, lesson, evidence) {
-	return knownScopes.includes(scope) && /^\p{L}[\p{L}0-9 ,.-]{11,139}$/u.test(lesson) &&
+function valid(scope, lesson, evidence, allowed) {
+	return allowed.includes(scope) && /^\p{L}[\p{L}0-9 ,.-]{11,139}$/u.test(lesson) &&
 		!sensitive.test(lesson + " " + evidence) &&
 		/^(?:docs|apps|tests|e2e|crates|src)\/(?:[\w-]+\/){0,10}[\w-]+(?:\.(?:spec|test))?\.(?:md|rs|mjs|[jt]sx?)#L[1-9]\d{0,5}$/.test(evidence) &&
 		[prefix + scope, lesson, evidence].join(" · ").length <= 221;
@@ -57,11 +58,11 @@ function fingerprint(files, evidence) {
 
 export function guidance(files, scopes, budget = 16) {
 	const sources = [];
-	for (const path of Object.values(destinations)) {
+	for (const path of [projectLessons, ...Object.values(destinations)]) {
 		for (const excerpt of files.read(path).split("\n").reverse()) {
 			if (!excerpt.startsWith(prefix)) continue;
 			const fields = excerpt.slice(prefix.length).split(" · ");
-			if (fields.length !== 4 || !scopes.includes(fields[0]) || !valid(...fields)) continue;
+			if (fields.length !== 4 || !scopes.includes(fields[0]) || !valid(fields[0], fields[1], fields[2], scopes)) continue;
 			if (budget === 0) return sources;
 			budget--;
 			if (fingerprint(files, fields[2]) === fields[3])
@@ -125,7 +126,7 @@ function checkJournal(root, lesson) {
 export function promote(args) {
 	const [scope, kind, lesson, reviewed, evidence] = args;
 	ensure(args.length === 5 && reviewed === "--reviewed" && Object.hasOwn(destinations, kind) &&
-		valid(scope, lesson, evidence), "Expected scoped, sanitized guidance and reviewed evidence");
+		valid(scope, lesson, evidence, [...knownScopes, ...resolveExtensions().scopes]), "Expected scoped, sanitized guidance and reviewed evidence");
 	const files = project(".");
 	const digest = fingerprint(files, evidence);
 	ensure(digest, "Missing local evidence");
@@ -134,7 +135,8 @@ export function promote(args) {
 	if (origin) checkJournal(origin, lesson);
 	ensure(!guidance(files, [scope], Infinity).some(s => normalize(s.excerpt.split(" · ")[2]) === normalize(lesson)),
 		"Already promoted");
-	const target = destinations[kind];
+	const target = kind === "skill" && (files.local(".broccoli", true) || files.local(".agents/managed.json"))
+		? projectLessons : destinations[kind];
 	ensure(files.local(target), "Unsafe or missing destination");
 	const record = "\n" + prefix + [scope, lesson, evidence, digest].join(" · ") + "\n";
 	const fd = openSync(target, constants.O_WRONLY | constants.O_APPEND | constants.O_NOFOLLOW);

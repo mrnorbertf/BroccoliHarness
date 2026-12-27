@@ -81,7 +81,7 @@ pnpm workflow start add-task adaptive "$goal" --scope api,web,ui
 pnpm workflow status add-task
 ```
 
-In 0.6.0, start with [adaptive planning](docs/adaptive-planning.md) by default. It recommends a route, size and mode based on scope and risk. A solo developer can use any mode. For an explicit choice, add the same flags to both commands, such as `--mode team --source owner`.
+In 0.7.0, start with [adaptive planning](docs/adaptive-planning.md) by default. It recommends a route, size and mode based on scope and risk. A solo developer can use any mode. For an explicit choice, add the same flags to both commands, such as `--mode team --source owner`.
 
 | Route | What the agent does first | Where it ends |
 | --- | --- | --- |
@@ -184,3 +184,7 @@ Run these in the **harness root**. OpenSpec 2.4.1 is pinned in both repositories
 The first clean run needs network access, free ports and Chromium system dependencies. When extending the [template](templates/product/), update its [file manifest](templates/files.txt), tests and docs. The generator writes `broccoli.yaml`, `.agents/VERSION` and any selected design reference separately.
 
 [Roadmap](ROADMAP.md) · [Architecture](docs/architecture.md) · [Decisions](docs/decisions.md) · [Operations](docs/operations.md) · [Agent workflow](docs/harness.md) · [Adoption checklist](docs/audit.md)
+
+## Project extensions
+
+Keep product guidance, workflows, skills and checks in `.broccoli/`. Read the knowledge files listed in `.broccoli/config.yaml` when present. Follow the [extension guide](docs/extension-layer.md) to validate changes and preview upgrades. Preserve managed files during adoption.

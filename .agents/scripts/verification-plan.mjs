@@ -122,7 +122,7 @@ export function implementationBaseline(cwd, base) {
 export function standardProject(pkg) {
 	const project = pkg?.name === "broccoli-harness" ? "harness" : "product";
 	const runner = "node .agents/scripts/check-runner.mjs " + project;
-	const prefix = project === "product" && pkg?.packageManager?.startsWith("npm@") && pkg.broccoliChecks
+	const prefix = project === "product" && pkg?.packageManager?.startsWith("npm@")
 		? "" : "pnpm check:project && ";
 	if (pkg?.scripts?.["check:ci:project"] === prefix + runner + " ci" &&
 		pkg.scripts["check:project"] === runner + " check" &&

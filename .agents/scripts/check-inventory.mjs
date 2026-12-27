@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 
 const command = (name, file, ...args) => ({ name, file, args });
@@ -89,28 +89,106 @@ function assertProject(project) {
 	if (project !== "harness" && project !== "product") throw new Error("Expected harness or product");
 }
 
-function fullBatches(project, textCheck) {
+const extraChecks = Symbol("pnpm checks");
+
+function fullBatches(project, textCheck, pkg) {
 	const product = project === "product";
-	return {
+	const batches = {
 		check: [[[spec], ...(textCheck ? [textCheck] : [])],
 			product ? [...productChecks, ...rust, [web]] : [[harnessTests], ...workspace]],
 		ci: product ? [[[dashboard], [webBuild], [apiBuild]], [[playwright]]] : [[[bootstrap]]],
 	};
+	if (product) for (const mode of ["check", "ci"]) {
+		const scripts = pkg[extraChecks]?.[mode];
+		if (scripts) batches[mode].push([scripts.map(name => pnpm("Project " + name, "run", name))]);
+	}
+	return batches;
+}
+
+function object(value, label) {
+	if (!value || typeof value !== "object" || Array.isArray(value))
+		throw new Error("Expected an object for " + label);
+	return value;
+}
+
+function checkScript(pkg, name) {
+	if (typeof name !== "string" || !/^[a-z][a-z0-9:-]*$/.test(name) ||
+		["check", "check:ci", "check:project", "check:ci:project"].includes(name) ||
+		!Object.hasOwn(pkg.scripts ?? {}, name) || typeof pkg.scripts[name] !== "string" ||
+		!pkg.scripts[name].trim() || pkg.scripts[name].includes("check-runner.mjs"))
+		throw new Error("Unknown " + (pkg.packageManager?.startsWith("npm@") ? "npm" : "pnpm") +
+			" check script or recursive check " + name);
+}
+
+// The candidate and its Git baseline must resolve their own profiles independently.
+export function withChecks(pkg, profile) {
+	if (Object.hasOwn(pkg, "broccoliChecks"))
+		throw new Error("Found both .broccoli/checks.json and package.json broccoliChecks");
+	const npm = pkg.packageManager?.startsWith("npm@");
+	const keys = npm ? ["check", "ci", "quick", "focused", "reporters", "requireUnset"] : ["check", "ci"];
+	for (const key of Object.keys(object(profile, ".broccoli/checks.json")))
+		if (!keys.includes(key)) throw new Error("Unknown checks.json field " + key);
+	const configured = npm ? { ...pkg, broccoliChecks: profile } : { ...pkg, [extraChecks]: profile };
+	if (npm) {
+		for (const name of ["roadmap", "workflow", "plan"]) checkScript(pkg, name);
+		if ("requireUnset" in profile && (!Array.isArray(profile.requireUnset) ||
+			profile.requireUnset.some(key => typeof key !== "string" || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key))))
+			throw new Error("Invalid checks.json requireUnset");
+		if ("reporters" in profile) for (const [name, reporter] of Object.entries(object(profile.reporters, "reporters"))) {
+			checkScript(pkg, name);
+			if (!["vitest", "playwright"].includes(reporter)) throw new Error("Unknown test reporter for " + name);
+		}
+		for (const mode of ["check", "ci"]) npmBatches(configured, mode, [], Object.create(null), null);
+		for (const mode of ["quick", "focused"]) if (mode in profile) {
+			const groups = Object.keys(object(profile[mode], mode));
+			if (groups.includes("docs")) throw new Error("The docs group is built in");
+			if (groups.length) npmBatches(configured, mode, groups, {}, null);
+		}
+	} else {
+		const seen = new Set();
+		for (const mode of ["check", "ci"]) if (mode in profile) {
+			if (!Array.isArray(profile[mode]) || !profile[mode].length)
+				throw new Error("Expected non-empty pnpm check list for " + mode);
+			for (const name of profile[mode]) {
+				checkScript(pkg, name);
+				if (seen.has(name)) throw new Error("Duplicate pnpm check " + name);
+				seen.add(name);
+			}
+		}
+	}
+	return configured;
 }
 
 function productPackage(cwd) {
 	const file = resolve(cwd, "package.json");
-	return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+	const pkg = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+	const directory = resolve(cwd, ".broccoli");
+	const dir = lstatSync(directory, { throwIfNoEntry: false });
+	if (!dir) return pkg;
+	if (!dir.isDirectory()) throw new Error("Expected a regular .broccoli directory");
+	const path = resolve(directory, "checks.json");
+	const stat = lstatSync(path, { throwIfNoEntry: false });
+	if (!stat) return pkg;
+	if (!stat.isFile() || stat.nlink !== 1 || stat.size > 262144)
+		throw new Error("Expected a regular .broccoli/checks.json file up to 256 KiB");
+	return withChecks(pkg, JSON.parse(readFileSync(path, "utf8")));
+}
+
+export function validateChecks(root = process.cwd()) {
+	const pkg = productPackage(root);
+	if (pkg.packageManager?.startsWith("npm@") && pkg.scripts?.["check:project"] ===
+		"node .agents/scripts/check-runner.mjs product check") {
+		for (const mode of ["check", "ci"]) npmBatches(pkg, mode, [], Object.create(null), null);
+	}
 }
 
 // Adopted npm products name their own checks. Keep runner behavior and evidence
 // collection here, outside the application's domain logic.
 function npmBatches(pkg, mode, groups, env, textCheck) {
 	const profile = pkg.broccoliChecks;
-	if (!profile) throw new Error("Missing package.json broccoliChecks");
+	if (!profile) throw new Error("Missing .broccoli/checks.json or legacy package.json broccoliChecks");
 	const step = script => {
-		if (typeof script !== "string" || !/^[a-z][a-z0-9:-]*$/.test(script) ||
-			!Object.hasOwn(pkg.scripts, script)) throw new Error("Unknown npm check script " + script);
+		checkScript(pkg, script);
 		const reporter = profile.reporters?.[script];
 		if (reporter && !["vitest", "playwright"].includes(reporter))
 			throw new Error("Unknown test reporter for " + script);
@@ -153,7 +231,7 @@ export function requiredFullChecks(project, cwd, env, pkg = productPackage(cwd))
 	const docs = documentation(cwd).length || filesFrom(env.BROCCOLI_DOC_FILES).some(file => file.endsWith(".md"));
 	if (project === "product" && pkg.packageManager?.startsWith("npm@"))
 		return npmBatches(pkg, "ci", [], env, docs ? [{ name: "Markdown" }] : null).flat(2).map(step => step.name);
-	const batches = fullBatches(project, docs ? [{ name: "Markdown" }] : null);
+	const batches = fullBatches(project, docs ? [{ name: "Markdown" }] : null, pkg);
 	return [...batches.check, ...batches.ci].flat(2).map(step => step.name);
 }
 
@@ -180,7 +258,7 @@ export function checkBatches(project, mode, groups, cwd, env) {
 	if (npm) return npmBatches(pkg, mode, groups, env, files.length ? textCheck : null);
 	const docs = [[spec], [roadmap], textCheck];
 	if (mode === "check" || mode === "ci")
-		return fullBatches(project, files.length ? textCheck : null)[mode];
+		return fullBatches(project, files.length ? textCheck : null, pkg)[mode];
 	if (mode === "quick") {
 		if (groups.some(group => !product || (group !== "web" && group !== "rust")))
 			throw new Error("Unknown quick check group");

@@ -1,9 +1,10 @@
+import { resolveExtensions } from "./extensions.mjs";
 import { lstatSync, readFileSync } from "node:fs";
 import {
 	attempt,
 	currentCrew,
 	ensure,
-	roleFor,
+	roleFor, roleGuide,
 	route,
 	routes,
 } from "./tasks.mjs";
@@ -54,10 +55,10 @@ export function validateRoles(state, stages) {
 export function showRoles({ stage, scope = [], roles = [], route: workflow }) {
 	if (!workflow)
 		ensure(
-			routes.some((name) => route(name).includes(stage)),
+			Object.hasOwn(resolveExtensions().stages,stage) || routes.some((name) => route(name).includes(stage)),
 			"Unknown stage",
 		);
-	console.log("Stage owner", `.codex/agents/${roleFor(stage)}.toml`);
+	console.log("Stage owner", roleGuide(roleFor(stage)));
 	for (const [role, check] of Object.entries(checks)) {
 		if (!applies(role, stage, workflow)) continue;
 		const required = roles.includes(role);

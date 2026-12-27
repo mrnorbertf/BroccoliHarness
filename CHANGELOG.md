@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0
+
+- Store project workflows, roles, skills, policies and checks in `.broccoli/`. Inspect effective stages before dispatch.
+- Preview and apply managed upgrades from 0.6.0 with conflict detection. See the [extension guide](docs/extension-layer.md).
+
 ## 0.6.0 - 2026-12-27
 
 - Reconstruct stage context from accepted cards. Dispatch fresh Codex workers with explicit budgets, optional planning alternatives and demo pauses.

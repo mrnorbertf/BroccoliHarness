@@ -1,0 +1,1 @@
+Keep base route identity for gates and pin the selected variant separately. Insert additive read-only stages, with checked project references and no policy overrides. Keep the product tree outside the upgrade write set, compare baseline hashes and restore on failure. Review extensions as project code. Restore the prior commit and checkpoint set for rollback.

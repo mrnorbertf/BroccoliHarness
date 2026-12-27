@@ -73,3 +73,28 @@ test("[role-sandbox] Respect a stricter implementation role",async t=>{
 		return {...ready,status:"blocked"};
 	});
 });
+
+test("[extension-layer] Dispatch a project stage",async t=>{
+	fixture(t);
+	const {extensionCLI} = await import("../.agents/scripts/extension-cli.mjs");
+	writeFileSync(".broccoli/config.yaml","version: 1\nscopes: [media]\nknowledge: [knowledge/project.md]\n");
+	for (const cmd of ["add role editor","add stage mediareview --owner editor",
+		"add skill film-timeline --scope media --stages mediareview",
+		"add workflow media-feature --scope media --insert mediareview --after design",
+		"inspect workflow media-feature","validate"]) extensionCLI(cmd.split(" "));
+	assert.throws(()=>extensionCLI(["add","role"]));
+	execFileSync("git",["add",".broccoli"]);
+	execFileSync("git",["-c","user.name=Test","-c","user.email=test@example.com","commit","-m","extensions"]);
+	const seen=[];
+	await runtime(["run","timeline","Build a title","--scope","media","--strategy","double"],async ({packet,write})=>{
+		seen.push(packet.stage);
+		if(packet.stage!=="mediareview") return ready;
+		assert.equal(write,false);
+		assert.equal(packet.workflow,"media-feature");
+		assert.equal(packet.roleGuide,".broccoli/roles/editor.toml");
+		assert.ok(packet.skills.includes(".broccoli/skills/film-timeline/SKILL.md"));
+		assert.deepEqual(packet.knowledge,[".broccoli/knowledge/project.md"]);
+		return {...ready,status:"demo"};
+	});
+	assert.deepEqual(seen,["discovery","requirements","design","mediareview"]);
+});

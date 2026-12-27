@@ -346,3 +346,7 @@ Run `pnpm dashboard` from the root and open [127.0.0.1:4317](http://127.0.0.1:43
 
    Model labels come from observed events. Multiple model slugs mean the client reported more than one during the assignment. Missing fields stay unknown, including for old records. Profile settings are defaults only. If all entries say Workflow only or Launch unconfirmed, check Activity → Codex and the hook settings. Restart the monitor after upgrading its scripts.
 6. To upgrade an existing project, compare its AGENTS.md, hooks, scripts and template. Apply needed changes manually and preserve other handlers. Disable project hooks in the client to stop telemetry. Deleting the local event log leaves the checkpoint intact.
+
+## Project extensions
+
+Keep product guidance, workflows, skills and checks in `.broccoli/`. Read the knowledge files listed in `.broccoli/config.yaml` when present. Follow the [extension guide](extension-layer.md) to validate changes and preview upgrades. Preserve managed files during adoption.

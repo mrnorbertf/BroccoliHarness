@@ -1,3 +1,4 @@
+import { resolveExtensions } from "./extensions.mjs";
 import { createHash } from "node:crypto";
 import { guidance, project } from "./guidance.mjs";
 
@@ -17,7 +18,8 @@ export function handoffContext(state, root, known) {
 	const paths = adaptive?.inputs?.files ?? [];
 	const inputs = paths.map(path => digest(files.read(path)));
 	const lessons = guidance(files, scope, 4);
-	const references = ["AGENTS.md", ".agents/CONTEXT.md", ...(adaptive?.skills ?? [])];
+	const ext = resolveExtensions(root);
+	const references = [...ext.knowledge, "AGENTS.md", ".agents/CONTEXT.md", ...(adaptive?.skills ?? [])];
 	const guides = references.map(path => ({ path, digest: digest(files.read(path)) }));
-	return taskContext([root, change, route, adaptive?.gates, inputs], { goal, scope, paths, guides, lessons }, known);
+	return taskContext([root, change, route, state.workflow, ext.digest, adaptive?.gates, inputs], { goal, scope, paths, guides, lessons }, known);
 }

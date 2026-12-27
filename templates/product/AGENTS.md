@@ -35,3 +35,7 @@ Follow mandatory local instructions and existing approval limits. Reuse confirme
 - **Team** for coordinated work with separate stage owners. Launch a separate specialist for each stage owned by a role other than lead.
 
 Only the lead writes workflow state. Use `work`, `finish` and `cancel` for actual assignments. Subagents report to the lead without further delegation.
+
+## Project extensions
+
+Keep product guidance, workflows, skills and checks in `.broccoli/`. Read the knowledge files listed in `.broccoli/config.yaml` when present. Follow the [extension guide](docs/extension-layer.md) to validate changes and preview upgrades. Preserve managed files during adoption.

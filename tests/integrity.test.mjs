@@ -34,7 +34,7 @@ test("generation copies only the manifest, even with local agent files", (t) => 
 		.filter((entry) => entry.isFile())
 		.map((entry) => relative(join(dir, "pilot"), join(entry.parentPath, entry.name)));
 	const expected = read("templates/files.txt").trim().split("\n");
-	assert.deepEqual(output.sort(), [...expected, "broccoli.yaml", ".agents/VERSION"].sort());
+	assert.deepEqual(output.sort(), [...expected, "broccoli.yaml", ".agents/VERSION", ".agents/managed.json"].sort());
 	const cwd = join(dir, "pilot");
 	const check = () => execFileSync(process.execPath, [".agents/scripts/workflow.mjs", "check"], {
 		cwd, stdio: "pipe",
@@ -67,7 +67,7 @@ test("handoff example can be opened with workflow status", (t) => {
 	writeFileSync(join(dir, ".work", task.change + ".yaml"), sample);
 	cpSync("ROADMAP.md", join(dir, "ROADMAP.md"));
 	for (const path of [".agents", ".codex"])
-		symlinkSync(resolve(path), join(dir, path), "dir");
+		cpSync(path, join(dir, path), { recursive: true });
 	const result = execFileSync(process.execPath, [resolve(".agents/scripts/workflow.mjs"), "status", task.change], {cwd: dir, encoding: "utf8"});
 	assert.match(result, /status: blocked/);
 	assert.match(result, /stage: verify/);

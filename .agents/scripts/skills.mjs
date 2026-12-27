@@ -1,3 +1,4 @@
+import { resolveExtensions } from "./extensions.mjs";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { parse } from "yaml";
@@ -13,18 +14,22 @@ const local = (id) => `.agents/skills/${id}/SKILL.md`;
 
 export function parseScopes(input) {
 	const values = [...new Set(input.split(","))];
+	const available = [...scopes,...resolveExtensions().scopes];
 	if (!values.includes("ui") && values.some((scope) => uiScopes.includes(scope)))
 		values.push("ui");
 	ensure(
-		values.every((s) => scopes.includes(s)),
-		`Scopes: ${scopes.join(", ")}`,
+		values.every((s) => available.includes(s)),
+		`Scopes: ${available.join(", ")}`,
 	);
 	return values;
 }
 
 export function showSkills(stage, scope) {
 	if (!scope?.length) return;
-	ensure(stageNames().has(stage), "Unknown stage");
+	const ext = resolveExtensions();
+	ensure(stageNames().has(stage) || Object.hasOwn(ext.stages,stage), "Unknown stage");
+	const extra = Object.values(ext.skills).filter(skill => skill.stages.includes(stage) &&
+		skill.scopes.some(s=>scope.includes(s)));
 	const matches = Object.entries(skills).filter(
 		([, s]) =>
 			s.stages.includes(stage) && s.scopes.some((tag) => scope.includes(tag)),
@@ -33,9 +38,10 @@ export function showSkills(stage, scope) {
 		(scope.includes("ai") || scope.includes("mcp")) &&
 		!["deliver", "findings"].includes(stage);
 	if (ai) console.log(local("broccoli-ai"));
-	if (!matches.length && !ai)
+	if (!matches.length && !ai && !extra.length)
 		return console.log("No extra skills for this stage");
 	for (const [id] of matches) console.log(local(id));
+	for (const skill of extra) console.log(skill.path);
 	if (scope.includes("ui")) {
 		if (stage === "design" || stage === "findings")
 			console.log('UI work requires pass with --ds "guide, tokens, components and states"');

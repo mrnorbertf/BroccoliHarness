@@ -1,3 +1,4 @@
+import { resolveExtensions, localPreferences } from "./extensions.mjs";
 import { parse as parseToml } from "smol-toml";
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
@@ -8,7 +9,7 @@ import { buildCard, snapshot } from "./cards.mjs";
 import { execute } from "./codex-executor.mjs";
 import { plan } from "./plan.mjs";
 import { taskDirectory } from "./task-worktree.mjs";
-import { attempt, currentCrew, ensure, loadTask, read, roleFor, route, sessionKey } from "./tasks.mjs";
+import { attempt, currentCrew, ensure, loadTask, read, roleFor, roleGuide, taskStages, sessionKey } from "./tasks.mjs";
 import { requiredRoles } from "./role-plan.mjs";
 
 const json = path => JSON.parse(read(path));
@@ -30,7 +31,8 @@ function command(args, state, revision) {
 const current = id => JSON.parse(command(["handoff", id, "--context"]));
 
 export function selectStrategy(policy, preview, requested) {
-	const key = preview.route + "." + preview.risk;
+	const preferred = preview.workflow + "." + preview.risk;
+	const key = preview.workflow && policy.weights[preferred] ? preferred : preview.route + "." + preview.risk;
 	const weights = policy.weights[key] ?? policy.weights[preview.risk];
 	ensure(Number.isSafeInteger(policy.version) && policy.version > 0 && weights, "Invalid strategy policy");
 	const candidates = Object.entries(weights);
@@ -47,25 +49,25 @@ export function selectStrategy(policy, preview, requested) {
 function start(id, goal, options, dir) {
 	const files = options.files?.split(",");
 	const scopes = options.scope?.split(",");
-	const preview = plan({ id, goal, files, scopes });
+	const preview = plan({ id, goal, files, scopes, workflow:options.workflow });
 	ensure(!preview.blockers.length, preview.blockers.join(". "));
-	const selection = selectStrategy(json(".agents/strategies.json"), preview, options.strategy);
+	const selection = selectStrategy(resolveExtensions().strategies, preview, options.strategy);
 	const roles = new Set(preview.roles);
 	if (selection.strategy === "double") roles.add("reviewer");
 	const mode = selection.strategy === "team" ? "team" : "solo";
 	const args = ["start", id, "adaptive", goal, "--mode", mode, "--source", "agent",
 		"--reason", "Stage policy " + JSON.stringify(selection)];
 	if (roles.size) args.push("--roles", [...roles].join(","));
-	for (const name of ["files","scope","model"]) if (options[name]) args.push("--" + name, options[name]);
+	for (const name of ["files","scope","model","workflow"]) if (options[name]) args.push("--" + name, options[name]);
 	const info = command(args);
 	save(dir + "/task.json", { ...selection, id, goal, probes: options.probes ?? 0, choose: options.choose,
-		gates: preview.gates, route: preview.route, started: new Date().toISOString() });
+		gates: preview.gates, workflow:preview.workflow, route: preview.route, started: new Date().toISOString() });
 	console.log(info.trim());
 }
 
 // A back or replan invalidates the target and its successors, even on identical files.
 function accepted(state, dir) {
-	const stages = route(state.route);
+	const stages = taskStages(state);
 	const records = new Map();
 	for (const [i,event] of state.history.entries()) {
 		if (event.status === "active" && ["pass","verify"].includes(event.action)) {
@@ -92,7 +94,7 @@ function jobs(state,cwd) {
 	const required = requiredRoles(state);
 	const roles = required.map(role => ({ role, assigned:true, write:false }));
 	// Enforce the narrower of the trusted policy and the worker tree's role.
-	const guide = ".codex/agents/" + owner + ".toml";
+	const guide = roleGuide(owner);
 	const write = state.route !== "research" &&
 		((state.stage === "discovery" && owner === "lead") ||
 		(state.stage === "implement" && owner === "implementer")) &&
@@ -104,11 +106,11 @@ function jobs(state,cwd) {
 
 function optionsFor(args) {
 	const { values, positionals } = parseArgs({ args, allowPositionals:true, options:{
-		...Object.fromEntries(["strategy","scope","files","budget","feedback","probes","pick","model"].map(k=>[k,{type:"string"}])),
+		...Object.fromEntries(["strategy","scope","workflow","files","budget","feedback","probes","pick","model"].map(k=>[k,{type:"string"}])),
 		choose:{type:"boolean"},
 	}});
 	ensure(positionals.length <= 1, "Use a single quoted goal");
-	const budget = Number(values.budget ?? 16);
+	const budget = Number(values.budget ?? localPreferences().budget ?? 16);
 	const probes = Number(values.probes ?? 0);
 	ensure(Number.isSafeInteger(budget) && budget > 0 && budget <= 64 && [0,2,3].includes(probes), "Invalid budget (1-64) or probes (0,2,3)");
 	ensure(!values.choose || probes, "--choose requires probes");
@@ -131,7 +133,7 @@ export async function runtime([action,id,...args], invoke = execute) {
 		if (options.goal) {
 			ensure(action === "run" && !existsSync(dir+"/task.json"), "Resume with run ID only");
 			start(id, options.goal, options, dir);
-		} else ensure(!options.strategy && !options.scope && !options.files && !options.model && !options.probes,
+		} else ensure(!options.workflow && !options.strategy && !options.scope && !options.files && !options.model && !options.probes,
 			"Strategy, scope, files, model and probes are set at start");
 		const initial = loadTask(id);
 		if (action==="reflect") return console.log(JSON.stringify(reflect(initial,dir),null,2));

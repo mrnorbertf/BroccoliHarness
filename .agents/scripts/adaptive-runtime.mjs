@@ -17,7 +17,7 @@ export function adapt(state, root, options) {
 	const changed = previous ? changedPaths(root, state.verificationBase, state) : [];
 	const inputs = options ?? previous.inputs;
 	const result = plan({
-		...inputs, source: previous ? undefined : inputs.source, root, id: state.change, goal: state.goal,
+		...inputs, workflow:state.workflow ?? inputs.workflow, source: previous ? undefined : inputs.source, root, id: state.change, goal: state.goal,
 		failures: state.history.filter(e => e.action === "verify" && e.status === "blocked").length,
 		route: state.route === "adaptive" ? inputs.route : state.route,
 		files: union(inputs.files, changed), scopes: state.scope ?? [], roles: state.roles ?? [],
@@ -27,10 +27,14 @@ export function adapt(state, root, options) {
 	const gates = union(previous?.gates, result.gates);
 	const roles = union(state.roles, result.roles);
 	const scopes = union(state.scope, result.scopes);
-	const growing = previous && (risk !== previous.risk || gates.length > previous.gates.length ||
+	const growing = previous && (result.workflow !== state.workflow || risk !== previous.risk || gates.length > previous.gates.length ||
 		roles.length > (state.roles?.length ?? 0) || scopes.length > (state.scope?.length ?? 0));
 	if (previous && !options) return growing;
 	state.route = result.route;
+	if (result.workflow) {
+		state.workflow = result.workflow;
+		state.extensionDigest = result.extensionDigest;
+	}
 	state.mode = result.mode;
 	if (roles.length) state.roles = roles;
 	if (scopes.length) state.scope = scopes;
@@ -52,7 +56,7 @@ export function handoff(state, revision, root, args = []) {
 	const { change, stage, status, goal, next, adaptive, history } = state;
 	const event = history.at(-1);
 	const peer = stage === "verify" && event?.stage === stage && ["finish", "cancel"].includes(event.action);
-	return { change, stage, status, goal, next, revision, attempt: attempt(state),
+	return { change, stage, status, goal, next, workflow:state.workflow, revision, attempt: attempt(state),
 		agents: adaptive?.agents, gates: adaptive?.gates,
 		planningModel: planningModelForStage(adaptive?.inputs?.planningModel, stage),
 		recommendation: adaptive?.recommendation, effective: adaptive?.effective, deviations: adaptive?.deviations,

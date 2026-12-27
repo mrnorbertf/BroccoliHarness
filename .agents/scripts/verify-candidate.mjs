@@ -1,4 +1,4 @@
-import { requiredFullChecks } from "./check-inventory.mjs";
+import { requiredFullChecks, withChecks } from "./check-inventory.mjs";
 import { standardProject } from "./verification-plan.mjs";
 import { withCargoCache } from "./cargo-cache.mjs";
 import { spawnSync } from "node:child_process";
@@ -105,23 +105,37 @@ function manifest(cwd) {
 }
 
 function fullContract(cwd, env, base) {
+	const required = new Set();
 	// Candidate edits cannot opt an established standard project out of its gates.
 	if (/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(base)) {
 		const pkg = executeGit(cwd, env, ["show", base + ":package.json"]);
 		if (pkg.status === 0) {
-			const baseline = JSON.parse(pkg.stdout);
+			let baseline = JSON.parse(pkg.stdout);
 			const project = standardProject(baseline);
-			if (project) return requiredFullChecks(project, cwd, env, baseline);
+			if (project) {
+				const path = ".broccoli/checks.json";
+				const entry = requiredGit(cwd, env, ["ls-tree", base, "--", path]).toString();
+				if (entry) {
+					if (!/^100(644|755) blob /.test(entry)) throw new Error("Invalid baseline " + path);
+					baseline = withChecks(baseline, JSON.parse(requiredGit(cwd, env, ["show", base + ":" + path])));
+				}
+				for (const name of requiredFullChecks(project, cwd, env, baseline)) required.add(name);
+			}
 		}
 	}
 	const file = join(cwd, "package.json");
 	const project = existsSync(file) && standardProject(JSON.parse(readFileSync(file, "utf8")));
-	return project ? requiredFullChecks(project, cwd, env) : [];
+	if (project) for (const name of requiredFullChecks(project, cwd, env)) required.add(name);
+	return [...required];
 }
 
 function runCheck(cwd, env, revision, sha, isolated, plan, steps, reuse = [], base) {
 	const focused = plan?.level === "focused";
-	const required = focused ? [] : fullContract(cwd, env, base);
+	let required;
+	try { required = focused ? [] : fullContract(cwd, env, base); }
+	catch (error) {
+		return { isolated, status: null, kind: "failed", detail: "Invalid check inventory: " + error.message };
+	}
 	const first = steps.length;
 	const npm = manifest(cwd).packageManager?.startsWith("npm@");
 	const command = focused ? process.execPath : npm ? "npm" : "pnpm";

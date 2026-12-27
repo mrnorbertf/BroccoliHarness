@@ -5,7 +5,7 @@ description: Add a module, endpoint, or adapter to Broccoli with tests and depen
 
 # Add a module
 
-Read the [catalog](../../modules.yaml) and [architecture](../../../docs/architecture.md). Identify the data owner and published library, then check version, license, and operations. Record catalog modules in broccoli.yaml and run `pnpm plan`. Describe a local module's public boundary in the profile.
+Read the [catalog](../../modules.yaml) and [architecture](../../../docs/architecture.md). Identify the data owner and published library, then check version, license, and operations. Record catalog modules in the profile specified by `.broccoli/config.yaml` (default `broccoli.yaml`) and run `pnpm plan`. Describe a local module's public boundary in the profile.
 
 Use [Rust domain logic](../broccoli-rust-patterns/SKILL.md), [Axum](../broccoli-axum-development/SKILL.md), and [TypeScript input validation](../broccoli-typescript-patterns/SKILL.md) at their respective boundaries.
 

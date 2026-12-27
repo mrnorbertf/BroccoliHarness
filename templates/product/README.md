@@ -101,3 +101,7 @@ Complete the [project profile](docs/project-profile.md). `pnpm plan` validates [
 4. Follow the [stage contracts](.agents/CONTEXT.md). `pnpm check` validates the profile, routes, OpenSpec, Rust, TypeScript, Biome, and Vitest. `pnpm check:ci` adds the web build and Playwright. Add module checks from the [operations guide](docs/operations.md).
 
 The generator leaves Git setup and publication to you. For independent history, use a directory outside other Git repositories.
+
+## Project extensions
+
+Keep product guidance, workflows, skills and checks in `.broccoli/`. Read the knowledge files listed in `.broccoli/config.yaml` when present. Follow the [extension guide](docs/extension-layer.md) to validate changes and preview upgrades. Preserve managed files during adoption.
