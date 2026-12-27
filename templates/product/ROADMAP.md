@@ -4,7 +4,7 @@ Before building the first scenario, define the user and an observable outcome in
 
 The [profile](broccoli.yaml) __MODULES__.
 
-Run `pnpm roadmap next` for the next available goal. See [roadmap guidance](.agents/skills/broccoli-roadmap/SKILL.md).
+Run `pnpm roadmap next` for the next available goal. See [roadmap guidance](docs/harness.md#roadmap). If installed, also read `.agents/skills/broccoli-roadmap/SKILL.md`.
 
 ## Now
 

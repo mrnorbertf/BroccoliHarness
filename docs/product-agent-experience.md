@@ -115,4 +115,4 @@ Use the article-to-task path as an acceptance example. Open an article, ask for 
 | Failure and retry | Distinguish connection, validation, permissions, and stale proposal states. Restore user text and focus. Replaying approval after a lost response recovers the original authorized outcome. |
 | Optional capabilities | Verify memory settings, voice consent and stop, scheduling revocation, and artifact update conflicts when enabled. |
 
-Use isolated browser tests for implemented surfaces. Record viewport, keyboard steps, fault injected, and observed result. Report screen reader findings separately when tested. [Accessibility checks](../.agents/skills/broccoli-better-accessibility/SKILL.md)
+Use isolated browser tests for implemented surfaces. Record viewport, keyboard steps, fault injected, and observed result. Report screen reader findings separately when tested. [Accessibility checks](ui-review.md)

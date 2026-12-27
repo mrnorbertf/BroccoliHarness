@@ -1,3 +1,4 @@
+import { titleFixture } from "./title-fixture.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -127,7 +128,11 @@ test("Solo can complete multiple explicit checks, stale or cancelled results blo
 	const { run, fail, finish, cwd, read, write } = product(t);
 	assert.equal(spawnSync("git", ["init", "-q"], { cwd }).status, 0);
 	const pkg = JSON.parse(read("package.json"));
-	pkg.scripts["check:ci"] = "node -v";
+	// This fixture verifies assignment ordering, with no executable product.
+	delete pkg.scripts.dev;
+	delete pkg.scripts.api;
+	pkg.scripts["check:ci"] = "node title-ci.mjs";
+	titleFixture(cwd, 'test("[demo] Retry role is installed", async () => assert.ok((await import("node:fs")).existsSync(".codex/agents/reviewer.toml")));');
 	write("package.json", JSON.stringify(pkg));
 	run(
 		"start",

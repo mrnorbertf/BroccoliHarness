@@ -1,4 +1,4 @@
-# Project extensions in BroccoliHarness 0.8.0
+# Project extensions in BroccoliHarness 0.9.0
 
 A product needs its own review steps and evidence without maintaining a fork of the runner. Put shared project decisions in Git under `.broccoli/`. Keep private defaults in the ignored `.broccoli.local/`. Keep the product application, runtime prompts and production skills in their existing locations.
 

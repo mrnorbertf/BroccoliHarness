@@ -1,3 +1,5 @@
+import { standalone } from "./starter.mjs";
+import { selectSkills } from "./components.mjs";
 import {
 	existsSync,
 	mkdirSync,
@@ -21,7 +23,7 @@ const template = join(root, "templates/product");
 const read = (path) => readFileSync(path, "utf8");
 const version = JSON.parse(read(join(root, "package.json"))).version;
 
-function create(target, config, result, reference) {
+function create(target, config, result, reference, skills, engine) {
 	const { product } = result;
 	// Only copy reviewed template files. Local builds, credentials and work state stay here.
 	const output = new Map();
@@ -51,7 +53,12 @@ function create(target, config, result, reference) {
 		renderDesign(output.get("DESIGN.md"), result, reference),
 	);
 	if (reference.text) output.set("docs/design-reference.md", reference.text);
-	markManaged(output, version);
+	if (engine) {
+		selectSkills(output, skills);
+		markManaged(output, version, skills);
+	} else {
+		standalone(output);
+	}
 	mkdirSync(target);
 	try {
 		for (const [file, content] of output) {
@@ -67,7 +74,7 @@ function create(target, config, result, reference) {
 
 const usage = `pnpm broccoli suggest "Product brief"
 pnpm broccoli init SLUG|--config FILE [--out DIR] [--brief TEXT | --design-md FILE]
-pnpm broccoli create SLUG|--config FILE [--out DIR] [--brief TEXT --reference ID | --design-md FILE]
+pnpm broccoli create SLUG|--config FILE [--skills IDS] [--no-engine] [--out DIR] [--brief TEXT --reference ID | --design-md FILE]
 pnpm broccoli plan FILE
 pnpm broccoli upgrade PATH [--dry-run]
 pnpm broccoli validate [--project PATH]
@@ -99,11 +106,13 @@ async function main([command, ...args]) {
 	const fromFile = args[0] === "--config";
 	const value = fromFile ? args.splice(0, 2)[1] : args.shift();
 	if (!value) throw new Error(usage);
+	const engine = !args.includes("--no-engine");
+	if (!engine) args.splice(args.indexOf("--no-engine"), 1);
 	const options = new Map();
 	while (args.length) {
 		const [key, path] = args.splice(0, 2);
 		if (
-			!["--out", "--design-md", "--brief", "--reference"].includes(key) ||
+			!["--skills", "--out", "--design-md", "--brief", "--reference"].includes(key) ||
 			options.has(key) ||
 			!path
 		)
@@ -130,13 +139,16 @@ async function main([command, ...args]) {
 	else if (id) choice = { site: referenceById(id), product: suggest(brief) };
 	const reference = await prepareDesign(config, choice);
 	const finalPlan = plan(config);
-	create(target, config, finalPlan, reference);
+	const skills = options.get("--skills");
+	if (!engine && skills && skills !== "none") throw Error("Use the packaged CLI for standalone starter with skills");
+	create(target, config, finalPlan, reference, skills, engine);
+	if (!engine) return console.log("Created standalone web + backend at " + target);
 	console.log(`Created ${target} (BroccoliHarness ${version})`);
 	console.log(
 		"Ready: web + backend + harness. Planned modules:",
 		finalPlan.modules.join(", ") || "none",
 	);
-	console.log("In the project directory run pnpm setup. Follow README.md for the first full check.");
+	console.log("In the project directory run pnpm run setup. Follow README.md for the first full check.");
 	console.log(
 		reference.site
 			? `DESIGN.md adapted from ${reference.site.name}. Original in docs/design-reference.md`

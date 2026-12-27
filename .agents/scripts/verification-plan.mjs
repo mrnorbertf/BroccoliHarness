@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
+import { adoptionPath } from "./adopted.mjs";
 
 function comparePaths(cwd, base) {
 	if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(base)) return null;
@@ -134,12 +135,15 @@ export function planFor(state, cwd, force = false) {
 	let pkg;
 	try { pkg = JSON.parse(readFileSync(config, "utf8")); }
 	catch { pkg = {}; }
-	const project = pkg?.name === "broccoli-harness" ? "harness" : "product";
 	const comparison = comparePaths(cwd, state.verificationBase);
+	const adopted = state.adoptionBaseline || lstatSync(join(cwd, adoptionPath), { throwIfNoEntry: false }) ||
+		comparison?.files.includes(adoptionPath);
+	const project = adopted ? "adopted" : pkg?.name === "broccoli-harness" ? "harness" : "product";
 	const { owned, full: ancestry } = attribution(cwd, state.verificationBase, state, comparison);
 	const files = comparison?.files;
 	let plan = selectChecks(project, files);
-	if (force || state.roles?.includes("release") || /^release(?:-|$)/.test(state.change))
+	if (adopted) plan = full("Existing project native checks");
+	else if (force || state.roles?.includes("release") || /^release(?:-|$)/.test(state.change))
 		plan = full("Explicit full or release verification");
 	else if (state.adaptive && state.inheritedPaths === null)
 		plan = full("Unavailable initial workspace comparison");

@@ -1,12 +1,14 @@
 import { requiredFullChecks, withChecks } from "./check-inventory.mjs";
 import { standardProject } from "./verification-plan.mjs";
 import { withCargoCache } from "./cargo-cache.mjs";
+import { adoptionPath, parseAdoption, preserveChecks, readAdoption } from "./adopted.mjs";
 import { spawnSync } from "node:child_process";
 import {
 	appendFileSync, chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
 	readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 const paths = (output) => output.toString("utf8").split("\0").filter(Boolean);
@@ -129,21 +131,45 @@ function fullContract(cwd, env, base) {
 	return [...required];
 }
 
-function runCheck(cwd, env, revision, sha, isolated, plan, steps, reuse = [], base) {
+function adoptionFor(cwd, env, base, taskProfile) {
+	const candidate = readAdoption(cwd);
+	preserveChecks(taskProfile, candidate);
+	const ref = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(base) ? base : "HEAD";
+	const entry = executeGit(cwd, env, ["ls-tree", ref, "--", adoptionPath]);
+	if (entry.status === 0 && entry.stdout.length) {
+		if (!/^100(644|755) blob /.test(entry.stdout.toString())) throw new Error("Invalid baseline " + adoptionPath);
+		const baseline = parseAdoption(requiredGit(cwd, env, ["show", ref + ":" + adoptionPath]).toString("utf8"));
+		preserveChecks(baseline, candidate);
+	}
+	return candidate;
+}
+
+function runCheck(cwd, env, revision, sha, isolated, plan, steps, reuse = [], base, taskProfile) {
 	const focused = plan?.level === "focused";
 	let required;
-	try { required = focused ? [] : fullContract(cwd, env, base); }
+	let adopted;
+	try {
+		adopted = adoptionFor(cwd, env, base, taskProfile);
+		required = focused && !adopted ? [] : fullContract(cwd, env, base);
+		if (adopted) {
+			if (!isolated) throw new Error("Adopted checks require a Git candidate with a committed base");
+			if (required.length) throw new Error("Adoption cannot replace required standard CI");
+			if (!adopted.checks.length) throw new Error("No native checks configured in " + adoptionPath);
+			required = adopted.checks.map(command => command[0] === "cargo" ? "Rust tests" : command.join(" "));
+		}
+	}
 	catch (error) {
 		return { isolated, status: null, kind: "failed", detail: "Invalid check inventory: " + error.message };
 	}
 	const first = steps.length;
 	const npm = manifest(cwd).packageManager?.startsWith("npm@");
-	const command = focused ? process.execPath : npm ? "npm" : "pnpm";
+	const command = adopted || focused ? process.execPath : npm ? "npm" : "pnpm";
 	// Older or customized candidates run their own CLI without partial reuse.
 	if (!focused || (reuse.length && !["check-runner.mjs", "check-inventory.mjs", "verify-candidate.mjs"].every(file =>
 		existsSync(join(cwd, ".agents/scripts", file)) &&
 		readFileSync(join(cwd, ".agents/scripts", file)).equals(readFileSync(new URL(file, import.meta.url)))))) reuse = [];
-	const args = reuse.length ? [".agents/scripts/verify-candidate.mjs"] : focused
+	const args = adopted ? [fileURLToPath(new URL("./check-runner.mjs", import.meta.url)), "adopted", "ci"]
+		: reuse.length ? [".agents/scripts/verify-candidate.mjs"] : focused
 		? [".agents/scripts/check-runner.mjs", plan.project, "focused", ...plan.groups]
 		: npm ? ["run", "check:ci"] : ["check:ci"];
 	const dir = mkdtempSync(join(tmpdir(), "broccoli-timings-"));
@@ -162,7 +188,7 @@ function runCheck(cwd, env, revision, sha, isolated, plan, steps, reuse = [], ba
 			return { isolated, status: result.status, kind: "failed", detail: "Invalid check report" };
 		if (info?.size) {
 			for (const line of readFileSync(timingFile, "utf8").trim().split("\n")) {
-				const { name, durationMs, status, passedTests } = JSON.parse(line);
+				const { name, durationMs, status, passedTests, diagnostic } = JSON.parse(line);
 				if (!focused && status !== "passed" && status !== "failed")
 					return { isolated, status: result.status, kind: "failed", detail: "Invalid full CI result for " + name };
 				if (status === "reused") {
@@ -172,6 +198,8 @@ function runCheck(cwd, env, revision, sha, isolated, plan, steps, reuse = [], ba
 				} else if (typeof name === "string" && Number.isSafeInteger(durationMs) && durationMs >= 0 &&
 					["passed", "failed"].includes(status)) {
 					const step = { name, durationMs, status };
+					if (status === "failed" && typeof diagnostic === "string")
+						step.diagnostic = diagnostic.slice(0, 1000);
 					if (status === "passed" && Array.isArray(passedTests) &&
 						passedTests.every(test => typeof test === "string")) step.passedTests = passedTests;
 					steps.push(step);
@@ -203,7 +231,7 @@ export function verifyCandidate({ env, revision, sha, plan, steps = [], reuse = 
 	const root = executeGit(source, cleanEnv, ["rev-parse", "--show-toplevel"]);
 	const head = executeGit(source, cleanEnv, ["rev-parse", "--verify", "HEAD"]);
 	if (root.status !== 0 || head.status !== 0 || realpathSync(root.stdout.toString("utf8").trimEnd()) !== source)
-		return runCheck(source, cleanEnv, revision, sha, false, plan, steps, [], state?.verificationBase);
+		return runCheck(source, cleanEnv, revision, sha, false, plan, steps, [], state?.verificationBase, state?.adoptionBaseline);
 
 	const parent = realpathSync(mkdtempSync(join(tmpdir(), "broccoli-verify-")));
 	const target = join(parent, "candidate");
@@ -219,10 +247,24 @@ export function verifyCandidate({ env, revision, sha, plan, steps = [], reuse = 
 		delete checkEnv.npm_config_local_prefix;
 		if (checkEnv.PATH) checkEnv.PATH = checkEnv.PATH.split(delimiter)
 			.filter(path => !within(resolve(source, path), join(source, "node_modules"))).join(delimiter);
-		const npm = manifest(target).packageManager?.startsWith("npm@");
-		if (npm || existsSync(join(target, "pnpm-lock.yaml"))) {
+		const pkg = manifest(target);
+		const adopted = adoptionFor(target, checkEnv, state?.verificationBase, state?.adoptionBaseline);
+		if (adopted?.manager === "python") checkEnv.PYTHONDONTWRITEBYTECODE = "1";
+		const npm = pkg.packageManager?.startsWith("npm@");
+		const lock = name => existsSync(join(target, name));
+		const installCommand = adopted ? {
+			npm: lock("package-lock.json") || lock("npm-shrinkwrap.json") ? ["npm", "ci", "--no-audit", "--no-fund"] : null,
+			pnpm: lock("pnpm-lock.yaml") ? ["pnpm", "install", "--frozen-lockfile"] : null,
+			yarn: lock("yarn.lock") ? ["yarn", "install", /^yarn@1\./.test(pkg.packageManager) ||
+				readFileSync(join(target, "yarn.lock"), "utf8").startsWith("# yarn lockfile v1")
+				? "--frozen-lockfile" : "--immutable"] : null,
+			bun: lock("bun.lock") || lock("bun.lockb") ? ["bun", "install", "--frozen-lockfile"] : null,
+		}[adopted.manager] : npm ? ["npm", "ci", "--no-audit", "--no-fund"]
+			: lock("pnpm-lock.yaml") ? ["pnpm", "install", "--frozen-lockfile"] : null;
+		if (installCommand) {
 			const started = performance.now();
-			const install = spawnSync(npm ? "npm" : "pnpm", npm ? ["ci", "--no-audit", "--no-fund"] : ["install", "--frozen-lockfile"], {
+			const [exe, ...args] = installCommand;
+			const install = spawnSync(exe, args, {
 				cwd: target, env: checkEnv, stdio: "inherit",
 			});
 			steps.push({ name: "Frozen install", durationMs: Math.round(performance.now() - started),
@@ -232,7 +274,7 @@ export function verifyCandidate({ env, revision, sha, plan, steps = [], reuse = 
 		}
 		if (revision(target) !== sha)
 			return { isolated: true, status: null, kind: "changed", detail: "Dependency setup changed the candidate" };
-		const run = env => runCheck(target, env, revision, sha, true, plan, steps, reuse, state?.verificationBase);
+		const run = env => runCheck(target, env, revision, sha, true, plan, steps, reuse, state?.verificationBase, state?.adoptionBaseline);
 		return plan?.project === "product"
 			? withCargoCache({ source, candidate: target, env: checkEnv, state, versions }, run)
 			: run(checkEnv);

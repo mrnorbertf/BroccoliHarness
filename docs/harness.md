@@ -10,7 +10,7 @@ Start from the [router](../.agents/CONTEXT.md). Four YAML files in `.agents/work
 
 ## Roadmap
 
-[ROADMAP.md](../ROADMAP.md) records approved outcomes in order. The proposal owns requirements and the technical design records implementation order. Local workflow history provides stage and blocker details. The roadmap remains available in Git without that history. The lead opens [broccoli-roadmap](../.agents/skills/broccoli-roadmap/SKILL.md) at session start. Subagents report findings to the lead.
+[ROADMAP.md](../ROADMAP.md) records approved outcomes in order. The proposal owns requirements and the technical design records implementation order. Local workflow history provides stage and blocker details. The roadmap remains available in Git without that history. The lead checks the roadmap at session start. Subagents report findings to the lead.
 
 ```sh
 pnpm roadmap
@@ -195,7 +195,7 @@ For a separate source index, qualify the allowed paths, tool version, revision a
 
 ## Research tools
 
-Start a separate research task with `pnpm workflow start compare-retry research "Compare recovery after a lost connection" --scope search,analogs`. Use `pnpm workflow skills collect search,analogs` to preview both skills. [Agent Reach](../.agents/skills/broccoli-agent-reach/SKILL.md) guides source discovery. [REA](../.agents/skills/broccoli-rea/SKILL.md) guides comparison of product behavior and authorized artifacts. The workflow selects instructions and leaves external tools, accounts and browser sessions unchanged. Record source links, versions, direct observations and gaps in the findings.
+Start a separate research task with `pnpm workflow start compare-retry research "Compare recovery after a lost connection" --scope search,analogs`. Use `pnpm workflow skills collect search,analogs` to preview installed skills. With the recommended bundle, Agent Reach guides source discovery. REA guides comparison of product behavior and authorized artifacts. The workflow selects instructions and leaves external tools, accounts and browser sessions unchanged. Record source links, versions, direct observations and gaps in the findings.
 
 ## Scenario evidence
 
@@ -205,7 +205,26 @@ For a small change, put the task ID in the ordinary test title, for example `[ad
 - Without proposal scenarios, one passing test with the task prefix and a descriptive title covers the task. New workflows require this for declared application scopes or detected implementation edits under `apps/`, `e2e/` or `workspace/`. Unscoped documentation, ordinary notes, research and older checkpoints keep their existing behavior.
 - Node, Vitest and Playwright use the individual test title. In Rust, use the task ID as the test module and the scenario as the function name, both in snake case. For example, `mod add_task` containing `#[test] fn reject_blank_titles()` produces `add_task::reject_blank_titles` in the standard Cargo test harness. A Rust name that would match two scenario titles cannot satisfy either one.
 - The existing report lists the matching test, suite, revision and whether the result was run or reused. A successful build, skipped test, different task or free-form verification note cannot supply missing proof. For a test outside the selected suites, use `--full`. After a failed attempt, correct the work and use the existing retry flow. A changed candidate needs a new verification.
-- For a genuinely manual check, state the observation explicitly on that verification, for example `pnpm workflow verify add-task "Checked input" --manual "Voice input=On-device dictation submitted one title"`. Without proposal scenarios use `--manual "Observed one title on the device"`. Repeat for different exceptions after any `--ds` and before `--full`. The report marks each exception as manual. A failed suite still blocks delivery. Workspace uses automatic results. Use the CLI for manual exceptions.
+- Add a supplementary observation with `--manual "Voice input=On-device dictation submitted one title"`. Without a named scenario use `--manual "Observed one title on the device"`. Each application scenario still requires a passing test. Put observations before `--full`.
+
+### Shared verification and retries
+
+Use [local acceptance history](acceptance-integrity.md), [application probes](application-proof.md) and [browser review](ui-review.md) together. Only the lead can advance workflows. For multiple tasks already integrated in one checkout at verify, pass one JSON array. Include the complete `ds` object for each UI entry.
+
+```sh
+pnpm workflow batch '[{"id":"save-item","note":"Saved once and reopened"},{"id":"filter-list","note":"Filtered persisted values"}]'
+```
+
+The batch forces full CI and shares the raw successful run in memory only for matching checkout, candidate, baseline, environment, toolchain and check inputs. Every task retains its own gate, report and delivery. A missing scenario blocks its task and sets a failing process exit code. Deliver passing tasks separately. Only recorded roadmap moves of verified peers may intervene. Recheck after edits. Use the individual verify command for changed expectations.
+
+After a failed suite, preserve the original error and compare the affected tests with the original requirement. When test sources, snapshots or test configuration change, an independent reviewer must examine the new assertions on the same revision. Record the reviewer with `workflow work ID PERSON reviewer "Compare original requirement"` and `workflow finish ID PERSON "requirements-preserved One saved row still required after reload"`. Supply the actual rationale via `--expectation-change "Count persisted records instead of requests"` after `--ds` and before any `--manual`. This forces a fresh full run. Return defects to implementation with `workflow back ID implement "Reproduction and screenshot location" --defect "Scenario"`. Keep failed captures and retest the corrected candidate.
+
+
+### UI acceptance
+
+Read all routed UI skills in full. Follow the [design system JSON contract](../.agents/CONTEXT.md#design-system) for `--ds`. Inspect the current narrow and wide screenshots and exercise the changed flow through its actual outcome and recovery. Block on defects or missing evidence. Manual scenario exceptions and cached tests still require this review.
+
+The report keeps the two reviewed PNGs separately from automated captures. The workflow checks dimensions, file integrity, freshness and the declared outcome. The reviewer owns the comparison with the design and the actual interaction. After upgrading an active task, return to design for a legacy free-text decision or to verification for missing captures.
 
 Test titles link results to requirements. Review assertions for relevance. The runner trusts the project's tests and reporters. A custom runner can supply matching titles in the successful step's `passedTests` array in the existing timing file. When updating existing projects, transfer the shared runner modules together, including `scenario-evidence.mjs` and `test-results.mjs`.
 

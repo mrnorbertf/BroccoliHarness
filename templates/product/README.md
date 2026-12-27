@@ -9,7 +9,7 @@ The starter connects React to Axum through `GET /api/health`. Select **Check API
 Use Node 24.18+, pnpm 11.25.0, and Rust 1.98.0 with Cargo, rustfmt, and Clippy on PATH. Run from the project root. Install the pinned local Graphify tool with `uv tool install graphifyy==0.8.25` and ensure it is on PATH. See [linked artifacts](docs/artifacts.md).
 
 ```sh
-pnpm setup
+pnpm run setup
 pnpm exec playwright install --only-shell chromium
 pnpm check:ci
 ```
@@ -22,7 +22,7 @@ Run `pnpm preflight` to check Node, pnpm, Cargo and Rust. On a committed Git bra
 
 ## Roadmap
 
-Refine the draft first scenario in [ROADMAP.md](ROADMAP.md) with your agent. Describe what the user should achieve. Run `pnpm roadmap` for current work and history, or `pnpm roadmap next` for the next available goal. Agents use [broccoli-roadmap](.agents/skills/broccoli-roadmap/SKILL.md) by default. See the [dependency example and acceptance rules](docs/harness.md#roadmap).
+Refine the draft first scenario in [ROADMAP.md](ROADMAP.md) with your agent. Describe what the user should achieve. Run `pnpm roadmap` for current work and history, or `pnpm roadmap next` for the next available goal. See the [dependency example and acceptance rules](docs/harness.md#roadmap).
 
 ## Agents in your application
 
@@ -87,7 +87,7 @@ pnpm workflow skills verify api,web,ui
 pnpm workflow skills design creative,landing
 ```
 
-Use `creative` for [ideas and names](.agents/skills/broccoli-antialgorithm/SKILL.md), `landing` for [scroll-driven demos](.agents/skills/broccoli-scrolltide/SKILL.md), and `visualize` for [interactive explanations](.agents/skills/broccoli-visualize/SKILL.md). Both visual scopes include `ui` automatically.
+Use `creative` for ideas and names, `landing` for scroll-driven demos, and `visualize` for interactive explanations. Both visual scopes include `ui` automatically.
 
 `pnpm skills:check` validates adaptations and links locally. `pnpm skills:updates` checks [pinned upstream versions](.agents/skill-sources.yaml) on GitHub. Exit code 2 requests review, and code 1 indicates an incomplete check. Verify upstream changes in BroccoliHarness before moving them with the registry and licenses.
 

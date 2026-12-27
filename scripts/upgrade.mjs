@@ -1,6 +1,7 @@
+import { selectSkills } from "./components.mjs";
 import { createHash } from "node:crypto";
 import {
-	linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, rmSync, writeFileSync,
+	chmodSync, linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, rmSync, writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parse } from "yaml";
@@ -18,14 +19,14 @@ function inventory(files, version) {
 	return { version, files: Object.fromEntries(entries.sort(([a], [b]) => a < b ? -1 : 1)) };
 }
 
-export function markManaged(output, version) {
+export function markManaged(output, version, skills) {
 	output.set(versionPath, version + "\n");
-	output.set(manifestPath, JSON.stringify(inventory(output, version), null, 2) + "\n");
+	output.set(manifestPath, JSON.stringify({...inventory(output, version), skills}, null, 2) + "\n");
 }
 
 // Reject linked parents as well as symlink, hard-link and device leaves.
 // The target's own JS is never executed, including during a first upgrade.
-function local(root, path) {
+export function local(root, path) {
 	let dir = root;
 	for (const segment of path.split("/").slice(0, -1)) {
 		dir = join(dir, segment);
@@ -40,7 +41,7 @@ function local(root, path) {
 	return readFileSync(file);
 }
 
-function checkIdle(root) {
+export function checkIdle(root) {
 	const work = join(root, ".work");
 	const info = stat(work);
 	if (!info) return;
@@ -53,7 +54,7 @@ function checkIdle(root) {
 	}
 }
 
-function previous(root, version, raw) {
+export function previous(root, version, raw) {
 	const installed = local(root, versionPath)?.toString().trim();
 	if (!installed || !/^\d+\.\d+\.\d+$/.test(installed))
 		throw new Error("Missing or invalid Broccoli version in " + root);
@@ -77,7 +78,7 @@ function previous(root, version, raw) {
 
 // Keep the old bytes on the target filesystem until the manifest is installed
 // last. An interrupted update leaves the lock and backups for manual recovery.
-function apply(root, changes) {
+export function apply(root, changes, validate) {
 	const journal = join(root, lock);
 	mkdirSync(journal, { mode: 0o700 });
 	const applied = [], dirs = [];
@@ -100,11 +101,14 @@ function apply(root, changes) {
 			if (old) renameSync(dest, backup);
 			const entry = { dest, backup, old, path };
 			applied.push(entry);
-			if (body) {
-				writeFileSync(dest, body, { flag: "wx" });
+			if (body !== undefined) {
+				const mode = old ? stat(backup).mode & 0o777 : undefined;
+				writeFileSync(dest, body, { flag: "wx", mode });
 				entry.written = Buffer.from(body);
+				if (mode !== undefined) chmodSync(dest, mode);
 			}
 		}
+		validate?.();
 	} catch (error) {
 		try {
 			const conflicts = [];
@@ -127,9 +131,16 @@ function apply(root, changes) {
 	} finally {
 		if (cleanup) rmSync(journal, { recursive: true, force: true });
 	}
+	// Remove only empty skill directories after the transaction succeeds.
+	for (const {path, body} of changes) {
+		if (body !== undefined || !path.startsWith(".agents/skills/")) continue;
+		for (let dir = dirname(path); dir.startsWith(".agents/skills"); dir = dirname(dir)) {
+			try { rmdirSync(join(root, dir)); } catch { break; }
+		}
+	}
 }
 
-export function upgrade(source, version, target, dryRun) {
+export function upgrade(source, version, target, dryRun, choice) {
 	const root = resolve(target);
 	if (!stat(root)?.isDirectory()) throw new Error("Expected an existing project directory");
 	if (stat(join(root, lock))) throw new Error("Check unfinished upgrade in " + join(root, lock));
@@ -144,7 +155,13 @@ export function upgrade(source, version, target, dryRun) {
 			throw new Error("Invalid core template: " + path);
 		files.set(path, body);
 	}
-	markManaged(files, version);
+	const skills = choice ?? prior.skills;
+	selectSkills(files, skills);
+	// Matching bytes do not transfer ownership of a pre-existing project file.
+	for (const [path, body] of files) {
+		if (!Object.hasOwn(prior.files, path) && local(root, path)?.equals(Buffer.from(body))) files.delete(path);
+	}
+	markManaged(files, version, skills);
 	const changes = [], conflicts = [];
 	for (const path of new Set([...Object.keys(prior.files), ...files.keys()])) {
 		const old = local(root, path), body = files.get(path);

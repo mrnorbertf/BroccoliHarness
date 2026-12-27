@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { readAdoption } from "./adopted.mjs";
 
 const command = (name, file, ...args) => ({ name, file, args });
 const pnpm = (name, ...args) => command(name, "pnpm", ...args);
@@ -252,6 +253,22 @@ export function cheapLane(lane) {
 }
 
 export function checkBatches(project, mode, groups, cwd, env) {
+	if (project === "adopted") {
+		const profile = readAdoption(cwd);
+		if (!profile?.checks.length) throw new Error("No native checks configured in .broccoli/adoption.json.");
+		if (!["quick", "ci"].includes(mode)) throw new Error("Unsupported adopted check mode");
+		const packageFile = resolve(cwd, "package.json");
+		const scripts = existsSync(packageFile) ? JSON.parse(readFileSync(packageFile, "utf8")).scripts : {};
+		return [[[...profile.checks.map(([file, ...args]) => {
+			const step = command([file, ...args].join(" "), file, ...args);
+			if (file === "cargo") return withReporter("cargo", { ...step, name: "Rust tests", requireCargoTests: true });
+			if (file === "python3" && args[1] === "pytest") return withReporter("pytest", step);
+			if (file === "python3" && args[1] === "unittest") return { ...step, requireUnittest: true };
+			if (args[0] === "run" && /(?:^|\s)node\s+--test\b/.test(scripts?.[args[1]] ?? ""))
+				return withReporter("adopted-js", step);
+			return step;
+		})]]];
+	}
 	assertProject(project);
 	const product = project === "product";
 	const changedDocs = filesFrom(env.BROCCOLI_DOC_FILES ??

@@ -32,7 +32,8 @@ For product or harness changes, pass relevant scopes after the goal, such as `--
 | `async` | Tokio tasks, cancellation, and concurrency |
 | `web` | TypeScript, React, performance, and client tests |
 | `vite` | Vite build, proxy, or environment |
-| `ui` | Design system, composition, accessibility, and browser checks |
+| `ui` | Frontend Design, UI UX Pro Max, Bencium, Visualize, web guidelines, AccessLint, tokens and browser checks by stage |
+| `native` | React Native and Expo UI. Include a device plan. Browser results cannot certify native behavior. |
 | `search` | Find and read sources with [Agent Reach](skills/broccoli-agent-reach/SKILL.md) |
 | `analogs` | Compare products and authorized artifacts with [REA](skills/broccoli-rea/SKILL.md) |
 | `creative` | Open choices about [ideas, names, copy, and layout](skills/broccoli-antialgorithm/SKILL.md) |
@@ -64,22 +65,17 @@ For approved persistent test sign-in, use one separate agent profile per project
 
 ## Design system
 
-Use the `ui` scope and apply the [design system](skills/broccoli-tailwind-design-system/SKILL.md) and [accessibility](skills/broccoli-better-accessibility/SKILL.md) on each stage of UI work, including investigations, fixes, tools, and templates. Start with each surface's DESIGN.md and tokens. For harness tools use the [monitor guide](dashboard/DESIGN.md). If there is no guide, record decisions from existing components and theme before implementing.
-
 For generated React apps, reuse local shadcn/ui components and semantic tokens. Check [AI Elements](https://ui.shadcn.com/docs/ai-elements) for AI interfaces. Preserve adopted projects’ existing systems.
 
-For UI implementation, the lead runs `pnpm artifacts init ID --ui` once in the task tree and saves the visual plan in `ux.md`. At design, or findings for research, record the guide, tokens, components, and states in `--ds`. At verify, include actual keyboard, narrow and wide layouts, motion, failure, and recovery checks.
+Use the `ui` scope and apply the [design system](skills/broccoli-tailwind-design-system/SKILL.md) and [accessibility](skills/broccoli-better-accessibility/SKILL.md) on each stage of UI work, including investigations, fixes, tools, and templates. Start with each surface's DESIGN.md and tokens. For harness tools use the [monitor guide](dashboard/DESIGN.md). If there is no guide, record decisions from existing components and theme before implementing.
 
-```sh
-pnpm workflow start filter-status feature "Choose a status" --scope web,ui
-# After discovery, the proposal and requirements approval, complete both plans in the task tree.
-# Return to the initiating checkout at design.
-pnpm workflow pass filter-status "Filter design ready" --ds "DESIGN.md, leaf and paper, Base UI RadioGroup, selection and focus"
-# After the implementation pass and required assignments, verify the integrated candidate.
-pnpm workflow verify filter-status "Filters verified" --ds "Chromium 390/1440, Tab and arrows, network failure and recovery, reduced motion"
-```
+Read all routed UI skills in full before making UI decisions. Give implementers the accepted guide, tokens, component states and keyboard behavior. Run `pnpm artifacts init ID --ui` in the task tree and save the visual plan in `ux.md`. Follow the [per-surface design and review contract](../docs/ui-review.md) for the JSON examples, capture recipe and reviewer evidence.
 
-The CLI requires a nonempty design system record for each attempt. The lead checks its substance. For new tasks without ui, it compares UI sources from task start, including JSX, TSX, styles, HTML, and monitor JS. Concurrent edits in the same directory count. If a UI scope was missed, return with `back ID design "UI changed"` and pass with `--ds`. The lead checks custom paths and legacy checkpoints.
+- At design or research findings pass `--ds` with a `surfaces` array. List each affected journey with its guide, tokens, component, accessibility, ordered states and persistence requirement.
+- At verify run `node .agents/scripts/ui-capture.mjs ID LOCAL_URL RECIPE.json` in the task tree. Use a running build and synthetic data. Open all affected states at narrow and wide sizes. Inspect readability, contrast, hierarchy, grid and visible focus. Exercise keyboard actions, errors, retry, reduced motion and actual outcomes including persistence after reopening.
+- Record a named reviewer, passing verdict and observations with the reviewed digest for every surface via `--ds`. Return defects to implementation with screenshots and reproduction steps. Missing access, missing observations or failing behavior block acceptance. A green suite alone cannot approve a UI.
+
+For new tasks without ui, it compares UI sources from task start, including JSX, TSX, styles, HTML, and monitor JS. Concurrent edits in the same directory count. If a UI scope was missed, return with `back ID design "UI changed"` and pass with `--ds`. The lead checks custom paths and legacy checkpoints.
 
 ## Additional roles
 

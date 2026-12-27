@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · AccessLint"
+  short_description: "Inspect accessibility in the running interface and report evidence limits."
+  default_prompt: "Use $broccoli-accesslint. Inspect accessibility in the running interface and report evidence limits."

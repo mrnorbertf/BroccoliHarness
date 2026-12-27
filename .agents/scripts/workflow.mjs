@@ -1,3 +1,7 @@
+import { applicationRequired } from "./application-proof.mjs";
+import { preserveChecks, readAdoption } from "./adopted.mjs";
+import { expectationDigest, recordFailure, reviewExpectations } from "./expectations.mjs";
+import { verifyBatch, peerDelivery } from "./batch.mjs";
 import { approveDocuments, evidenceGraph } from "./artifacts.mjs";
 import { resolveExtensions } from "./extensions.mjs";
 import { validateChecks } from "./check-inventory.mjs";
@@ -5,7 +9,7 @@ import { observe, preview, qaHandoff, recover } from "./qa.mjs";
 import { admit, checkQueuedEvent, withdraw } from "./capacity.mjs";
 import { adapt, clientEvent, handoff, withWriter } from "./adaptive-runtime.mjs";
 import { cleanupTree, createTree, sweepTrees, taskDirectory } from "./task-worktree.mjs";
-import { implementationBaseline, inheritedPaths } from "./verification-plan.mjs";
+import { planFor, implementationBaseline, inheritedPaths } from "./verification-plan.mjs";
 import { readScenarios } from "./scenario-evidence.mjs";
 import { quickCheck, verifyTask } from "./verification.mjs";
 import { spawnSync } from "node:child_process";
@@ -22,9 +26,9 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { checkDesign, uiRevision } from "./ui.mjs";
-import { writeReport } from "./report.mjs";
+import { saveReview, writeReport } from "./report.mjs";
 import { recordFeedback } from "./feedback.mjs";
-import { fullCheckLabel, readRoadmap, saveRoadmap, showRoadmap, transition } from "./roadmap.mjs";
+import { completionIssue, acceptanceIssue, roadmapDigest, fullCheckLabel, readRoadmap, saveRoadmap, showRoadmap, transition } from "./roadmap.mjs";
 import { stringify } from "yaml";
 import { checkSkills, parseScopes, showSkills } from "./skills.mjs";
 import { checkRoles } from "./roles.mjs";
@@ -56,8 +60,8 @@ function inDirectory(cwd, action) {
 	finally { process.chdir(previous); }
 }
 
-function revision(cwd) {
-	if (cwd) return inDirectory(cwd, () => revision());
+function revision(cwd, omitRoadmap = false) {
+	if (cwd) return inDirectory(cwd, () => revision(undefined, omitRoadmap));
 	const git = (...args) => {
 		const result = spawnSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 ** 2 });
 		if (args[0] === "diff") ensure(result.status === 0, "Cannot read the staged candidate");
@@ -79,7 +83,8 @@ function revision(cwd) {
 		"--no-abbrev",
 		"--no-renames",
 	) : "";
-	const files = hasGit ? listing.stdout.split("\0").filter(Boolean) : projectFiles();
+	const paths = hasGit ? listing.stdout.split("\0").filter(Boolean) : projectFiles();
+	const files = omitRoadmap ? paths.filter(path => path !== "ROADMAP.md") : paths;
 	if (!files.length && !staged) return sha;
 	const hash = createHash("sha256").update(staged ?? "");
 	for (const file of files.sort()) {
@@ -139,13 +144,13 @@ function saveCheck(file, state) {
 	renameSync(temp, file);
 }
 
-function run([action, id, ...args], ticket) {
+function run([action, id, ...args], ticket, batch) {
 	if (action === "cleanup" && !id) return sweepTrees();
 	if (action === "check") {
 		const ext = resolveExtensions();
 		validateChecks(process.cwd());
 		for (const [id, variant] of Object.entries(ext.workflows)) console.log(id, variant.stages.join(" → "));
-		console.log("ROADMAP.md", readRoadmap().items.size);
+		console.log("ROADMAP.md", readRoadmap({ strict: true }).items.size);
 		for (const name of routes) console.log(name, route(name).join(" → "));
 		console.log("Stack skills:", checkSkills());
 		console.log("Roles and links:", checkRoles());
@@ -235,8 +240,16 @@ function run([action, id, ...args], ticket) {
 			const exceptions = accepted?.revision === sha ? accepted.scenarios?.filter(row => row.status === "manual") : [];
 			const check = verifyTask({ state, cwd, sha, revision, inDirectory, actor, force: true, exceptions });
 			const passed = check.kind === "passed";
+			if (!passed) recordFailure(state, actor, sha, inDirectory(cwd, () => expectationDigest(projectFiles())), check.detail);
 			state.history.push({ at: new Date().toISOString(), stage, action: "integration", ...actor,
 				revision: sha, status: passed ? "active" : "blocked", result: "Integration CI " + check.kind });
+			if (!passed) {
+				const movement = transition(state, "back", stage);
+				if (movement) saveRoadmap(movement);
+				state.status = "blocked";
+				state.stage = "verify";
+				state.next = "Resolve failed integration and retry full verification";
+			}
 			saveCheck(file, state);
 			writeReport(state);
 			return passed;
@@ -270,7 +283,11 @@ function run([action, id, ...args], ticket) {
 		Object.assign(actor, { eventId: event.eventId, eventDigest: event.eventDigest });
 	}
 	if (action === "status") {
-		if (closed) cleanupTree(state);
+		if (closed) {
+			const issue = completionIssue(state);
+			ensure(!issue, issue);
+			cleanupTree(state);
+		}
 		console.log(stringify(state));
 		showRoadmap(id);
 		if (state.status !== "done") {
@@ -296,6 +313,7 @@ function run([action, id, ...args], ticket) {
 		}
 		const check = verifyTask({ state, cwd, sha, revision, inDirectory, actor, preview: true });
 		if (check.kind === "passed") preview(state, sha, actor.scenarios);
+		else recordFailure(state, actor, sha, inDirectory(cwd, () => expectationDigest(projectFiles())), check.detail);
 		saveCheck(file, state);
 		ensure(check.kind === "passed", check.detail || "Focused checks " + check.kind);
 		console.log("Focused checks passed in", actor.verification.durationMs, "ms");
@@ -312,7 +330,8 @@ function run([action, id, ...args], ticket) {
 			args.length === 1 && args[0].trim() && withdraw(state, agent))
 			return console.log("Queued request withdrawn");
 		const role = action === "work" ? args.shift() : previous?.role;
-		const external = (state.adaptive || state.recovery) && stage === "verify" && role === "reviewer" && state.roles?.includes(role);
+		const external = stage === "verify" && role === "reviewer" &&
+			(state.failedExpectations || ((state.adaptive || state.recovery) && state.roles?.includes(role)));
 		ensure(state.mode !== "solo" || agent === "lead" || external, "Solo allows only lead");
 		ensure(role && /^[a-z]+$/.test(role) && existsSync(roleGuide(role)), "Unknown role");
 		ensure(action === "work" || previous?.action === "work", "No active assignment");
@@ -320,15 +339,26 @@ function run([action, id, ...args], ticket) {
 		ensure(previous?.action !== "work" || role === previous.role, "Finish the current assignment first");
 		Object.assign(actor, { agent, role });
 	}
-	const force = action === "verify" && args.length > 1 && args.at(-1) === "--full";
+	let force = action === "verify" && args.length > 1 && args.at(-1) === "--full";
 	if (force) args.pop();
 	const manual = [];
 	while (action === "verify" && args.length >= 3 && args.at(-2) === "--manual")
 		manual.unshift(args.splice(-2)[1]);
+	if (action === "verify" && state.stage === "verify") {
+		const reason = args.at(-2) === "--expectation-change" ? args.splice(-2)[1] : undefined;
+		if (state.failedExpectations) {
+			const digest = inDirectory(cwd, () => expectationDigest(projectFiles()));
+			const change = reviewExpectations(state, sha, digest, reason);
+			if (change) {
+				actor.expectationChange = change;
+				force = true;
+			}
+		}
+	}
 	if (action === "pass" || action === "verify") {
 		if (state.adaptive) ensure(!adapt(state, cwd),
 			"Risk or scope grew. Run workflow replan " + id + " with a reason");
-		const ds = inDirectory(cwd, () => checkDesign(state, args));
+		const ds = inDirectory(cwd, () => checkDesign(state, args, actor, sha));
 		if (ds) actor.ds = ds;
 	}
 	const target = action === "back" ? args.shift() : null;
@@ -431,9 +461,18 @@ function run([action, id, ...args], ticket) {
 			const graph = approveDocuments(cwd,state);
 			if (graph) actor.graph = graph;
 			if (action === "verify") {
-				const check = verifyTask({ state, cwd, sha, revision, inDirectory, actor, force, manual });
+				if (actor.screenshots) saveReview(id, cwd, actor);
+				if (batch) {
+					ensure(!state.worktree && batch.revision === sha, "Batch candidate changed");
+					state.batchIds = batch.ids;
+					actor.batch = { key: batch.key, content: revision(cwd, true), roadmap: roadmapDigest() };
+				} else delete state.batchIds;
+				const check = verifyTask({ state, cwd, sha, revision, inDirectory, actor, force, manual, batch });
 				if (state.recovery && check.kind === "passed")
 					ensure(check.isolated && actor.verification.level === "full", "Recovery requires isolated full CI");
+				if (check.kind !== "passed")
+					recordFailure(state, actor, sha, inDirectory(cwd, () => expectationDigest(projectFiles())), check.detail);
+				else delete state.failedExpectations;
 				verification = "verify." + check.kind;
 				const label = actor.verification.level === "full" ? fullCheckLabel() : "Focused checks";
 				result = check.kind === "preflight" ? "Preflight failed — " + note :
@@ -457,7 +496,13 @@ function run([action, id, ...args], ticket) {
 						"Return to verify for fresh independent review and isolated full CI");
 				}
 				const verified = state.history.findLast(item => item.action === "verify");
+				if (verified?.revision !== sha && verified?.batch && peerDelivery(state, verified, revision(cwd, true)))
+					sha = verified.revision;
 				ensure(verified?.revision === sha, "Candidate changed. Return to verify using back");
+				if (!verified.application && applicationRequired({ state, cwd, plan: planFor(state, cwd) }))
+					throw Error("Missing application evidence. Return to verify using back");
+				const issue = acceptanceIssue(state, sha, false);
+				ensure(!issue, issue);
 				// Reports are ignored by Git. Restore the accepted graph before final handoff.
 				const graph = evidenceGraph(cwd,state,verified,sha);
 				ensure(!verified.evidenceGraph || verified.evidenceGraph.digest === graph.digest,
@@ -472,6 +517,10 @@ function run([action, id, ...args], ticket) {
 			throw new Error("See commands in .agents/CONTEXT.md");
 	}
 	const movement = transition(state, action, stage);
+	if (movement && stage === "deliver" && action === "pass" && state.batchIds) {
+		const { batch } = state.history.findLast(e => e.action === "verify");
+		actor.batchMove = { key: batch.key, before: roadmapDigest(movement.text), after: roadmapDigest(movement.output) };
+	}
 	if (process.env.CODEX_THREAD_ID) {
 		state.session = sessionKey(process.env.CODEX_THREAD_ID);
 		if (assignment) actor.context = contextKey(id, state.session);
@@ -481,9 +530,12 @@ function run([action, id, ...args], ticket) {
 	let rollback;
 	try {
 		if (start || closed) {
+			if (start) state.adoptionBaseline = readAdoption(process.cwd());
 			if (start) sweepTrees();
 			if (start ? isolate : state.worktree && !existsSync(".work/trees/" + id)) rollback = createTree(state);
 			const directory = taskDirectory(state);
+			if (start && state.adoptionBaseline)
+				preserveChecks(state.adoptionBaseline, readAdoption(directory));
 			if (start && state.workflow) ensure(resolveExtensions(directory).digest === state.extensionDigest,
 				"Commit workflow extensions before starting an isolated task");
 			if (start && compactSolo(state, stages)) state.scenarios = readScenarios(directory, id);
@@ -553,6 +605,9 @@ try {
 	if (["run","card","reflect"].includes(args[0])) {
 		const { runtime } = await import("./stage-runtime.mjs");
 		await runtime(args);
+	} else if (args[0] === "batch") {
+		ensure(args.length === 2, "workflow batch JSON");
+		verifyBatch(args[1], run, revision);
 	} else withWriter(args, run);
 } catch (error) {
 	console.error(error.message);

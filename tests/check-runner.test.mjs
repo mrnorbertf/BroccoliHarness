@@ -27,6 +27,12 @@ if (args.includes("workspace:test") && process.env.HARNESS_READY) {
 		Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
 	}
 }
+if (args.includes("playwright") && process.env.SERVER_LOG) {
+	const stream = process.env.SERVER_STDOUT ? process.stdout : process.stderr;
+	const text = process.env.SERVER_LOG;
+	stream.write(text.slice(0, 7));
+	setTimeout(() => stream.write(text.slice(7)), 15);
+}
 if (args.includes(process.env.FAIL)) process.exitCode = 1;
 `, { mode: 0o755 });
 	}
@@ -236,4 +242,24 @@ test("a legacy lead receives compatible timing labels for the new artifact comma
 	}
 	assert.deepEqual(f.commands().filter(name => name.includes("validate")), ["pnpm artifacts:validate", "pnpm artifacts:validate"]);
 	assert.deepEqual(f.timings().filter(step=>["OpenSpec","Artifacts"].includes(step.name)).map(step=>step.name), ["OpenSpec","Artifacts"]);
+});
+
+test("Playwright blocks split server failures even when the browser suite exits zero", t => {
+	const f = fixture(t);
+	for (const [line, reason, stdout] of [
+		['[WebServer] recovery {"failed":3,"token":"private"}', /recovery.*3/, "1"],
+		["[WebServer] thread 'main' panicked at src/main.rs:22", /panic/, ""],
+		["[WebServer] UnhandledPromiseRejection: private", /unhandled/, ""],
+	]) {
+		const result = f.run(["product", "focused", "browser"], { SERVER_LOG: line, SERVER_STDOUT: stdout });
+		assert.equal(result.status, 1, result.stderr);
+		const last = f.timings().at(-1);
+		assert.equal(last.status, "failed");
+		assert.match(last.diagnostic, reason);
+		assert.doesNotMatch(last.diagnostic, /private|token/);
+	}
+	const ok = f.run(["product", "focused", "browser"], {
+		SERVER_LOG: '[WebServer] recovery failed: 0\nTest title: panic and unhandled errors',
+	});
+	assert.equal(ok.status, 0, ok.stderr);
 });

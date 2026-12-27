@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · UI UX Pro Max"
+  short_description: "Select a design system for a product, task and platform."
+  default_prompt: "Use $broccoli-ui-ux-pro-max. Select a design system for a product, task and platform."

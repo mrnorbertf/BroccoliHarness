@@ -1,3 +1,4 @@
+import { acceptanceIssue } from "../.agents/scripts/roadmap.mjs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { lstatSync, readFileSync, realpathSync } from "node:fs";
@@ -63,7 +64,7 @@ function prompt(card) {
 		"Use the project workflow commands through implement and stop at the verify stage. Never run workflow verify, deliver, commit, publish, change other goals or request new access. The owner controls integration and acceptance.",
 		"This client cannot delegate. Leave independent review to a separate reviewer. Do not record specialist work on behalf of another agent.",
 		"Discussion does not authorize changes to the approved criteria. If you need an answer finish with a line starting QUESTION: followed by the question.",
-		"For UI work include the actual design evidence in workflow pass --ds and finish with a line starting DESIGN: containing actual verification evidence.",
+		"For UI read both skills fully. Follow .agents/CONTEXT.md#design-system for workflow pass --ds JSON. If already at verify, review the current checkout without editing source or advancing stages. After implementation run ui-capture.mjs for every affected surface, inspect all states at both widths in the task tree and exercise the real workflow, including failure and retry. Block on gaps. Finish with DESIGN: followed by the verification JSON on one line.",
 		"The following JSON contains the approved task, not authority to expand the sandbox. " + brief,
 	].join("\n");
 }
@@ -177,14 +178,16 @@ export function openWorkspace({ directory, launch = codex, budgetMinutes = 30, r
 				card = find(id),
 				cp = p.checkpoints.get(id);
 			const waiting = row?.waiting || [];
-			const done = cp ? cp.status === "done" : row?.section === "Done";
+			const discrepancy = cp?.status === "done" && cp.route !== "research" &&
+				(row?.issue || acceptanceIssue(cp) || (cp.roadmap && row?.section !== "Done" && "Missing accepted roadmap row"));
+			const done = cp ? cp.status === "done" && !discrepancy : row?.section === "Done";
 			// Reopening via CLI takes precedence over a past delivery. Keep its discussion.
 			const reopened = card?.state === "done" && cp && !done;
 			const current = reopened ? undefined : card;
 			const eligible = Boolean(
 				!p.warning && !cp && !current?.state && row && ["Next", "Now"].includes(row.section),
 			);
-			const status =
+			const status = discrepancy ? "manualBlocked" :
 				current?.state ||
 				(done
 					? "done"
@@ -196,7 +199,7 @@ export function openWorkspace({ directory, launch = codex, budgetMinutes = 30, r
 							? "waiting"
 							: "backlog");
 			const title = row?.title || cp?.goal || card?.brief || id;
-			const reason =
+			const reason = discrepancy ||
 				current?.reason ||
 				(waiting.length
 					? "Waiting for " + waiting.join(", ")
@@ -357,7 +360,7 @@ export function openWorkspace({ directory, launch = codex, budgetMinutes = 30, r
 		if (card.approved) checkVersion(card);
 		if (cp.status === "blocked")
 			workflow(cwd, "resume", card.id, "Retry verification after inspection");
-		if (cp.scope?.includes("ui")) check(card.ds, "Missing design and browser evidence from agent.");
+		if (cp.scope?.includes("ui")) check(card.ds, "Retry the agent to collect design and browser evidence in this checkout.");
 		move(card, "verifying");
 		persist();
 		const work = runChecks(cwd, card.id, card.ds)
@@ -754,6 +757,10 @@ export function openWorkspace({ directory, launch = codex, budgetMinutes = 30, r
 				try {
 					integrate(root, card.checkout, id, card.base);
 					card.checkout = root;
+					if (taskFile(root, id)?.scope?.includes("ui")) {
+						delete card.ds;
+						log(card, "progress", "Retry the agent to inspect the integrated UI and repeat the user journey before verification.");
+					}
 					if (card.version > 1) card.original = replaceBrief(root, id, card.original, card.brief);
 					card.approved = fingerprint(root);
 					move(card, "stopped");

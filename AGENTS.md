@@ -25,7 +25,7 @@ Use a separate headless Chromium via Playwright by default. Give each agent a cl
 
 ## Interfaces
 
-For every UI task, including internal tools, templates, and the monitor, apply the [project design system](.agents/CONTEXT.md#design-system) and check accessibility. Include `ui` in `--scope`. Give the implementer the guide and tokens, then record design choices and results with `--ds`.
+For every UI task, including internal tools, templates, and the monitor, apply the [project design system](.agents/CONTEXT.md#design-system) and check accessibility. Include `ui` in `--scope`. Give the implementer the guide and tokens, then record design choices and results with `--ds`. Read all routed UI skills in full. Follow the design system JSON contract for `--ds`. Inspect the current narrow and wide screenshots and exercise the changed flow through its actual outcome and recovery. Block on defects or missing evidence.
 
 ## Delegation
 

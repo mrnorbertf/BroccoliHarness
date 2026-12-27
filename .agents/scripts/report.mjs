@@ -1,7 +1,9 @@
 import {
-	lstatSync, mkdirSync, mkdtempSync, readdirSync, renameSync, writeFileSync,
+	lstatSync, readFileSync, mkdirSync, mkdtempSync, readdirSync, renameSync, writeFileSync,
 } from "node:fs";
+import { createHash } from "node:crypto";
 import { basename, resolve } from "node:path";
+import { completionIssue } from "./roadmap.mjs";
 import { usageReport } from "./usage.mjs";
 import { ensure, read } from "./tasks.mjs";
 
@@ -21,6 +23,19 @@ export function startEvidence(id) {
 		return { path, name: basename(path) };
 	} catch {
 		console.warn("Could not create screenshot directory. Continuing without captures.");
+	}
+}
+
+// Keep reviewed images after the task tree is cleaned up. CI captures
+// have a separate lifetime and may be reused across verification attempts.
+export function saveReview(id, cwd, actor) {
+	const dir = folder(id);
+	for (const shot of actor.screenshots) {
+		const bytes = readFileSync(resolve(cwd, shot.file));
+		const file = dir + "/review-" + shot.sha256 + ".png";
+		ensure(createHash("sha256").update(bytes).digest("hex") === shot.sha256, "UI screenshot changed during review");
+		if (!stat(file)) writeFileSync(file, bytes, { flag: "wx", mode: 0o600 });
+		else ensure(stat(file).isFile() && readFileSync(file).equals(bytes), "Invalid reviewed screenshot archive");
 	}
 }
 
@@ -73,15 +88,41 @@ function screens(dir, name) {
 	return lines.length ? lines : ["No screenshots recorded."];
 }
 
+function applicationLines(check) {
+	if (!check) return ["Application startup, recovery and real integrations have no recorded observations for this run.", ""];
+	const lines = ["### Application checks · " + plain(check.status), ""];
+	if (check.reason) lines.push("**Blocker** — " + plain(check.reason), "");
+	if (check.startup) lines.push("- Startup · HTTP " + plain(check.startup.status));
+	if (check.smoke) lines.push("- Smoke · " + plain(check.smoke.action) + " → " + plain(check.smoke.observed));
+	if (check.logs) lines.push("- Logs · " + plain(check.logs.source) + " · errors " + plain(check.logs.errors));
+	if (check.recovery) {
+		lines.push("- Failed recovery jobs · " + plain(check.recovery.failed));
+		for (const [key, count] of [["data", "restored"], ["background", "completed"]]) {
+			const row = check.recovery[key];
+			if (row) lines.push("- Recovery · " + key + " · " + (row === "not-applicable" ? "Not applicable" :
+				plain(row[count]) + " of " + plain(row.expected) + " " + count));
+		}
+	}
+	for (const item of check.integrations ?? []) {
+		const outcome = item.mode === "unverified" ? "unverified" : item.passed ? "passed" : "failed";
+		lines.push("- " + plain(item.name) + " · " + plain(item.mode) + " · " + outcome +
+			(item.observed ? " · " + plain(item.observed) : "") + (item.reason ? " · " + plain(item.reason) : ""));
+	}
+	if (!check.integrations?.length) lines.push("- No integration result recorded.");
+	return [...lines, ""];
+}
+
 export function writeReport(state) {
 	const dir = folder(state.change);
 	const file = dir + "/report.md";
 	const last = state.history.findLast(event => event.action !== "integration");
+	const issue = state.status === "done" && completionIssue(state);
 	const lines = [
 		`# ${state.change}`, "", plain(state.goal), "",
-		`**${plain(state.status)}** · ${plain(state.route)} · ${plain(state.stage)}`, "",
+		`**${plain(issue ? "blocked" : state.status)}** · ${plain(state.route)} · ${plain(state.stage)}`, "",
 	];
-	if (state.status === "done") lines.push(plain(last.result), "");
+	if (issue) lines.push("**Acceptance invalid** — " + plain(issue), "");
+	else if (state.status === "done") lines.push(plain(last.result), "");
 	const { recommendation, effective, deviations } = state.adaptive ?? {};
 	if (recommendation && effective) {
 		const choices = plan => [plan.route, plan.mode, plan.size].map(plain).join(" · ");
@@ -111,9 +152,27 @@ export function writeReport(state) {
 	const attempts = state.history.filter(event => ["verify", "integration"].includes(event.action));
 	if (!attempts.length) lines.push("", "No verification recorded.");
 	for (const [index, event] of attempts.entries()) {
-		const outcome = event.status === "active" ? "Passed" : event.status === "blocked" ? "Blocked" : "Unknown";
+		const failed = event.application?.status === "blocked" || event.verification?.steps?.some(step => !["passed","reused"].includes(step.status)) ||
+			event.scenarios?.some(row => row.status === "missing");
+		const outcome = event.status === "blocked" || failed ? "Blocked" :
+			event.status === "active" && event.verification?.steps?.length ? "Passed" : "Unverified";
 		lines.push("", `## Verification ${index + 1} · ${outcome}`, "",
 			plain(event.at), "", `**Revision** — ${plain(event.revision)}`, "", plain(event.result), "");
+		const purpose = event.action === "integration" ? "Integration" : index ? "Verification retry" : "Verification";
+		lines.push("**Run** — " + purpose +
+			(event.sharedFrom ? " · shared CI from " + plain(event.sharedFrom) : "") +
+			(index < attempts.length - 1 ? " · historical" : ""), "");
+		if (event.failedExpectations)
+			lines.push("**Failed checks** — " + plain(event.failedExpectations.failures.join(", ")) +
+				" · " + plain(event.failedExpectations.detail), "");
+		if (event.expectationChange) {
+			const change = event.expectationChange;
+			lines.push("**Expectation change** — " + plain(change.reason), "",
+				"**Original failure** — " + plain(change.original.revision) + " · " +
+					plain(change.original.failures.join(", ")), "",
+				"**Independent review** — " + plain(change.reviewer) + " · " + plain(change.review), "");
+		}
+		lines.push(...applicationLines(event.application));
 		if (event.isolated !== undefined)
 			lines.push("**Checkout** — " + (event.isolated ? "Disposable worktree" : "In place"), "");
 		const timing = verificationTiming(event);
@@ -140,8 +199,16 @@ export function writeReport(state) {
 			lines.push("");
 		}
 		if (event.ds) lines.push(`**Interface checks** — ${plain(event.ds)}`, "");
+		for (const shot of event.screenshots ?? []) {
+			if (/^[a-f0-9]{64}$/.test(shot.sha256))
+				lines.push("![Reviewed " + (shot.surface ? plain(shot.surface) + " · " + plain(shot.state) + " · " : "") +
+					plain(shot.width) + " px](review-" + shot.sha256 + ".png)", "");
+		}
+		if (event.screenshots) lines.push("### Automated captures", "");
 		lines.push(...screens(dir, event.evidence));
 	}
+	if (attempts.length) lines.push("## Limits", "",
+		"Manual notes describe what a reviewer reported. A simulated response does not establish a real integration. Only the recorded checks and scenarios were exercised.", "");
 	const tmp = file + "." + process.pid;
 	writeFileSync(tmp, lines.join("\n") + "\n", { flag: "wx", mode: 0o600 });
 	renameSync(tmp, file);

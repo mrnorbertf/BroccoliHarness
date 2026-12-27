@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · Bencium UX Designer"
+  short_description: "Design a responsive user journey with clear feedback and recovery."
+  default_prompt: "Use $broccoli-bencium-ux-designer. Design a responsive user journey with clear feedback and recovery."

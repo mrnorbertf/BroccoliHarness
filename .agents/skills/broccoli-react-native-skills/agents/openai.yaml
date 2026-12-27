@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · React Native skills"
+  short_description: "Design and inspect React Native and Expo interaction on a device."
+  default_prompt: "Use $broccoli-react-native-skills. Design and inspect React Native and Expo interaction on a device."

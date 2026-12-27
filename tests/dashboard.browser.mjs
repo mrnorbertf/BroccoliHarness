@@ -169,6 +169,20 @@ export async function verifyDashboard(cwd) {
 		await expect(picker).toBeFocused();
 		await page.route("**/api/tasks", (route) => route.abort());
 		await expect(page.locator("#connection")).toContainText("Disconnected");
+		for (const width of [390, 320]) {
+			await page.setViewportSize({ width, height: 844 });
+			const titleLines = await page.locator("header .left").evaluate((header) => {
+				const title = [...header.childNodes].find(
+					(node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim() === "Tasks",
+				);
+				if (!title) return 0;
+				const range = document.createRange();
+				range.selectNodeContents(title);
+				return range.getClientRects().length;
+			});
+			assert.equal(titleLines, 1, "Tasks should fit on one line when offline at " + width);
+			await fits(width);
+		}
 		await expect(page.locator("#crew article")).toHaveCount(2);
 		run("block", "two", "Waiting for data");
 		await page.unroute("**/api/tasks");

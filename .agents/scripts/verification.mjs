@@ -1,3 +1,4 @@
+import { applicationRequired, applicationProof } from "./application-proof.mjs";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
@@ -18,6 +19,7 @@ const docs = files => JSON.stringify(files.filter(file =>
 
 export function quickCheck(state, cwd) {
 	const { project, files } = planFor(state, cwd);
+	ensure(project !== "adopted", "Run workflow verify to execute native checks in an isolated candidate.");
 	const { env, problems } = preflight({ cwd });
 	ensure(!problems.length, problems.join(" "));
 	const groups = [];
@@ -72,9 +74,11 @@ export function failureContext(state, level, steps) {
 	return "Base failure unconfirmed. Compare the failing check on a clean task base before changing unrelated files";
 }
 
-export function verifyTask({ state, cwd, sha, revision, inDirectory, actor, force, preview, manual = [], exceptions }) {
+export function verifyTask({ state, cwd, sha, revision, inDirectory, actor, force, preview, manual = [], exceptions, batch }) {
 	const start = performance.now();
 	const plan = planFor(state, cwd, force);
+	const live = applicationRequired({ state, cwd, plan });
+	if (live && plan.level === "focused" && !plan.groups.includes("browser")) plan.groups.push("browser");
 	// Preview may precede the implementation pass. Read the same delta on both paths.
 	if (state.scenarios) {
 		const titles = readScenarios(cwd, state.change);
@@ -102,7 +106,10 @@ export function verifyTask({ state, cwd, sha, revision, inDirectory, actor, forc
 	// pnpm includes the workflow verb and evidence text in this variable.
 	delete env.npm_lifecycle_script;
 	delete env.BROCCOLI_SCENARIO_ID;
-	if (plan.scenarios) env.BROCCOLI_SCENARIO_ID = state.change;
+	delete env.BROCCOLI_EVIDENCE_DIR;
+	delete env.BROCCOLI_CANDIDATE;
+	if (batch || plan.scenarios) env.BROCCOLI_SCENARIO_ID = batch ? batch.ids.join(",") : state.change;
+	if (live || batch) env.BROCCOLI_CANDIDATE = sha;
 	const previous = state.focused;
 	delete state.focused;
 	let check, sourceDurationMs;
@@ -112,7 +119,7 @@ export function verifyTask({ state, cwd, sha, revision, inDirectory, actor, forc
 		actor.roadmapDigest, versions, process.platform, process.arch,
 		Object.keys(env).sort().map(name => [name, env[name]])]);
 	delete env.BROCCOLI_FAILED_CHECKS;
-	const cached = level === "focused" && validCache(state.change, previous, key);
+	const cached = !live && level === "focused" && validCache(state.change, previous, key);
 	if (problems.length) {
 		check = { kind: "preflight", detail: problems.join(" ") };
 	} else if (cached && previous.complete) {
@@ -122,21 +129,34 @@ export function verifyTask({ state, cwd, sha, revision, inDirectory, actor, forc
 		check = { kind: "passed", isolated: true, status: 0 };
 		console.log("Reused", previous.steps.length, "successful steps");
 	} else {
-		const evidence = startEvidence(state.change);
-		if (evidence) {
-			actor.evidence = evidence.name;
-			env.BROCCOLI_EVIDENCE_DIR = evidence.path;
-		}
 		env.BROCCOLI_DOC_FILES = docs(files);
-		const retry = cached ? previous.steps : [];
-		const last = level === "full" && state.history?.findLast(event =>
-			["verify", "integration"].includes(event.action));
-		const priority = last?.isolated && last.verification?.level === "full" && last.status === "blocked" &&
-			Array.isArray(last.verification.steps)
-			? last.verification.steps : retry;
-		env.BROCCOLI_FAILED_CHECKS = priority.filter(step => step?.status === "failed" && typeof step.name === "string").map(step => step.name).join(",");
-		const reuse = retry.filter(step => step.status === "reused" && step.name !== "Frozen install");
-		check = inDirectory(cwd, () => verifyCandidate({ env, revision, sha, plan, steps, reuse, state, versions }));
+		const contract = batch && digest([cwd, sha, state.verificationBase, plan.project, versions, env]);
+		const shared = batch?.runs.get(contract);
+		if (shared) {
+			ensure(shared.hash && evidenceDigest(shared.id, shared.evidence) === shared.hash, "Shared evidence changed");
+			actor.sharedFrom = shared.id;
+			env.BROCCOLI_EVIDENCE_DIR = shared.path;
+			steps.push(...structuredClone(shared.steps));
+			check = { ...shared.check };
+		} else {
+			const evidence = startEvidence(state.change);
+			if (evidence) {
+				actor.evidence = evidence.name;
+				env.BROCCOLI_EVIDENCE_DIR = evidence.path;
+			}
+			const retry = cached ? previous.steps : [];
+			const last = level === "full" && state.history?.findLast(event =>
+				["verify", "integration"].includes(event.action));
+			const priority = last?.isolated && last.verification?.level === "full" && last.status === "blocked" &&
+				Array.isArray(last.verification.steps)
+				? last.verification.steps : retry;
+			env.BROCCOLI_FAILED_CHECKS = priority.filter(step => step?.status === "failed" && typeof step.name === "string").map(step => step.name).join(",");
+			const reuse = retry.filter(step => step.status === "reused" && step.name !== "Frozen install");
+			check = inDirectory(cwd, () => verifyCandidate({ env, revision, sha, plan, steps, reuse, state, versions }));
+			if (batch && evidence && check.kind === "passed" && revision(cwd) === sha)
+				batch.runs.set(contract, { id: state.change, evidence: evidence.name, path: evidence.path,
+					hash: evidenceDigest(state.change, evidence.name), steps: structuredClone(steps.slice(1)), check: { ...check } });
+		}
 	}
 	if (check.kind === "failed" && state.adaptive)
 		check.detail = [check.detail, failureContext(state, level, steps)].filter(Boolean).join(". ");
@@ -145,11 +165,16 @@ export function verifyTask({ state, cwd, sha, revision, inDirectory, actor, forc
 	if (plan.scenarios && check.kind === "passed") {
 		const rows = matchScenarios(state.change, plan.scenarios, steps, observations);
 		actor.scenarios = rows;
-		const missing = rows.filter(row => row.status === "missing");
+		const missing = rows.filter(row => row.status === "missing" || row.status === "manual");
 		if (missing.length) {
 			const labels = missing.map(row => "[" + state.change + "] " + (row.name ?? "<test title>"));
 			check = { kind: "failed", isolated: check.isolated, detail: "Missing passing tests — " + labels.join(", ") };
 		}
+	}
+	if (live && (check.kind === "passed" || (env.BROCCOLI_EVIDENCE_DIR &&
+		existsSync(join(env.BROCCOLI_EVIDENCE_DIR, "application-proof.v1.json"))))) {
+		const detail = applicationProof({ state, cwd, plan, actor, sha, evidenceDir: env.BROCCOLI_EVIDENCE_DIR });
+		if (detail) check = { ...check, kind: "failed", detail: [check.detail, detail].filter(Boolean).join(". ") };
 	}
 	actor.isolated = check.isolated;
 	actor.verification = { level, reason, durationMs: elapsed(start), sourceDurationMs, steps };

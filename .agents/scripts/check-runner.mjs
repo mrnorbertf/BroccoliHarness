@@ -1,8 +1,23 @@
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
+import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
 import { cheapLane, checkBatches, mustRun } from "./check-inventory.mjs";
 import { testResults } from "./test-results.mjs";
+
+// Inspect only server output. A test title may describe a deliberate failure.
+// Keep a fixed diagnostic instead of persisting arbitrary backend log contents.
+function serverFailure(line) {
+	const text = line.replace(/\x1b\[[\d;]*m/g, "").trimStart();
+	if (!text.startsWith("[WebServer]")) return;
+	if (/\bpanic(?:ked)?\b/i.test(text)) return "Playwright server panic";
+	if (/\b(?:unhandled(?:[ _-]?promise)?[ _-]?(?:error|exception|rejection)|uncaught[ _-]?(?:error|exception)|fatal[ _-]?error)\b/i.test(text))
+		return "Playwright server unhandled error";
+	if (/\brecover(?:y|ing|ed)\b/i.test(text)) {
+		const count = /\bfailed["']?\s*[:=]\s*["']?([1-9]\d*)/i.exec(text)?.[1];
+		if (count) return "Playwright server recovery failed count " + count.slice(0, 12);
+	}
+}
 
 function execute(step, cwd, env, scenarioId) {
 	if (step.check) {
@@ -11,14 +26,48 @@ function execute(step, cwd, env, scenarioId) {
 	}
 	return new Promise(done => {
 		const results = testResults(step, cwd, env, scenarioId);
+		const browser = step.testRunner === "playwright";
+		const collect = browser || step.requireUnittest || Boolean(env.BROCCOLI_EVIDENCE_DIR);
 		const child = spawn(results?.command ?? step.file, results?.args ?? step.args, {
-			cwd, env: results?.env ?? env, stdio: results?.pipe ? ["inherit", "pipe", "inherit"] : "inherit",
+			cwd, env: results?.env ?? env, stdio: collect ? ["inherit","pipe","pipe"] : results?.pipe ? ["inherit", "pipe", "inherit"] : "inherit",
 		});
 		if (results?.pipe) results.observe(child.stdout);
+		let failure;
+		if (browser) {
+			for (const input of [child.stdout, child.stderr]) {
+				const lines = createInterface({ input, crlfDelay: Infinity });
+				lines.on("line", line => { failure ??= serverFailure(line); });
+			}
+		}
+		let unittestCount;
+		if (step.requireUnittest) {
+			const lines = createInterface({ input: child.stderr, crlfDelay: Infinity });
+			lines.on("line", line => {
+				const match = /^Ran (\d+) tests? in /.exec(line);
+				if (match) unittestCount = Number(match[1]);
+			});
+		}
+		let tail = "";
+		if (collect) {
+			if (!results?.pipe) child.stdout.pipe(process.stdout, { end: false });
+			child.stderr.pipe(process.stderr, { end: false });
+			const remember = chunk => { tail = (tail + chunk).slice(-4096); };
+			child.stdout.on("data", remember);
+			child.stderr.on("data", remember);
+		}
 		child.once("error", error => console.error(error.message));
 		child.once("close", status => {
-			const passed = status === 0;
-			done({ passed, ...(results && { passedTests: results.finish(passed) }) });
+			if (status === 0 && (step.requireUnittest && !unittestCount ||
+				results?.hasPassingTests && !results.hasPassingTests()))
+				failure = "Native test command did not report a passing test";
+			const passed = status === 0 && !failure;
+			if (failure) console.error(failure);
+			// Only retain bounded diagnostic lines, never the full subprocess log.
+			const diagnostic = failure || !passed && tail.split(/\r?\n/).filter(line =>
+				/expected|received|assert|error|failed|✖/i.test(line) &&
+				!/password|secret|token|authorization|bearer|api[-_]?key|cookie|:\/\//i.test(line))
+				.slice(-8).join("\n").slice(0, 1000);
+			done({ passed, diagnostic, ...(results && { passedTests: results.finish(passed) }) });
 		});
 	});
 }
@@ -53,10 +102,10 @@ async function runBatches(batches, cwd, env, onStep, reuse = []) {
 		const results = await Promise.all(lanes.map(async lane => {
 			for (const step of lane) {
 				const started = performance.now();
-				const { passed, passedTests } = await execute(step, cwd, childEnv, env.BROCCOLI_SCENARIO_ID);
+				const { passed, passedTests, diagnostic } = await execute(step, cwd, childEnv, env.BROCCOLI_SCENARIO_ID);
 				const durationMs = Math.round(performance.now() - started);
 				onStep({ name: step.name, durationMs, status: passed ? "passed" : "failed",
-					...(passedTests?.length && { passedTests }) });
+					...(diagnostic && { diagnostic }), ...(passedTests?.length && { passedTests }) });
 				if (!passed) return false;
 			}
 			return true;

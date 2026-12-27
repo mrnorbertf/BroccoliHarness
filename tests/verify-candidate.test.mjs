@@ -218,7 +218,7 @@ test("focused retries rerun checks when the candidate inventory differs", t => {
 	const { cwd, put, run } = fixture(t);
 	const scripts = ".agents/scripts/";
 	mkdirSync(join(cwd, scripts), { recursive: true });
-	for (const file of ["check-runner.mjs", "test-results.mjs", "verify-candidate.mjs", "check-inventory.mjs",
+	for (const file of ["adopted.mjs", "check-runner.mjs", "test-results.mjs", "verify-candidate.mjs", "check-inventory.mjs",
 		"verification-plan.mjs", "cargo-cache.mjs"]) {
 		put(scripts + file, readFileSync(new URL("../" + scripts + file, import.meta.url)));
 	}

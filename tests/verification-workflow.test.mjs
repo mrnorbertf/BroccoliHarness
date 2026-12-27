@@ -1,3 +1,5 @@
+import { titleFixture } from "./title-fixture.mjs";
+import { design, review } from "./ui-fixture.mjs";
 import { requiredFullChecks } from "../.agents/scripts/check-inventory.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -157,9 +159,13 @@ process.exitCode = failed ? 1 : 0;
 	assert.equal(history().at(-1).action, "integration");
 	assert.equal(history().at(-1).status, "blocked");
 	rmSync(failFull);
+	rejects("merge");
+	run("resume", "Resolved integration failure");
+	run("verify", "Complete verification after failed integration", "--full");
+	run("pass", "Deliver rechecked task");
 	run("merge");
 	assert.deepEqual(traces().slice(-2), ["full", "full"]);
-	assert.equal(history().at(-1).verification.level, "full");
+	assert.equal(history().findLast(e => e.action === "verify").verification.level, "full");
 	assert.equal(git(project, "rev-parse", "HEAD"), tip);
 	assert.equal(existsSync(task), false);
 }
@@ -177,10 +183,11 @@ test("a generated web feature cannot deliver a README as its implementation", t 
 	run(temp, process.execPath, [generator, "create", "project"]);
 	// A successful custom CI command must not excuse a missing implementation.
 	writeFileSync(join(project, "package.json"), JSON.stringify({
-		private: true, scripts: { "check:ci": "node --check .agents/scripts/workflow.mjs" },
+		private: true, scripts: { "check:ci": "node title-ci.mjs" },
 	}));
 	writeFileSync(join(project, "pnpm-workspace.yaml"), "verifyDepsBeforeRun: false\n");
 	rmSync(join(project, "pnpm-lock.yaml"));
+	titleFixture(project, 'test("[next-task] Version changed", async () => { if (process.env.BROCCOLI_SCENARIO_ID === "next-task") assert.equal((await import("../apps/web/src/existing.ts")).version, 2); });');
 	const roadmap = join(project, "ROADMAP.md");
 	writeFileSync(roadmap, readFileSync(roadmap, "utf8").replace("first-scenario", id));
 	const git = (...args) => run(project, "git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid",
@@ -196,22 +203,26 @@ test("a generated web feature cannot deliver a README as its implementation", t 
 	writeFileSync(join(change, "proposal.md"), "## Goal\nCreate a task.\n## Why\nSave time.\n## Approach\nSubmit on Enter.\n");
 	writeFileSync(join(change, "design.md"), "# Design\nTrim the title on submit per the [proposal](proposal.md).\n");
 	writeFileSync(join(change, "ux.md"), "# UX\nKeep focus per the [proposal](proposal.md) and [design](design.md).\n");
-	for (const stage of ["discovery", "requirements", "design", "implement"])
-		command(0, "pass", "ok", ...(stage === "design" ? ["--ds", "ok"] : []));
 	writeFileSync(join(task, "README.md"), "Add a task on Enter.\n");
+	for (const stage of ["discovery", "requirements", "design", "implement"])
+		command(0, "pass", "ok", ...(stage === "design" ? ["--ds", design] : []));
 	assert.match(command(1, "focused"), /Missing implementation/);
-	assert.match(command(1, "verify", "ok", "--ds", "ok"), /Missing implementation/);
+	assert.match(command(1, "verify", "ok", "--ds", review(task, id)), /Missing implementation/);
 	command(0, "resume", "Check the same candidate with full CI");
-	assert.match(command(1, "verify", "ok", "--ds", "ok", "--full"), /Missing implementation/);
+	assert.match(command(1, "verify", "ok", "--ds", review(task, id), "--full"), /Missing implementation/);
 	assert.match(readFileSync(join(project, ".work/reports", id, "report.md"), "utf8"), /Missing implementation/);
 	command(1, "pass", "ok");
 	assert.match(readFileSync(roadmap, "utf8"), /## Now\s+- `add-task`/);
 	command(0, "back", "implement", "Implement the missing change");
 	writeFileSync(join(task, "apps/web/src/task.ts"), "export const title = (text: string) => text.trim();\n");
 	command(0, "pass", "Candidate updated");
-	assert.match(command(1, "verify", "Retry", "--ds", "Test fixture"), /Missing passing tests/);
-	command(0, "resume", "Record the explicit fixture observation");
-	assert.match(command(0, "verify", "Retry", "--ds", "Test fixture", "--manual", "Observed trimmed input"), /active deliver/);
+	assert.match(command(1, "verify", "Retry", "--ds", review(task, id)), /Missing passing tests/);
+	command(0, "resume", "Check manual bypass");
+	assert.match(command(1, "verify", "Retry", "--ds", review(task, id), "--manual", "Observed trimmed input"), /Missing passing tests/);
+	command(0, "back", "implement", "Add a matching test");
+	titleFixture(task, 'test("[add-task] Trim title", async () => assert.equal((await import("../apps/web/src/task.ts")).title(" A "), "A"));');
+	command(0, "pass", "Test the actual function");
+	assert.match(command(0, "verify", "Retry", "--ds", review(task, id), "--manual", "Observed trimmed input"), /active deliver/);
 
 	// A new Workspace writer may inherit an accepted, uncommitted source file.
 	id = "next-task";

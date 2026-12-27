@@ -1,3 +1,4 @@
+import { screenshots, uiInstructions, validateRecord } from "./ui-review.mjs";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -40,7 +41,7 @@ export function uiRevision() {
 	return hash.digest("hex");
 }
 
-export function checkDesign(state, args) {
+export function checkDesign(state, args, actor, revision) {
 	const { stage, change } = state;
 	const decision = ["design", "verify", "findings"].includes(stage);
 	const supplied = decision && args[1] === "--ds";
@@ -59,16 +60,22 @@ export function checkDesign(state, args) {
 			design?.ds,
 			`UI changed. Revisit design using pnpm workflow back ${change} design "review interface" and run pass with --ds`,
 		);
+		try { validateRecord("design", design.ds, state.scope); }
+		catch { throw Error("Revisit design with workflow back " + change + " design. " + uiInstructions("design")); }
 	}
 	if (decision) {
-		const detail =
-			stage === "verify"
-				? "viewports, keyboard, states and reduced motion"
-				: "design system, tokens, components and states";
-		ensure(
-			supplied && args.length === 3 && args[2].trim(),
-			`For UI add --ds "${detail}"`,
-		);
-		return args.splice(1)[1].trim();
+		ensure(supplied && args.length === 3, uiInstructions(stage));
+		const text = args.splice(1)[1].trim();
+		validateRecord(stage, text, state.scope);
+		if (stage === "verify") {
+			ensure(state.revision === revision, "Candidate changed. Return to implement, then capture fresh UI evidence");
+			actor.screenshots = screenshots(state, text);
+		}
+		return text;
+	}
+	if (stage === "deliver") {
+		const verified = state.history.findLast(e => e.action === "verify");
+		ensure(verified?.screenshots && JSON.stringify(verified.screenshots) === JSON.stringify(screenshots(state, verified.ds)),
+			"UI review missing or changed. Return to verify using back");
 	}
 }

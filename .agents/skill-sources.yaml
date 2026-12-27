@@ -163,8 +163,8 @@ skills:
     sha256: a37126a80349b52ccf2163d09dc9639b3882f4dc27bd0e78f4df571f88033a07
     license: MIT
     notice: Aaryan1524.md
-    scopes: [visualize]
-    stages: [discovery, requirements, design, implement, verify, collect, compare]
+    scopes: [visualize, ui]
+    stages: [discovery, requirements, diagnose, baseline, design, implement, verify, collect, compare, findings]
   broccoli-agent-reach:
     parent: agent-reach
     repo: Panniantong/Agent-Reach
@@ -187,3 +187,69 @@ skills:
     notice: morluto.md
     scopes: [analogs]
     stages: [discovery, collect, compare]
+  broccoli-frontend-design:
+    parent: frontend-design
+    repo: anthropics/skills
+    commit: c82f95bc9d46711013adb11f692bcd915f559ce0
+    path: skills/frontend-design
+    tree: d79e2a5bb4df4a386c2adcdd9ab8709bba28c3f6
+    sha256: d91970639e9f5c37682ac7ab60094d35f1c7c1f38d731bd56396563aee10c1d3
+    license: Apache-2.0
+    notice: anthropic.md
+    scopes: [ui]
+    stages: [discovery, design, implement, verify, findings]
+  broccoli-web-design-guidelines:
+    parent: web-design-guidelines
+    repo: vercel-labs/agent-skills
+    commit: 18e8440f8e9eebe072fe1617bf19af957e942a97
+    path: skills/web-design-guidelines
+    tree: 8ff770c9b25b9fdb5a97503fc98d86b723813031
+    sha256: 360b1240acfffa95e76373db9f837a1f28aba8f6d4c361e3d588be0eaefaa070
+    license: MIT
+    notice: vercel-labs.md
+    scopes: [ui]
+    stages: [diagnose, baseline, design, implement, verify, findings]
+  broccoli-ui-ux-pro-max:
+    parent: ui-ux-pro-max
+    repo: nextlevelbuilder/ui-ux-pro-max-skill
+    commit: c0bde09e2d215e6572682ee278f78f8676465a54
+    path: .claude/skills/ui-ux-pro-max
+    tree: 8cc979337141aad0e6965d49ff85132443831695
+    sha256: e395a1377174ffd6e2aa00a63e7e16df6afe6fcb32c2210bbac2b60117e4e0fd
+    license: MIT
+    notice: nextlevelbuilder.md
+    scopes: [ui]
+    stages: [discovery, requirements, baseline, design, implement, compare, findings]
+  broccoli-bencium-ux-designer:
+    parent: bencium-controlled-ux-designer
+    repo: bencium/bencium-marketplace
+    commit: 00261c116a1daa02c7ade19d9ad2a6820a75913a
+    path: bencium-controlled-ux-designer/skills/bencium-controlled-ux-designer
+    tree: 453278fcdebfb23c9bc6b94d6c2eeb1a6fc5b40b
+    sha256: 544b8ed5b4d5e2bab41c28d2a317c079c0219ce0309fa6095100b8ce65526ae9
+    license: MIT
+    notice: bencium.md
+    scopes: [ui]
+    stages: [discovery, requirements, diagnose, baseline, design, implement, verify, collect, compare, findings]
+  broccoli-accesslint:
+    parent: accessibility-inspect
+    repo: AccessLint/skills
+    commit: d21ef5851de3a36f537aafc0582cdd2092a341a0
+    path: plugins/accesslint/skills/accessibility-inspect
+    tree: 7398de31e7816aeffae0e284181f188855d42dcb
+    sha256: 3a3ac56289191371509130a83f3b86152174c8464ad2464e0d9b49c7d2e86b94
+    license: MIT
+    notice: accesslint.md
+    scopes: [ui]
+    stages: [diagnose, baseline, design, implement, verify, findings]
+  broccoli-react-native-skills:
+    parent: vercel-react-native-skills
+    repo: vercel-labs/agent-skills
+    commit: 18e8440f8e9eebe072fe1617bf19af957e942a97
+    path: skills/react-native-skills
+    tree: 4b7d85b94b5ecfe2c26a872647fcbebe74b090c2
+    sha256: 1823075a2836b0cf26aed329d0b10b00f1d8453f57e14c68c5338ebdadcef33a
+    license: MIT
+    notice: vercel-labs.md
+    scopes: [native]
+    stages: [discovery, requirements, diagnose, baseline, design, implement, verify, findings]

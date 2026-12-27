@@ -5,6 +5,7 @@ import { testResults } from "./.agents/scripts/test-results.mjs";
 
 const start = performance.now();
 const run = testResults({ testRunner: "node" }, process.cwd(), process.env, process.env.BROCCOLI_SCENARIO_ID);
+delete run.env.NODE_TEST_CONTEXT;
 let passed = false;
 try {
 	execFileSync(run.command, run.args, { env: run.env, stdio: "inherit" });

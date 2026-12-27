@@ -3,6 +3,7 @@ import { pathToFileURL } from "node:url";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
+import { adoptedTool, readAdoption } from "./adopted.mjs";
 
 const minimumNode = [24, 18, 0];
 const pinnedPnpm = [11, 25, 0];
@@ -39,6 +40,22 @@ export function preflight({ cwd = process.cwd(), env: inheritedEnv = process.env
 
 	check("Node", { status: 0, stdout: process.version }, minimumNode,
 		"Activate the project version in your Node version manager.");
+	let adoption;
+	try { adoption = readAdoption(cwd); }
+	catch (error) {
+		problems.push(error.message);
+		return { env, problems, versions };
+	}
+	if (adoption) {
+		const tool = adoptedTool(adoption);
+		if (!adoption.checks.length) problems.push("No native checks configured in .broccoli/adoption.json.");
+		if (tool) {
+			const result = probe(tool);
+			if (result.status !== 0) problems.push(tool + " is missing or unavailable.");
+			else versions[tool] = result.stdout.trim();
+		}
+		return { env, problems, versions };
+	}
 	const file = join(cwd, "package.json");
 	const pkg = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
 	if (pkg.packageManager?.startsWith("npm@")) {

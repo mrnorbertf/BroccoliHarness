@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · Web design guidelines"
+  short_description: "Audit web UI states, navigation, input and rendering."
+  default_prompt: "Use $broccoli-web-design-guidelines. Audit web UI states, navigation, input and rendering."

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0
+
+- Launch the terminal installer with no arguments. Choose the workflow engine, React and Rust starter, and recommended or individual skills.
+- Preserve local skills and project checks on updates. Review the selected target before writing.
+- Require visual and functional evidence for UI acceptance. Generate React projects with local shadcn/ui components.
+
 ## 0.8.0
 
 - Replace OpenSpec with a proposal, technical design and optional UI plan under `changes/ID/`. Preserve previous records under `history/openspec/`.

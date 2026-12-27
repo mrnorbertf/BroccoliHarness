@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { completionIssue } from "./roadmap.mjs";
 import { ensure, loadTask, taskIds } from "./tasks.mjs";
 
 const location = state => resolve(".work/trees", state.change);
@@ -82,6 +83,8 @@ export function cleanupTree(state, merge = false, verifyFull) {
 		ensure(!merge, "No managed worktree to merge");
 		return;
 	}
+	const issue = completionIssue(state);
+	ensure(!issue, "Cannot merge or clean up " + state.change + " — " + issue);
 	const path = ownedPath(state);
 	const { base } = state.worktree;
 	ensure(base.startsWith("refs/heads/"), "Expected a local base branch");

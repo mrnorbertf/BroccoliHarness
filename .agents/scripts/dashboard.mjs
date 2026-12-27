@@ -1,3 +1,4 @@
+import { completionIssue } from "./roadmap.mjs";
 import { verificationTiming } from "./report.mjs";
 import { stageExecution } from "./execution.mjs";
 import { createServer } from "node:http";
@@ -44,7 +45,9 @@ function implementationTime(history) {
 
 function snapshot(id) {
 	const task = loadTask(id);
-	const { goal, stage, status } = task;
+	const { goal, stage } = task;
+	const issue = task.status === "done" && completionIssue(task);
+	const status = issue ? "blocked" : task.status;
 	const full = taskStages(task);
 	const selected = compactSolo(task, full) ? full.slice(full.indexOf("implement")) : full;
 	const stages = selected.map((name) => ({
@@ -98,6 +101,10 @@ function snapshot(id) {
 		}
 	}
 	events.sort((a, b) => a.at.localeCompare(b.at));
+	if (issue) {
+		const last = events.findLast(event => !event.codex);
+		if (last) last.result = "Acceptance blocked — " + issue + ". Recorded result — " + last.result;
+	}
 	return {
 		id,
 		goal,
@@ -120,9 +127,9 @@ function snapshot(id) {
 
 // Retain parsed snapshots only while the backing files are unchanged.
 function snapshotKey(id) {
-	return ["yaml", "events"]
-		.map((ext) => {
-			const stat = lstatSync(`.work/${id}.${ext}`, { throwIfNoEntry: false });
+	return [`.work/${id}.yaml`, `.work/${id}.events`, "ROADMAP.md"]
+		.map((file) => {
+			const stat = lstatSync(file, { throwIfNoEntry: false });
 			return stat ? [stat.ino, stat.mtimeMs, stat.size].join(":") : "";
 		})
 		.join("/");

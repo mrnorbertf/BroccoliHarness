@@ -45,6 +45,9 @@ test("[scenario-evidence] Manual observation is visible", (t) => {
 	put(["[demo] Case A"]);
 	assert.match(reject("verify", "Inspected manually"), /Case B/);
 	run("resume", "Record the observation explicitly");
+	assert.match(reject("verify", "Manual alone", "--manual", "Case B=Observed B in the local app"), /Case B/);
+	run("resume", "Restore case B and retain the extra observation");
+	put(["[demo] Case A", "[demo] Case B"]);
 	assert.match(run("verify", "Case A executed", "--manual", "Case B=Observed B in the local app"), /active deliver/);
 	assert.match(report(), /manual/i);
 	assert.match(report(), /Observed B in the local app/);

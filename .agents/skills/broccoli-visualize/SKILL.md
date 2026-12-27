@@ -10,6 +10,10 @@ metadata:
 
 Start with a reader question and an observable answer. Use the simplest format that works, including a static diagram with caption. `--scope visualize` includes `ui`. Apply the [design system](../broccoli-tailwind-design-system/SKILL.md) and [accessibility guidance](../broccoli-better-accessibility/SKILL.md).
 
+## Interface mechanics
+
+For every changed control, connect the user input to its visible effect in `mechanism`. Keep simple interactions in context with a label or status. For a complex rule, show an example, a reversible adjustment and a text alternative. Exercise the change, reset or retry, and record the actual output in `mechanismResult`. Avoid a separate demo for routine controls.
+
 ## First screen
 
 - **What changes if…?** Put an editable input beside its labeled output. Make the effect visible on first use. Support comparison and reset.

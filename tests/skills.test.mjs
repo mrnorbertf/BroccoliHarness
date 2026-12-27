@@ -1,3 +1,4 @@
+import { design as uiDesign } from "./ui-fixture.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -127,11 +128,11 @@ test("a parent cannot silently disappear from update checks", (t) => {
 	assert.match(check.stderr, /broccoli-rust-patterns.*skill-sources.yaml/);
 });
 
-test("all 17 reviewed snapshots are pinned and routed", () => {
-	assert.equal(checkSkills({ originals: true }), 17);
+test("all 23 reviewed snapshots are pinned and routed", () => {
+	assert.equal(checkSkills({ originals: true }), 23);
 	const names = new Set();
 	for (const stage of ["design", "implement", "verify", "collect"]) {
-		const r = run(".", "skills", stage, "api,web,ui,async,vite,e2e,creative,landing,visualize,search,analogs");
+		const r = run(".", "skills", stage, "api,web,ui,async,vite,e2e,creative,landing,visualize,native,search,analogs");
 		assert.equal(r.status, 0, r.stderr);
 		for (const m of r.stdout.matchAll(/skills\/(broccoli-[a-z-]+)\/SKILL.md/g))
 			names.add(m[1]);
@@ -263,10 +264,10 @@ test("creative choices stay separate from UI, landing and interactive explanatio
 	const creative = select("skills", "design", "creative");
 	assert.match(creative, /broccoli-antialgorithm/);
 	assert.doesNotMatch(creative, /tailwind|scrolltide|visualize|--ds/);
-	for (const scope of ["ui", "api", "web"])
+	for (const scope of ["api", "web"])
 		assert.doesNotMatch(select("skills", "design", scope), /antialgorithm|scrolltide|visualize/);
 	for (const [scope, skill, other] of [
-		["landing", /broccoli-scrolltide/, /broccoli-visualize/],
+		["landing", /broccoli-scrolltide/, /broccoli-antialgorithm/],
 		["visualize", /broccoli-visualize/, /broccoli-scrolltide/],
 	]) {
 		select("start", scope, "feature", "demo", "--scope", scope);
@@ -280,7 +281,7 @@ test("creative choices stay separate from UI, landing and interactive explanatio
 		assert.match(design, /broccoli-tailwind-design-system/);
 		assert.match(design, /broccoli-better-accessibility/);
 		assert.match(run(cwd, "pass", scope, "no decision").stderr, /--ds/);
-		select("pass", scope, "decision", "--ds", "DESIGN.md, focus, reduced motion");
+		select("pass", scope, "decision", "--ds", uiDesign);
 		assert.match(select("pass", scope, "built"), skill);
 		assert.match(run(cwd, "verify", scope, "missing evidence").stderr, /--ds/);
 	}
@@ -306,4 +307,66 @@ test("root skills track the tree, detect removals and reject missing tree metada
 	assert.equal(changed.tree, "d".repeat(40));
 	assert.equal((await check(tree, false)).status, "missing");
 	assert.equal((await check(undefined)).status, "error");
+});
+
+test("[design-routing] Apply routed skills", async t => {
+	const cwd = product(t);
+	symlinkSync(resolve("node_modules"), join(cwd, "node_modules"), "dir");
+	const cli = (...args) => spawnSync(process.execPath, [".agents/scripts/workflow.mjs", ...args], {cwd, encoding:"utf8"});
+	const { buildCard } = await import(join(cwd, ".agents/scripts/cards.mjs"));
+	const { validateRecord } = await import(join(cwd, ".agents/scripts/ui-review.mjs"));
+	for (const [stage, role, methods] of [
+		["requirements","analyst",["ui-ux-pro-max","bencium-ux-designer","visualize"]],
+		["design","architect",["frontend-design","ui-ux-pro-max","bencium-ux-designer","visualize","accesslint","web-design-guidelines"]],
+		["implement","implementer",["frontend-design","visualize","bencium-ux-designer"]],
+		["verify","qa",["web-design-guidelines","accesslint","visualize"]],
+	]) {
+		const state = { change:"pilot", stage, goal:"Edit a task", scope:["ui"], adaptive:{skills:[]} };
+		const handoff = { ...state, status:"active", attempt:1, revision:"base" };
+		const card = buildCard({cwd,state,handoff,role});
+		for (const method of methods) {
+			const path = ".agents/skills/broccoli-" + method + "/SKILL.md";
+			assert.equal(card.skills.filter(file=>file===path).length,1);
+			assert.ok(card.instructions.includes(read(join(cwd,path))),method);
+		}
+		assert.doesNotMatch(card.skills.join(" "),/react-native-skills/);
+	}
+	for (const goal of ["React Native screen","Expo navigation","export API"]) {
+		const result = spawnSync(process.execPath,[".agents/scripts/plan.mjs",goal],{cwd,encoding:"utf8"});
+		assert.equal(result.status,0,result.stderr);
+		const plan = JSON.parse(result.stdout);
+		assert.equal(plan.scopes.includes("native"),goal !== "export API");
+		if (goal === "export API") assert.doesNotMatch(result.stdout,/broccoli-visualize/);
+		else {
+			assert.ok(plan.scopes.includes("ui"));
+			assert.match(result.stdout,/broccoli-react-native-skills/);
+			assert.doesNotMatch(result.stdout,/broccoli-web-design-guidelines/);
+		}
+	}
+	for (const file of ["apps/mobile/src/api.ts", "android/src/Client.kt", "ios/Transport.swift"]) {
+		const result = spawnSync(process.execPath,[".agents/scripts/plan.mjs","Update API client","--files",file],{cwd,encoding:"utf8"});
+		assert.equal(result.status,0,result.stderr);
+		const plan = JSON.parse(result.stdout);
+		assert.ok(plan.scopes.includes("api"));
+		assert.ok(!plan.scopes.includes("native") && !plan.scopes.includes("ui"),file);
+	}
+	assert.throws(()=>validateRecord("design",uiDesign,["ui","native"]), /native/);
+	const native = JSON.parse(uiDesign);
+	Object.assign(native.surfaces[0], {platform:"native", nativePlan:"Test Android back navigation and font scaling"});
+	assert.equal(validateRecord("design",JSON.stringify(native),["ui","native"])[0].platform,"native");
+	assert.match(cli("skills","verify","native").stdout,/react-native-skills/);
+	assert.doesNotMatch(cli("skills","verify","native").stdout,/web-design-guidelines/);
+	const id = "routed";
+	cpSync(join(cwd,"changes/project-health"),join(cwd,"changes",id),{recursive:true});
+	for (const args of [["start",id,"feature","Edit a task","--scope","ui"],["pass",id,"intent"],["pass",id,"criteria"]]) {
+		const result = cli(...args);
+		assert.equal(result.status,0,result.stderr);
+	}
+	for (const key of ["direction","rationale","journey","mechanism"]) {
+		const data = JSON.parse(uiDesign);
+		data.surfaces.push({...data.surfaces[0],id:"second",[key]:"done"});
+		assert.match(cli("pass",id,"decision","--ds",JSON.stringify(data)).stderr,new RegExp("second skill evidence: "+key));
+	}
+	const approved = cli("pass",id,"decision","--ds",uiDesign);
+	assert.equal(approved.status,0,approved.stderr);
 });

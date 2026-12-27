@@ -2,6 +2,17 @@
 
 The catalog is shared across projects. The route and stage select relevant skills, and project profiles add domain context. Invoke available platform skills by ID. Qualify external candidates on a real project case before pinning them.
 
+## UI stage methods
+
+- [frontend-design](https://github.com/anthropics/skills/blob/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/frontend-design/SKILL.md) → `broccoli-frontend-design` · Create a distinctive visual hierarchy grounded in the brief.
+- [web-design-guidelines](https://github.com/vercel-labs/agent-skills/blob/18e8440f8e9eebe072fe1617bf19af957e942a97/skills/web-design-guidelines/SKILL.md) → `broccoli-web-design-guidelines` · Audit web UI states, navigation, input and rendering.
+- [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/c0bde09e2d215e6572682ee278f78f8676465a54/.claude/skills/ui-ux-pro-max/SKILL.md) → `broccoli-ui-ux-pro-max` · Select a design system for a product, task and platform.
+- [bencium-controlled-ux-designer](https://github.com/bencium/bencium-marketplace/blob/00261c116a1daa02c7ade19d9ad2a6820a75913a/bencium-controlled-ux-designer/skills/bencium-controlled-ux-designer/SKILL.md) → `broccoli-bencium-ux-designer` · Design a responsive user journey with clear feedback and recovery.
+- [accessibility-inspect](https://github.com/AccessLint/skills/blob/d21ef5851de3a36f537aafc0582cdd2092a341a0/plugins/accesslint/skills/accessibility-inspect/SKILL.md) → `broccoli-accesslint` · Inspect accessibility in the running interface and report evidence limits.
+- [vercel-react-native-skills](https://github.com/vercel-labs/agent-skills/blob/18e8440f8e9eebe072fe1617bf19af957e942a97/skills/react-native-skills/SKILL.md) → `broccoli-react-native-skills` · Design and inspect React Native and Expo interaction on a device.
+
+See [UI review](ui-review.md) for per-surface evidence and limits.
+
 ## Built-in skills
 
 | Skill | Example request |
@@ -20,7 +31,7 @@ The first two skills run in BroccoliHarness. The rest are copied into the produc
 
 ## Stack adaptations
 
-BroccoliHarness and generated products contain 17 adaptations. Twelve cover the development stack, three support [ideas and presentation](#documentation-landing-pages-and-dashboards), and two support [product research](#product-research). The BroccoliHarness maintainer owns updates. The [source registry](../.agents/skill-sources.yaml) records scopes, stages, parent ID, repository, directory, commit, tree SHA, original SHA-256 and license. Each skill links to the original. [Original snapshots](../vendor/skills/) are retained in the harness as `.orig` files for comparison. Products receive the adaptations, registry and [license notices](../.agents/licenses/).
+BroccoliHarness and generated products contain 23 adaptations. Six cover design methods and audits. Twelve cover the development stack, three support [ideas and presentation](#documentation-landing-pages-and-dashboards), and two support [product research](#product-research). The BroccoliHarness maintainer owns updates. The [source registry](../.agents/skill-sources.yaml) records scopes, stages, parent ID, repository, directory, commit, tree SHA, original SHA-256 and license. Each skill links to the original. [Original snapshots](../vendor/skills/) are retained in the harness as `.orig` files for comparison. Products receive the adaptations, registry and [license notices](../.agents/licenses/).
 
 | Broccoli skill | Parent | Stack-specific changes |
 | --- | --- | --- |
@@ -53,7 +64,7 @@ pnpm workflow skills design creative,landing
 pnpm workflow skills verify visualize
 ```
 
-For creative choices on a screen, add `ui` to `creative`. The `landing` and `visualize` scopes include `ui` automatically. Plain `ui` still selects the standard UI skills. The creative skills apply at discovery, requirements, design, implement, verify, collect and compare.
+For creative choices on a screen, add `ui` to `creative`. The `landing` and `visualize` scopes include `ui` automatically. Plain `ui` includes Visualize for explaining interactions. The creative skills apply at discovery, requirements, design, implement, verify, collect and compare.
 
 The adaptations retain source methods. The antialgorithm generators and option history, Scrolltide installers, MCP and advertising guidance, and Visualize engines, narration and publishing remain upstream. The [Scrolltide library license](https://github.com/scrolltide/ai-studio-skill/blob/c8f31ea93ee21ffc1531f7acdcc9a76d9775f062/LICENSE) bars redistribution of its builds and assets in templates and libraries, including modified versions. Page checks use project Playwright in isolated Chromium.
 
@@ -118,8 +129,8 @@ The [GitHub survey](skills-github.md) uses a threshold above 10,000 stars. It in
 
 | Goal | Candidate and conditions | Source |
 | --- | --- | --- |
-| New product UX and initial tokens | UI UX Pro Max on request. Review against the user scenario and design system. Smoke test in Codex and test KMP and desktop recommendations before adoption | MIT, [v2.15.0](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/releases/tag/v2.15.0) · [Codex template](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5/src/ui-ux-pro-max/templates/platforms/codex.json) |
-| Web review and motion | Jakub Krehel `better-interface` for a deep review, with seven dependencies including `better-motion` and `better-accessibility`. Use a pinned snapshot of Vercel `web-design-guidelines` for a quick audit | MIT, [Jakub pin](https://github.com/jakubkrehel/skills/tree/0a657eaee0c43cbc6ec32ccb92abe9a946c972a6/skills) · [Vercel v1.1.0 pin](https://github.com/vercel-labs/agent-skills/blob/5a37a6329fbad3666c3207392a6a7c0110e92efb/skills/web-design-guidelines/SKILL.md) |
+| New product UX and initial tokens | The optional upstream UI UX Pro Max data search supplements the local adaptation. Review against the user scenario and design system. Smoke test in Codex and test KMP and desktop recommendations before adoption | MIT, [v2.15.0](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/releases/tag/v2.15.0) · [Codex template](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5/src/ui-ux-pro-max/templates/platforms/codex.json) |
+| Web review and motion | Jakub Krehel `better-interface` for a deep review, with seven dependencies including `better-motion` and `better-accessibility`. Use the bundled Vercel Web Design Guidelines adaptation for a quick audit | MIT, [Jakub pin](https://github.com/jakubkrehel/skills/tree/0a657eaee0c43cbc6ec32ccb92abe9a946c972a6/skills) · [Vercel v1.1.0 pin](https://github.com/vercel-labs/agent-skills/blob/5a37a6329fbad3666c3207392a6a7c0110e92efb/skills/web-design-guidelines/SKILL.md) |
 | Web components and rendered QA | `shadcn` with shadcn/ui. `frontend-testing-debugging` for rendered QA, interactions and viewport checks. Prefer project components and tokens | Codex skills. [shadcn docs](https://ui.shadcn.com/docs) · [Playwright](https://playwright.dev/docs/intro) |
 | Raster illustrations | `imagegen` for bitmap output. Record usage terms and provenance. For books, follow editorial criteria, reference approval and release checks | Codex skill. [Image generation](https://platform.openai.com/docs/guides/image-generation) |
 | Logo, favicon and app icon | Logo Design Skill on request. MIT covers tools and instructions. Third-party marks carry separate requirements. Check export and dependent steps before importing the skill without the reference library | [v1.4.5](https://github.com/kaankiziltug/logo-design-skill/releases/tag/v1.4.5) · [Trademark terms](https://github.com/kaankiziltug/logo-design-skill/blob/734090317a2155c5bf1ae8bd4cc85c6848a0128f/TRADEMARKS.md) |

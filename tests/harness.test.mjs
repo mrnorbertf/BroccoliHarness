@@ -1,3 +1,5 @@
+import { titleFixture } from "./title-fixture.mjs";
+import { design, observations, review } from "./ui-fixture.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -9,6 +11,7 @@ import {
 	readFileSync,
 	rmSync,
 	symlinkSync,
+	utimesSync,
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -473,24 +476,59 @@ function uiDocuments(cwd) {
 	writeFileSync(join(dir,"ux.md"),"[Proposal](proposal.md) [Design](design.md)\nKeyboard focus.");
 }
 
-test("UI requires design choices and verification evidence on retry", (t) => {
+test("[ui-review] Reject superficial UI evidence", async () => {
+	const { validateRecord } = await import("../.agents/scripts/ui-review.mjs");
+	for (const key of Object.keys(observations))
+		assert.throws(() => validateRecord("verify", JSON.stringify({ ...observations, [key]: undefined })));
+	for (const key of Object.keys(JSON.parse(design)))
+		assert.throws(() => validateRecord("design", JSON.stringify({ ...JSON.parse(design), [key]: undefined })));
+});
+
+test("[ui-review] Accept reviewed UI", (t) => {
 	const { cwd, run, reject, state } = fixture(t);
 	// This mock check must not trigger dependency resolution and change the candidate.
 	writeFileSync(join(cwd, "pnpm-workspace.yaml"), "verifyDepsBeforeRun: false\n");
 	writeFileSync(
 		join(cwd, "package.json"),
-		JSON.stringify({ scripts: { "check:ci": "node -v" } }),
+		JSON.stringify({ scripts: { "check:ci": "node title-ci.mjs" } }),
 	);
+	titleFixture(cwd, 'test("[demo] Both browser captures exist", async () => { const fs = await import("node:fs"); for (const width of ["narrow","wide"]) assert.ok(fs.statSync(".work/ui-review/demo/tasks-success-"+width+".png").size > 0); });');
 	run("start", "demo", "bugfix", "layout", "--scope", "ui");
 	run("pass", "demo", "diagnosed");
 	assert.match(reject("pass", "demo", "plan").stderr, /--ds/);
 	reject("pass", "demo", "plan", "--ds", " ");
 	uiDocuments(cwd);
-	run("pass", "demo", "plan", "--ds", "leaf, Base UI Radio");
-	assert.equal(state().history.at(-1).ds, "leaf, Base UI Radio");
+	reject("pass", "demo", "plan", "--ds", "ok");
+	run("pass", "demo", "plan", "--ds", design);
+	assert.equal(state().history.at(-1).ds, design);
 	run("pass", "demo", "implemented");
 	assert.match(reject("verify", "demo", "CI only").stderr, /--ds/);
-	run("verify", "demo", "CI", "--ds", "keyboard, 390/1280, reduced motion", "--manual", "Fixture control retained focus");
+	reject("verify", "demo", "CI", "--ds", "Playwright passed", "--manual", "Observed focus");
+	assert.match(reject("verify", "demo", "CI", "--ds", JSON.stringify(observations)).stderr, /Missing or stale UI browser capture/);
+	const ds = review(cwd, "demo");
+	const narrow = join(cwd, ".work/ui-review/demo/tasks-initial-narrow.png");
+	const wide = join(cwd, ".work/ui-review/demo/tasks-initial-wide.png");
+	const narrowCapture = readFileSync(narrow);
+	writeFileSync(narrow, readFileSync(wide));
+	assert.match(reject("verify", "demo", "CI", "--ds", ds).stderr, /Wrong viewport.*narrow\.png/);
+	writeFileSync(narrow, narrowCapture);
+	const stale = new Date(Date.parse(state().history.at(-1).at) - 60_000);
+	utimesSync(narrow, stale, stale);
+	assert.match(reject("verify", "demo", "CI", "--ds", ds).stderr, /Recapture stale UI screenshot.*narrow\.png/);
+	review(cwd, "demo");
+	const report = JSON.parse(ds);
+	reject("verify", "demo", "CI", "--ds", JSON.stringify({ ...report, verdict: "fail" }));
+	for (const invalid of [{ accessibilityAudit: "pass" }, { mechanismResult: "" }, { webAudit: "" }, { actual: "" }, { narrow: "" }, { recovery: "" }, { contrast: "" }, { reviewed: "0".repeat(64) }])
+		reject("verify", "demo", "CI", "--ds", JSON.stringify({ ...report, surfaces: [{ ...report.surfaces[0], ...invalid }] }));
+	run("verify", "demo", "CI", "--ds", ds, "--manual", "Fixture control retained focus");
+	const archive = join(cwd, ".work/reports/demo");
+	for (const shot of state().history.at(-1).screenshots) {
+		const file = "review-" + shot.sha256 + ".png";
+		assert.ok(read(join(archive, "report.md")).includes(file));
+		assert.deepEqual(readFileSync(join(archive, file)), readFileSync(join(cwd, shot.file)));
+	}
+	writeFileSync(wide, "changed");
+	assert.match(reject("pass", "demo", "ship").stderr, /wide.png/);
 	run("back", "demo", "design", "scope changed");
 	reject("pass", "demo", "old plan");
 });
@@ -508,7 +546,7 @@ test("UI changes in tools or product require DS even with omitted scope", (t) =>
 		assert.match(reject("pass", "demo", "skip").stderr, /back demo design/);
 		run("back", "demo", "design", "UI changed");
 		uiDocuments(cwd);
-		run("pass", "demo", "updated", "--ds", "project theme and radio states");
+		run("pass", "demo", "updated", "--ds", design);
 		assert.ok(state().scope.includes("ui"));
 		run("pass", "demo", "implemented");
 	}
@@ -524,7 +562,7 @@ test("UI research records a design reference at findings", (t) => {
 		);
 	}
 	assert.match(reject("pass", "demo", "findings").stderr, /--ds/);
-	run("pass", "demo", "findings", "--ds", "DESIGN.md, palette and states");
+	run("pass", "demo", "findings", "--ds", design);
 	assert.equal(state().status, "done");
 });
 
@@ -618,7 +656,7 @@ test("[solo-overhead] Higher risk retains planning", (t) => {
 	assert.equal(state().stage, "design");
 	assert.match(reject("pass", "demo", "No evidence").stderr, /--ds/);
 	uiDocuments(cwd);
-	run("pass", "demo", "Layout", "--ds", "Use the existing design");
+	run("pass", "demo", "Layout", "--ds", design);
 	assert.equal(state().stage, "implement");
 	assert.equal(state().size, undefined);
 	const file = join(cwd, ".agents/workflows/feature.yaml");

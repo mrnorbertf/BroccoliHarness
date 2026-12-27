@@ -2,7 +2,7 @@
 
 See [linked artifacts and Graphify](docs/artifacts.md), [stage cards and Codex execution](docs/workflow-architecture.md) and [npm adoption](docs/npm-adoption.md).
 
-Generate a standalone **React + Rust** project and give your coding agent a way to carry a change from a request to a verified handoff. The app, instructions, tests and task history live in the project. You can close this repository after generation.
+Use the workflow engine in your own stack, choose recommended skills individually, or start from a **React + Rust** application. The app, instructions, tests and task history live in the project. You can close this repository after generation.
 
 [Run the starter](#run-the-starter) · [Give an agent a task](#give-an-agent-a-task) · [Watch the work](#watch-the-work) · [Verify a change](#verify-a-change) · [Changelog](CHANGELOG.md)
 
@@ -13,6 +13,20 @@ Generate a standalone **React + Rust** project and give your coding agent a way 
 
 Follow one request from the [React button](templates/product/apps/web/src/main.tsx) to the [Rust handler](templates/product/apps/backend/src/main.rs) and the [retry test](templates/product/e2e/health.spec.ts). Use that path as a working example for your first feature.
 
+## Install in one command
+
+Use Node 24.18+ with npm. Run this command from your project or the parent directory of a new project.
+
+```sh
+npx --yes https://github.com/mrnorbertf/BroccoliHarness/releases/download/v0.9.0/broccoli-harness-0.9.0.tgz
+```
+
+Choose the project, components and skills with the arrow keys, Space and Enter. Review the destination before confirming. Escape cancels without writing project files.
+
+Use `init --skills none` for the engine alone, `init --no-engine` for skills alone or `create garden --no-engine --skills none` for the reference application alone. See [component choices](docs/installation.md#choose-components).
+
+Press Enter for the detected defaults. For a new React and Rust project, replace `init` with `create garden`. See [installation and removal](docs/installation.md) for agent choices, prerequisites, updates and how to build the archive with `pnpm pack:cli`. The CLI has not been published to the registry.
+
 ## Run the starter
 
 Use Node 24.18+, pnpm 11.25.0 and Rust 1.98.0 with Cargo, rustfmt and Clippy on your PATH. Install the pinned Graphify tool with uv for local artifact checks and ensure its executable is on PATH. On macOS or Linux, start in the BroccoliHarness root with a fresh destination.
@@ -22,7 +36,7 @@ uv tool install graphifyy==0.8.25
 pnpm install --frozen-lockfile
 pnpm broccoli create garden --out ../garden
 cd ../garden
-pnpm setup
+pnpm run setup
 ```
 
 If you just installed rustup and your shell cannot find Cargo, run `. "$HOME/.cargo/env"`. Open two terminals in `garden`. Run `pnpm api` in one and `pnpm dev` in the other.
@@ -82,7 +96,7 @@ pnpm workflow start add-task adaptive "$goal" --scope api,web,ui
 pnpm workflow status add-task
 ```
 
-In 0.8.0, start with [adaptive planning](docs/adaptive-planning.md) by default. It recommends a route, size and mode based on scope and risk. A solo developer can use any mode. For an explicit choice, add the same flags to both commands, such as `--mode team --source owner`.
+In 0.9.0, start with [adaptive planning](docs/adaptive-planning.md) by default. It recommends a route, size and mode based on scope and risk. A solo developer can use any mode. For an explicit choice, add the same flags to both commands, such as `--mode team --source owner`.
 
 | Route | What the agent does first | Where it ends |
 | --- | --- | --- |

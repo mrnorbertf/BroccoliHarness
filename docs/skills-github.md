@@ -2,6 +2,17 @@
 
 Snapshot from December 20, 2026 UTC. **23 public repositories above 10,000 stars.** The survey gathered 75 SKILL.md files with 74 distinct contents. Twelve were adapted and tested in a pilot. The others are candidates. Broccoli's own skills govern the workflow. [Adaptations and pilot](skills.md#stack-adaptations) · [Built-in skills](skills.md)
 
+## UI stage methods
+
+- [frontend-design](https://github.com/anthropics/skills/blob/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/frontend-design/SKILL.md) → `broccoli-frontend-design` · Create a distinctive visual hierarchy grounded in the brief.
+- [web-design-guidelines](https://github.com/vercel-labs/agent-skills/blob/18e8440f8e9eebe072fe1617bf19af957e942a97/skills/web-design-guidelines/SKILL.md) → `broccoli-web-design-guidelines` · Audit web UI states, navigation, input and rendering.
+- [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/c0bde09e2d215e6572682ee278f78f8676465a54/.claude/skills/ui-ux-pro-max/SKILL.md) → `broccoli-ui-ux-pro-max` · Select a design system for a product, task and platform.
+- [bencium-controlled-ux-designer](https://github.com/bencium/bencium-marketplace/blob/00261c116a1daa02c7ade19d9ad2a6820a75913a/bencium-controlled-ux-designer/skills/bencium-controlled-ux-designer/SKILL.md) → `broccoli-bencium-ux-designer` · Design a responsive user journey with clear feedback and recovery.
+- [accessibility-inspect](https://github.com/AccessLint/skills/blob/d21ef5851de3a36f537aafc0582cdd2092a341a0/plugins/accesslint/skills/accessibility-inspect/SKILL.md) → `broccoli-accesslint` · Inspect accessibility in the running interface and report evidence limits.
+- [vercel-react-native-skills](https://github.com/vercel-labs/agent-skills/blob/18e8440f8e9eebe072fe1617bf19af957e942a97/skills/react-native-skills/SKILL.md) → `broccoli-react-native-skills` · Design and inspect React Native and Expo interaction on a device.
+
+See [UI review](ui-review.md) for per-surface evidence and limits.
+
 ## First 12 for the pilot
 
 Extend the starter scenario by adding the app version to the API response and displaying it in the UI. Check malformed responses, network failure and retry. Compare against the same task on the original harness.

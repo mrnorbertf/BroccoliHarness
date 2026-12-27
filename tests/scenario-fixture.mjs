@@ -25,6 +25,13 @@ export function fixture(t, compact = false) {
 		return output;
 	}
 	invoke(temp, process.execPath, [generator, "create", "project"]);
+	// This fixture verifies scenario matching in a library with a synthetic
+	// reporter. It has no application launch or service dependencies.
+	const manifest = join(project, "package.json");
+	const pkg = JSON.parse(readFileSync(manifest, "utf8"));
+	delete pkg.scripts.dev;
+	delete pkg.scripts.api;
+	writeFileSync(manifest, JSON.stringify(pkg));
 	mkdirSync(join(project, "node_modules"));
 	for (const dependency of ["yaml", "smol-toml"])
 		symlinkSync(join(dependencies, dependency), join(project, "node_modules", dependency), "dir");

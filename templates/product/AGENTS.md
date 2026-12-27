@@ -16,7 +16,7 @@ Read the [artifact guide](docs/artifacts.md). For material changes the lead main
 
 ## Roadmap
 
-Read [ROADMAP.md](ROADMAP.md) at session start. The lead uses [broccoli-roadmap](.agents/skills/broccoli-roadmap/SKILL.md) for planning, resuming, and handoff. Use the same ID for each significant goal and workflow. Confirm priority changes with the owner.
+Read [ROADMAP.md](ROADMAP.md) at session start. The lead uses [the roadmap guide](docs/harness.md#roadmap) for planning, resuming, and handoff. Use the same ID for each significant goal and workflow. Confirm priority changes with the owner.
 
 Keep workflow commands and the roadmap in the initiating checkout. Edit and test in the [task worktree](docs/harness.md#task-worktrees) printed by the workflow. After an authorized external merge run `pnpm workflow cleanup ID`. Leave unfinished or dirty trees intact.
 
@@ -26,7 +26,7 @@ Use a separate headless Chromium via Playwright by default. Give each agent a cl
 
 ## Interfaces
 
-For all UI work, including tools, templates, and the harness monitor, apply the [project design system](.agents/CONTEXT.md#design-system) and verify accessibility. Include `ui` in `--scope`. Share the guide and tokens with the implementer. Record decisions and evidence with `--ds`.
+For all UI work, including tools, templates, and the harness monitor, apply the [project design system](.agents/CONTEXT.md#design-system) and verify accessibility. Include `ui` in `--scope`. Share the guide and tokens with the implementer. Record decisions and evidence with `--ds`. Read all routed UI skills in full. Follow the design system JSON contract for `--ds`. Inspect the current narrow and wide screenshots and exercise the changed flow through its actual outcome and recovery. Block on defects or missing evidence.
 
 ## Delegation
 

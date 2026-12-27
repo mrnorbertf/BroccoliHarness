@@ -4,7 +4,7 @@ import { parse } from "yaml";
 import { basename, join, resolve } from "node:path";
 import { ensure } from "./tasks.mjs";
 
-import { coreScopes, resolveExtensions } from "./extensions.mjs";
+import { coreScopes, includesSkill, resolveExtensions, skillRegistry } from "./extensions.mjs";
 export const knownScopes = coreScopes;
 
 // Never import code or follow links from the selected checkout.
@@ -56,9 +56,16 @@ function fingerprint(files, evidence) {
 	if (text) return createHash("sha256").update(text).digest("hex").slice(0, 16);
 }
 
-export function guidance(files, scopes, budget = 16) {
+export function guidance(files, scopes, budget = 16, registry) {
 	const sources = [];
-	for (const path of [projectLessons, ...Object.values(destinations)]) {
+	if (!registry) {
+		const text = files.read(".agents/skill-sources.yaml");
+		registry = text ? skillRegistry(text) : {};
+	}
+	const paths = [projectLessons, destinations.guide, destinations.reference];
+	if (includesSkill(registry, "broccoli-verify"))
+		paths.splice(1, 0, destinations.skill);
+	for (const path of paths) {
 		for (const excerpt of files.read(path).split("\n").reverse()) {
 			if (!excerpt.startsWith(prefix)) continue;
 			const fields = excerpt.slice(prefix.length).split(" · ");

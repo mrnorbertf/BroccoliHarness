@@ -8,7 +8,7 @@ export default defineConfig({
     baseURL: "http://127.0.0.1:5173",
   },
   webServer: [
-    { command: "cargo run --locked", url: "http://127.0.0.1:3100/api/health", timeout: 180000 },
-    { command: "vite apps/web", url: "http://127.0.0.1:5173" },
+    { stdout: "pipe", stderr: "pipe", command: "cargo run --locked", url: "http://127.0.0.1:3100/api/health", timeout: 180000 },
+    { stdout: "pipe", stderr: "pipe", command: "vite apps/web", url: "http://127.0.0.1:5173" },
   ],
 });

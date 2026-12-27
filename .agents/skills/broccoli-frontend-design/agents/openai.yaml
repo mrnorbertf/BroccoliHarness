@@ -1,0 +1,4 @@
+interface:
+  display_name: "Broccoli · Frontend design"
+  short_description: "Create a distinctive visual hierarchy grounded in the brief."
+  default_prompt: "Use $broccoli-frontend-design. Create a distinctive visual hierarchy grounded in the brief."

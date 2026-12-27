@@ -111,6 +111,18 @@ test("workflow moves a linked outcome only after verification, and reopens it", 
 	assert.match(read(), /## Done\s+- `demo` Show example 2.*check:ci/);
 	assert.doesNotMatch(read(), /private note/);
 	assert.match(cli("next"), /ship/);
+	const accepted = read();
+	write(accepted.replace("Show example 2", "Show something else"));
+	assert.match(fail("roadmap", "check"), /Accepted roadmap text changed/);
+	assert.doesNotMatch(cli("next"), /ship/);
+	workflow("report", "demo");
+	const report = () => readFileSync(join(cwd, ".work/reports/demo/report.md"), "utf8");
+	assert.match(report(), /Acceptance invalid/);
+	write(accepted);
+	workflow("report", "demo");
+	assert.match(report(), /Verification 1 · Blocked/);
+	assert.match(report(), /Verification retry/);
+	assert.doesNotMatch(report(), /Acceptance invalid/);
 	workflow("back", "demo", "implement", "fix");
 	assert.equal(read(), active.replace("example", "example 2"));
 	assert.doesNotMatch(cli("next"), /ship/);
@@ -166,4 +178,37 @@ test("reopened prerequisites also block indirect dependents and a locked update 
 	rmSync(lock);
 	workflow("start", "demo", "feature", "retry");
 	assert.match(read(), /## Now\s+- `demo`/);
+});
+
+test("[acceptance-proof] Manual Done cannot mask an incomplete verification", t => {
+	const { cwd, read, write, workflow, fail, cli } = fixture(t);
+	write(map);
+	workflow("start", "demo", "bugfix", "Keep acceptance visible");
+	const file = join(cwd, ".work/demo.yaml");
+	const initial = read();
+	write(initial.replace("- `demo` Show example", "").replace("## Done", "## Done\n\n- `demo` Show example"));
+	assert.match(fail("roadmap", "check"), /demo/);
+	assert.doesNotMatch(cli("next"), /ship/);
+	assert.match(cli("status"), /Now demo.*acceptance/i);
+	assert.match(fail("workflow", "start", "ship", "bugfix", "Dependent"), /demo/);
+	assert.equal(existsSync(join(cwd, ".work/ship.yaml")), false);
+	const revision = "candidate";
+	const verify = { action: "verify", stage: "verify", status: "active", revision,
+		verification: { level: "full", steps: [{ name: "Suite", status: "passed" }] } };
+	const done = { action: "pass", stage: "deliver", status: "done", revision };
+	for (const history of [
+		[done],
+		[{ ...verify, status: "blocked" }, done],
+		[{ ...verify, revision: "other" }, done],
+		[verify, { action: "back" }, done],
+		[verify, done, { ...verify, action: "integration", status: "blocked" }],
+		[{ ...verify, application: { status: "passed", recovery: { failed: 3 } } }, done],
+		...["failed", "skipped"].map(status => [{ ...verify, verification: {
+			level: "full", steps: [{ name: "Suite", status }] } }, done]),
+	]) {
+		writeFileSync(file, JSON.stringify({ version: 1, change: "demo", route: "bugfix", status: "done",
+			stage: "deliver", revision, history }));
+		assert.match(fail("roadmap", "check"), /demo/);
+		assert.doesNotMatch(cli("next"), /ship/);
+	}
 });

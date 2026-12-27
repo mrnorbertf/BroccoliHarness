@@ -1,4 +1,4 @@
-import { resolveExtensions } from "./extensions.mjs";
+import { includesSkill, matchesSkillScope, resolveExtensions, skillRegistry, uiScopes } from "./extensions.mjs";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
@@ -72,6 +72,8 @@ const allowedIds = new Set([
 	"vite-patterns", "vercel-react-best-practices", "tailwind-design-system", "vercel-composition-patterns",
 	"better-accessibility", "react-testing", "playwright-expert", "antialgorithm", "scrolltide",
 	"visualize", "agent-reach", "rea",
+	"frontend-design", "web-design-guidelines", "ui-ux-pro-max", "bencium-ux-designer",
+	"accesslint", "react-native-skills",
 ].map(name => "broccoli-" + name));
 const allowedStages = "discovery requirements diagnose baseline design implement verify deliver collect compare findings".split(" ");
 function scopedRegistry(read, scopes, root, index) {
@@ -84,31 +86,37 @@ function scopedRegistry(read, scopes, root, index) {
 		state.entry = previous;
 		return previous.registry;
 	}
-	const registry = parse(text, { maxAliasCount: 0 })?.skills ?? {};
-	if (!key || typeof registry !== "object" || Array.isArray(registry)) return registry;
+	const registry = text ? skillRegistry(text) : { skills: {} };
+	if (!key) return registry;
 	const eligible = {};
-	for (const [id, skill] of Object.entries(registry)) {
+	for (const [id, skill] of Object.entries(registry.skills)) {
 		if (!allowedIds.has(id) ||
 			!Array.isArray(skill?.scopes) || !skill.scopes.every(s => knownScopes.includes(s)) ||
 			!Array.isArray(skill.stages) || !skill.stages.every(s => allowedStages.includes(s))) return registry;
-		if (skill.scopes.some(s => scopes.includes(s)))
+		if (matchesSkillScope(id, skill, scopes))
 			eligible[id] = Object.freeze({ stages: Object.freeze(skill.stages) });
 	}
-	state.entry = Object.freeze({ key, registry: Object.freeze(eligible) });
-	return eligible;
+	const indexed = Object.freeze({
+		skills: Object.freeze(eligible),
+		selection: registry.selection && Object.freeze(registry.selection),
+	});
+	state.entry = Object.freeze({ key, registry: indexed });
+	return indexed;
 }
 
 function knowledge(projectFiles, scopes, stages, files, goal, gates, root, index, ext) {
 	const { read, names, local } = projectFiles;
 	const registry = scopedRegistry(read, scopes, root, index);
+	const registered = registry.skills;
 	const scoped = entries.get(index)?.entry;
-	const ids = Object.keys(registry).filter(
+	const ids = Object.keys(registered).filter(
 		(id) =>
 			/^broccoli-[a-z0-9-]+$/.test(id) &&
-			(scoped || registry[id].scopes.some((s) => scopes.includes(s))) &&
-			registry[id].stages.some((s) => stages.includes(s)),
+			(scoped || matchesSkillScope(id, registered[id], scopes)) &&
+			registered[id].stages.some((s) => stages.includes(s)),
 	);
-	if (scopes.some((s) => ["ai", "mcp"].includes(s))) ids.unshift("broccoli-ai");
+	if (includesSkill(registry, "broccoli-ai") && scopes.some((s) => ["ai", "mcp"].includes(s)))
+		ids.unshift("broccoli-ai");
 	const skills = unique(ids)
 		.map((id) => `.agents/skills/${id}/SKILL.md`)
 		.filter((path) => local(path));
@@ -119,7 +127,7 @@ function knowledge(projectFiles, scopes, stages, files, goal, gates, root, index
 				const id = path.split("/")[2];
 				return id === "broccoli-ai"
 					? !["deliver", "findings"].includes(stage)
-					: registry[id].stages.includes(stage);
+					: registered[id].stages.includes(stage);
 			}),
 		]),
 	);
@@ -146,7 +154,7 @@ function knowledge(projectFiles, scopes, stages, files, goal, gates, root, index
 		const excerpt = (lines.find(relevant) ?? lines[0])?.slice(0, 240);
 		if (excerpt) sources.push({ path, excerpt });
 	}
-	sources.push(...guidance(projectFiles, scopes).slice(0, 4));
+	sources.push(...guidance(projectFiles, scopes, 16, registry).slice(0, 4));
 	for (const path of ext.knowledge) add(path);
 	if (scopes.includes("ui")) {
 		if (files.some((f) => f.startsWith(".agents/dashboard/"))) add(".agents/dashboard/DESIGN.md");
@@ -194,6 +202,12 @@ const signals = {
 	e2e: /playwright|\be2e\b/,
 	vite: /\bvite\b/,
 };
+
+const nativeFile = /(?:^|\/)(?:ios|android|native|react-native|expo)\/|(?:^|\/)apps\/mobile\/|\.(?:native|ios|android)\.[cm]?[jt]sx?$|\.(?:swift|kt|kts|m|mm)$|(?:^|\/)expo(?:\.config)?\.[cm]?[jt]s$/i;
+const nativeGoal = /\b(?:react[ -]native|expo|native (?:ui|app|screen))\b/i;
+const interfaceGoal = /\b(?:ui|ux|screens?|navigation|layouts?|buttons?|forms?|accessibility|interfaces?|design system)\b/i;
+const interfaceFile = /\.[jt]sx$|(?:^|\/)(?:components|screens|views|layouts|navigation)\/|(?:View|Screen|Activity|Fragment)\.(?:swift|kt|m|mm)$/;
+const webSurface = /\b(?:web|browser|vite|next[ .-]?js|react[ -]dom)\b|\.(?:html|css|scss)$/i;
 
 function chooseRoute(text) {
 	if (/research|investigate|compare|issled|izuchi|sravni|razberis-/.test(text)) return "research";
@@ -325,6 +339,14 @@ function select(input, summaryOnly = false, index) {
 			.replace(/([a-z])([A-Z])/g, "$1 $2"),
 	);
 	const explicit = list(input.scopes ?? input.scope);
+	const nativeFiles = files.filter(file => nativeFile.test(file));
+	const nativePlatform = nativeGoal.test(goal) || nativeFiles.length > 0;
+	const nativeUI = explicit.includes("ui") || interfaceGoal.test(goal) ||
+		nativeFiles.some(file => interfaceFile.test(file)) ||
+		(nativeGoal.test(goal) && files.some(file => interfaceFile.test(file) && !webSurface.test(file)));
+	const native = explicit.includes("native") || (nativePlatform && nativeUI);
+	const web = explicit.includes("web") || webSurface.test(goal) ||
+		files.some(file => !nativeFile.test(file) && webSurface.test(file));
 	const jsOnly = signals.web.test(text) && !/\.rs\b|\brust\b|tokio|axum/.test(text);
 	const ext = resolveExtensions(input.root ?? process.cwd());
 	const requested = input.workflow;
@@ -339,11 +361,13 @@ function select(input, summaryOnly = false, index) {
 	const scopes = unique([
 		...(research ? ["analogs"] : []),
 		...explicit,
+		...(native ? ["native"] : []),
 		...Object.keys(signals).filter(
-			(key) => signals[key].test(text) && !(jsOnly && ["backend", "async"].includes(key)),
+			(key) => (key === "web" && native ? web : signals[key].test(text)) &&
+				!(jsOnly && ["backend", "async"].includes(key)),
 		),
 	]);
-	if (scopes.some((s) => ["landing", "visualize"].includes(s)) && !scopes.includes("ui")) scopes.push("ui");
+	if (scopes.some(s => uiScopes.includes(s)) && !scopes.includes("ui")) scopes.push("ui");
 	ensure(
 		scopes.every((s) => knownScopes.includes(s) || ext.scopes.includes(s)),
 		"Invalid scope",
@@ -359,7 +383,7 @@ function select(input, summaryOnly = false, index) {
 		const variant = ext.workflows[workflow];
 		full = variant.stages;
 		for (const tag of variant.scopes) if (!scopes.includes(tag)) scopes.push(tag);
-		if (scopes.some(s => ["visualize","landing"].includes(s)) && !scopes.includes("ui")) scopes.push("ui");
+		if (scopes.some(s => uiScopes.includes(s)) && !scopes.includes("ui")) scopes.push("ui");
 		for (const stage of full) if (ext.stages[stage]) owners.set(stage, ext.stages[stage].owner);
 	}
 	const permissions =

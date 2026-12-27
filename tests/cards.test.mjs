@@ -20,8 +20,12 @@ function fixture(t) {
 skills:
   broccoli-layout: { stages: [design], scopes: [ui] }
   broccoli-test: { stages: [verify], scopes: [ui] }
+  broccoli-tailwind-design-system: { stages: [design, verify], scopes: [ui] }
+  broccoli-better-accessibility: { stages: [design, verify], scopes: [ui] }
   broccoli-api: { stages: [design], scopes: [api] }
 `);
+	put(".agents/skills/broccoli-tailwind-design-system/SKILL.md", "Full token guidance");
+	put(".agents/skills/broccoli-better-accessibility/SKILL.md", "Full keyboard guidance");
 	put(".agents/skills/broccoli-layout/SKILL.md", "Layout");
 	put(".agents/skills/broccoli-test/SKILL.md", "Testing");
 	put("changes/home/proposal.md", "Home");
@@ -45,7 +49,11 @@ test("reconstruct current contract and decisions without transcripts or unrelate
 		stage: "requirements", summary: "Registration link", evidence: ["Accepted"], artifacts: [],
 	}] });
 	assert.equal(card.inputs[0].summary, "Registration link");
-	assert.deepEqual(card.skills, [".agents/skills/broccoli-layout/SKILL.md"]);
+	assert.deepEqual(card.skills, [".agents/skills/broccoli-layout/SKILL.md",
+		".agents/skills/broccoli-tailwind-design-system/SKILL.md",
+		".agents/skills/broccoli-better-accessibility/SKILL.md"]);
+	assert.ok(card.instructions.includes("Full token guidance"));
+	assert.ok(card.instructions.includes("Full keyboard guidance"));
 	assert.deepEqual(card.documents.map(a => a.path), [
 		"changes/home/proposal.md", "changes/home/design.md",
 	]);
@@ -82,7 +90,7 @@ test("hide peer verdicts from independent verification", t => {
 	] });
 	assert.doesNotMatch(JSON.stringify(card), /Peer verdict/);
 	assert.equal(card.inputs[0].summary, "Candidate");
-	assert.deepEqual(card.skills, [".agents/skills/broccoli-test/SKILL.md"]);
+	assert.deepEqual(card.skills, [".agents/skills/broccoli-test/SKILL.md", ".agents/skills/broccoli-tailwind-design-system/SKILL.md", ".agents/skills/broccoli-better-accessibility/SKILL.md"]);
 	assert.deepEqual(card.criteria, ["Keyboard"]);
 });
 

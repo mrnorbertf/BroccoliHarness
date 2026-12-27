@@ -505,6 +505,23 @@
 		grid-row: 2;
 	}
 	@media (max-width: 600px) {
+		header:has(.offline) {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto;
+			row-gap: 2px;
+			padding-block: 10px 0;
+		}
+		header:has(.offline) .left {
+			white-space: nowrap;
+		}
+		header:has(.offline) .right {
+			display: contents;
+		}
+		header .right .offline {
+			grid-column: 1 / -1;
+			grid-row: 2;
+			margin-inline-start: 12px;
+		}
 		h1 {
 			font-size: 26px;
 		}

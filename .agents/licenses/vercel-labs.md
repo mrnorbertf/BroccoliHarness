@@ -1,6 +1,6 @@
 Vercel Engineering · vercel-labs/agent-skills
 
-Both SKILL.md headers specify MIT. The repository does not include a separate LICENSE file at this revision. The MIT text below is provided with the adaptation.
+The repository README declares MIT at the pinned revision.
 
 MIT License
 

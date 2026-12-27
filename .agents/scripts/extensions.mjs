@@ -4,7 +4,30 @@ import { join } from "node:path";
 import { parse as toml } from "smol-toml";
 import { parse } from "yaml";
 
-export const coreScopes = "backend api async web vite ui e2e ai mcp search analogs creative landing visualize".split(" ");
+export const coreScopes = "backend api async web native vite ui e2e ai mcp search analogs creative landing visualize".split(" ");
+export const uiScopes = ["native", "landing", "visualize"];
+
+export function skillRegistry(body) {
+	const registry = yaml(body);
+	check(registry?.version === 1 && registry.skills &&
+		typeof registry.skills === "object" && !Array.isArray(registry.skills), "Invalid skill-sources.yaml");
+	if (Object.hasOwn(registry, "selection")) {
+		list(registry.selection, id => typeof id === "string" && /^broccoli-[a-z0-9-]+$/.test(id),
+			".agents/skill-sources.yaml.selection");
+		check(Object.keys(registry.skills).every(id => registry.selection.includes(id)),
+			"Skill registry contains entries outside the installed selection");
+	}
+	return registry;
+}
+
+export function includesSkill(registry, id) {
+	return registry.selection === undefined || registry.selection.includes(id);
+}
+
+export function matchesSkillScope(id, skill, scopes) {
+	return (id !== "broccoli-web-design-guidelines" || !scopes.includes("native") ||
+		scopes.includes("web")) && skill.scopes.some(scope => scopes.includes(scope));
+}
 export const milestones = {
 	feature: ["discovery", "requirements", "design", "implement", "verify", "deliver"],
 	improvement: ["discovery", "baseline", "design", "implement", "verify", "deliver"],

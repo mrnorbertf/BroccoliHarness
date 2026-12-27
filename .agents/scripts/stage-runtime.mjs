@@ -1,3 +1,4 @@
+import { acceptanceIssue, completionIssue } from "./roadmap.mjs";
 import { resolveExtensions, localPreferences } from "./extensions.mjs";
 import { parse as parseToml } from "smol-toml";
 import { spawnSync } from "node:child_process";
@@ -271,7 +272,7 @@ export async function runtime([action,id,...args], invoke = execute) {
 			save(dir+"/"+live.history.length+".json",item);
 			const transition = [stage==="verify"?"verify":"pass",id,"[card:"+sessionKey(JSON.stringify(item))+"] "+summary.slice(0,1800)+" "+evidence.join(" ").slice(0,1600)];
 			if (state.scope?.includes("ui") && ["design","verify","findings"].includes(stage))
-				transition.push("--ds",summary.slice(0,2200));
+				transition.push("--ds", results.at(-1).evidence.find(line => line.startsWith("DESIGN:"))?.slice(7).trim() ?? "");
 			command(transition,live,revision);
 		}
 	} finally { rmSync(lock,{force:true}); }
@@ -294,9 +295,9 @@ function reflect(state, dir) {
 	const task = existsSync(dir+"/task.json") ? json(dir+"/task.json") : {};
 	const returns = state.history.filter(e=>["block","back","replan"].includes(e.action) || e.status==="blocked")
 		.map(e=>({stage:e.stage,reason:e.result}));
-	const report = { task, status:state.status, revision:state.revision, stages, alternatives, returns,
-		sessions:stages.length+alternatives.length, verified:state.history.some(e=>e.action==="verify" &&
-			e.revision===state.revision && e.status==="active") };
+	const invalid = state.status === "done" && completionIssue(state);
+	const report = { task, status:invalid ? "blocked" : state.status, revision:state.revision, stages, alternatives, returns,
+		sessions:stages.length+alternatives.length, verified:!invalid && state.status !== "blocked" && !acceptanceIssue(state, state.revision, state.status === "done") };
 	save(dir+"/reflection.json",report);
 	return report;
 }

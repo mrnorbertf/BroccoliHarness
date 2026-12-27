@@ -1,7 +1,7 @@
 import { verifyDashboard } from "./dashboard.browser.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -42,10 +42,28 @@ try {
 	assert.equal(config.use.launchOptions?.executablePath, undefined);
 	assert.equal(config.use.storageState, undefined);
 	pnpm("exec", "playwright", "install", "--only-shell", "chromium");
+	// Exercise the real browser helper with the disposable project's pinned runtime.
+	execFileSync(process.execPath, ["--test", "tests/ui-capture.test.mjs"], {
+		stdio: "inherit", env: { ...process.env, BROCCOLI_TEST_PLAYWRIGHT: join(cwd, "node_modules/@playwright/test") },
+	});
 	const captures = process.env.BROCCOLI_EVIDENCE_DIR || mkdtempSync(join(dir, "captures-"));
 	execFileSync("pnpm", ["check:ci"], {
-		cwd, stdio: "inherit", env: { ...process.env, BROCCOLI_EVIDENCE_DIR: captures },
+		cwd, stdio: "inherit", env: { ...process.env, BROCCOLI_EVIDENCE_DIR: captures, BROCCOLI_CANDIDATE: "bootstrap" },
 	});
+	const { applicationProof } = await import(pathToFileURL(join(cwd, ".agents/scripts/application-proof.mjs")));
+	const actor = {};
+	const input = { cwd, state: { change: "bootstrap" }, actor, sha: "bootstrap", evidenceDir: captures };
+	assert.equal(applicationProof(input), undefined);
+	assert.equal(actor.application.integrations[0].mode, "real");
+	assert.match(applicationProof({ ...input, sha: "different-candidate" }), /candidate/);
+	// A healthy API cannot waive failed recovery. Mutate an isolated copy
+	// and leave the actual observed startup evidence untouched.
+	const failed = mkdtempSync(join(dir, "failed-recovery-"));
+	const proofFile = "application-proof.v1.json";
+	const probe = JSON.parse(readFileSync(join(captures, proofFile), "utf8"));
+	probe.recovery.failed = 3;
+	writeFileSync(join(failed, proofFile), JSON.stringify(probe));
+	assert.match(applicationProof({ ...input, evidenceDir: failed }), /failed count 3/);
 	for (const width of [390, 1440]) {
 		for (const step of [1, 2, 3, 4]) {
 			const base = join(captures, `health-${width}-${step}-try-1`);
