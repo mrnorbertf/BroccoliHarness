@@ -780,7 +780,7 @@ function App() {
 										: "No tasks yet"}
 								</h1>
 								{snapshot && (
-									<code>pnpm workflow start demo feature "My task"</code>
+									<code>node .agents/scripts/workflow.mjs start demo feature "My task"</code>
 								)}
 							</>
 						)}
