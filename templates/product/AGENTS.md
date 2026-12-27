@@ -1,5 +1,7 @@
 # __PRODUCT__
 
+For [stage execution](docs/workflow-architecture.md), the lead may use `node .agents/scripts/workflow.mjs run ID "Goal"` with the selected scope when model execution is authorized. Inside an assigned stage, follow the card, preserve project rules and return evidence. Never start a nested workflow or advance the lead's checkpoint.
+
 Read the current stage contract. For local edits use the plan below. Consult relevant [route guidance](.agents/CONTEXT.md) when the path or scope is unclear. Use OpenSpec for material changes to behavior, data, or public interfaces. On resume check the task checkpoint, current files and applicable OpenSpec change.
 
 - The [profile](broccoli.yaml) lists target modules. Check the relevant source and tests. Consult the [architecture](docs/architecture.md) and [operations guide](docs/operations.md) for affected boundaries.

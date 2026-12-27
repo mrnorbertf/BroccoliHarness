@@ -1,5 +1,7 @@
 # BroccoliHarness
 
+See [stage cards and Codex execution](docs/workflow-architecture.md) and [npm adoption](docs/npm-adoption.md).
+
 Generate a standalone **React + Rust** project and give your coding agent a way to carry a change from a request to a verified handoff. The app, instructions, tests and task history live in the project. You can close this repository after generation.
 
 [Run the starter](#run-the-starter) · [Give an agent a task](#give-an-agent-a-task) · [Watch the work](#watch-the-work) · [Verify a change](#verify-a-change) · [Changelog](CHANGELOG.md)
@@ -79,7 +81,7 @@ pnpm workflow start add-task adaptive "$goal" --scope api,web,ui
 pnpm workflow status add-task
 ```
 
-In 0.5.0, start with [adaptive planning](docs/adaptive-planning.md) by default. It recommends a route, size and mode based on scope and risk. A solo developer can use any mode. For an explicit choice, add the same flags to both commands, such as `--mode team --source owner`.
+In 0.6.0, start with [adaptive planning](docs/adaptive-planning.md) by default. It recommends a route, size and mode based on scope and risk. A solo developer can use any mode. For an explicit choice, add the same flags to both commands, such as `--mode team --source owner`.
 
 | Route | What the agent does first | Where it ends |
 | --- | --- | --- |

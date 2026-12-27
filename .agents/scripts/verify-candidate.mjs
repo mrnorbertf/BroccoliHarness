@@ -99,13 +99,19 @@ if (import.meta.main) {
 	process.exitCode = passed ? 0 : 1;
 }
 
+function manifest(cwd) {
+	const file = join(cwd, "package.json");
+	return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+}
+
 function fullContract(cwd, env, base) {
 	// Candidate edits cannot opt an established standard project out of its gates.
 	if (/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(base)) {
 		const pkg = executeGit(cwd, env, ["show", base + ":package.json"]);
 		if (pkg.status === 0) {
-			const project = standardProject(JSON.parse(pkg.stdout));
-			if (project) return requiredFullChecks(project, cwd, env);
+			const baseline = JSON.parse(pkg.stdout);
+			const project = standardProject(baseline);
+			if (project) return requiredFullChecks(project, cwd, env, baseline);
 		}
 	}
 	const file = join(cwd, "package.json");
@@ -117,14 +123,15 @@ function runCheck(cwd, env, revision, sha, isolated, plan, steps, reuse = [], ba
 	const focused = plan?.level === "focused";
 	const required = focused ? [] : fullContract(cwd, env, base);
 	const first = steps.length;
-	const command = focused ? process.execPath : "pnpm";
+	const npm = manifest(cwd).packageManager?.startsWith("npm@");
+	const command = focused ? process.execPath : npm ? "npm" : "pnpm";
 	// Older or customized candidates run their own CLI without partial reuse.
 	if (!focused || (reuse.length && !["check-runner.mjs", "check-inventory.mjs", "verify-candidate.mjs"].every(file =>
 		existsSync(join(cwd, ".agents/scripts", file)) &&
 		readFileSync(join(cwd, ".agents/scripts", file)).equals(readFileSync(new URL(file, import.meta.url)))))) reuse = [];
 	const args = reuse.length ? [".agents/scripts/verify-candidate.mjs"] : focused
 		? [".agents/scripts/check-runner.mjs", plan.project, "focused", ...plan.groups]
-		: ["check:ci"];
+		: npm ? ["run", "check:ci"] : ["check:ci"];
 	const dir = mkdtempSync(join(tmpdir(), "broccoli-timings-"));
 	const timingFile = join(dir, "steps.jsonl");
 	const start = performance.now();
@@ -195,11 +202,13 @@ export function verifyCandidate({ env, revision, sha, plan, steps = [], reuse = 
 			return { isolated: true, status: null, kind: "changed", detail: "Candidate changed while preparing the worktree" };
 		const checkEnv = { ...cleanEnv };
 		delete checkEnv.INIT_CWD;
+		delete checkEnv.npm_config_local_prefix;
 		if (checkEnv.PATH) checkEnv.PATH = checkEnv.PATH.split(delimiter)
 			.filter(path => !within(resolve(source, path), join(source, "node_modules"))).join(delimiter);
-		if (existsSync(join(target, "pnpm-lock.yaml"))) {
+		const npm = manifest(target).packageManager?.startsWith("npm@");
+		if (npm || existsSync(join(target, "pnpm-lock.yaml"))) {
 			const started = performance.now();
-			const install = spawnSync("pnpm", ["install", "--frozen-lockfile"], {
+			const install = spawnSync(npm ? "npm" : "pnpm", npm ? ["ci", "--no-audit", "--no-fund"] : ["install", "--frozen-lockfile"], {
 				cwd: target, env: checkEnv, stdio: "inherit",
 			});
 			steps.push({ name: "Frozen install", durationMs: Math.round(performance.now() - started),

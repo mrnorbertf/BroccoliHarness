@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0 - 2026-12-27
+
+- Reconstruct stage context from accepted cards. Dispatch fresh Codex workers with explicit budgets, optional planning alternatives and demo pauses.
+- Keep existing checkpoints, mandatory gates and manual workflows. Add npm project checks to the shared runner.
+- Read [execution and recovery](docs/workflow-architecture.md) before upgrading. Finish active work or preserve it on its original runner.
+
 ## 0.5.0 - 2026-12-22
 
 ### What changed

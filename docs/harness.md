@@ -1,5 +1,7 @@
 # Agent development
 
+See [stage cards and Codex execution](workflow-architecture.md) and [npm adoption](npm-adoption.md).
+
 ## Executable profile 0.3
 
 The current stage and task scope determine which technical instructions to read. For example, `pnpm workflow start fix-health bugfix "Check retry behavior" --scope api,web,e2e`. The generated project includes [task scopes](../.agents/CONTEXT.md#task-scopes) and the [skill sources](../.agents/skill-sources.yaml). Stage order and role permissions stay the same across scopes.

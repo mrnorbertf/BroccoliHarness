@@ -179,7 +179,7 @@ const signals = {
 	api: /\bapi\b|openapi|axum|endpoint/,
 	async: /async|tokio|concurr|parallel/,
 	web: /\.[cm]?[jt]sx?\b|\bweb\b|react|java ?script|type ?script|frontend/,
-	ui: /\.[jt]sx\b|\.css\b|\.html\b|\bui\b|layout|button|accessibility|interfeys|knopk|verstk/,
+	ui: /\.[jt]sx\b|\.css\b|\.html\b|\bui\b|home ?page|glavn\w* stranits|layout|button|accessibility|interfeys|knopk|verstk/,
 	mcp: /\bmcp\b/,
 	ai: /\b(ai|llm|rag)\b/,
 	e2e: /playwright|\be2e\b/,

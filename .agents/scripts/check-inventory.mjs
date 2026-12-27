@@ -98,15 +98,67 @@ function fullBatches(project, textCheck) {
 	};
 }
 
-export function requiredFullChecks(project, cwd, env) {
+function productPackage(cwd) {
+	const file = resolve(cwd, "package.json");
+	return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+}
+
+// Adopted npm products name their own checks. Keep runner behavior and evidence
+// collection here, outside the application's domain logic.
+function npmBatches(pkg, mode, groups, env, textCheck) {
+	const profile = pkg.broccoliChecks;
+	if (!profile) throw new Error("Missing package.json broccoliChecks");
+	const step = script => {
+		if (typeof script !== "string" || !/^[a-z][a-z0-9:-]*$/.test(script) ||
+			!Object.hasOwn(pkg.scripts, script)) throw new Error("Unknown npm check script " + script);
+		const reporter = profile.reporters?.[script];
+		if (reporter && !["vitest", "playwright"].includes(reporter))
+			throw new Error("Unknown test reporter for " + script);
+		const item = command(script, "npm", "run", script);
+		if (reporter) return withReporter(reporter, { ...item, args: [...item.args, "--"] });
+		return item;
+	};
+	const list = value => {
+		if (!Array.isArray(value) || !value.length) throw new Error("Expected non-empty npm check list");
+		return value;
+	};
+	const docs = [[step("spec:validate")], [command("Roadmap", "npm", "run", "roadmap", "--", "check")]];
+	if (textCheck) docs.push(textCheck);
+	if (mode === "ci" || mode === "check") {
+		if (mode === "ci") for (const key of profile.requireUnset ?? [])
+			if (env[key] !== undefined) throw new Error("Full CI requires " + key + " to be unset");
+		const seen = new Set(docs.flat().map(item => item.name));
+		const batches = list(profile[mode]).map(batch => list(batch).map(lane => list(lane).map(script => {
+			if (seen.has(script)) throw new Error("Duplicate npm check " + script);
+			seen.add(script);
+			return step(script);
+		})));
+		return [docs, ...batches];
+	}
+	if (!["quick", "focused"].includes(mode) || (mode === "focused" && !groups.length))
+		throw new Error("Unknown mode or missing focused check group");
+	const batches = [docs];
+	if (mode === "quick" || groups.some(group => group !== "docs"))
+		batches.push([[step("plan")], [command("Workflow rules", "npm", "run", "workflow", "--", "check")]]);
+	for (const group of new Set(groups)) {
+		if (group === "docs") continue;
+		if (!["web", "browser", "rust"].includes(group)) throw new Error("Unknown npm check group");
+		batches.push([list(profile[mode]?.[group]).map(step)]);
+	}
+	return batches;
+}
+
+export function requiredFullChecks(project, cwd, env, pkg = productPackage(cwd)) {
 	assertProject(project);
 	const docs = documentation(cwd).length || filesFrom(env.BROCCOLI_DOC_FILES).some(file => file.endsWith(".md"));
+	if (project === "product" && pkg.packageManager?.startsWith("npm@"))
+		return npmBatches(pkg, "ci", [], env, docs ? [{ name: "Markdown" }] : null).flat(2).map(step => step.name);
 	const batches = fullBatches(project, docs ? [{ name: "Markdown" }] : null);
 	return [...batches.check, ...batches.ci].flat(2).map(step => step.name);
 }
 
 export function mustRun(step) {
-	return [webBuild, apiBuild, playwright].includes(step);
+	return step.file === "npm" || [webBuild, apiBuild, playwright].includes(step);
 }
 
 export function cheapLane(lane) {
@@ -120,9 +172,12 @@ export function checkBatches(project, mode, groups, cwd, env) {
 	const changedDocs = filesFrom(env.BROCCOLI_DOC_FILES ??
 		(mode === "quick" ? env.BROCCOLI_QUICK_FILES : undefined)).filter(file => file.endsWith(".md"));
 	// Also check inbound links after moves and deletions.
-	const allDocs = mode === "check" || changedDocs.some(file => !existsSync(resolve(cwd, file)));
+	const pkg = product ? productPackage(cwd) : {};
+	const npm = pkg.packageManager?.startsWith("npm@");
+	const allDocs = mode === "check" || (npm && mode === "ci") || changedDocs.some(file => !existsSync(resolve(cwd, file)));
 	const files = allDocs ? [...new Set([...documentation(cwd), ...changedDocs])] : changedDocs;
 	const textCheck = [{ name: "Markdown", check: () => markdown(realpathSync(cwd), files) }];
+	if (npm) return npmBatches(pkg, mode, groups, env, files.length ? textCheck : null);
 	const docs = [[spec], [roadmap], textCheck];
 	if (mode === "check" || mode === "ci")
 		return fullBatches(project, files.length ? textCheck : null)[mode];

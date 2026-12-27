@@ -99,10 +99,14 @@ function observedReviewer(state, start, job) {
 		matching.slice(launch + 1).some(e => e.action === "stop");
 }
 
-export function checkAssignments(state, revision) {
-	const required = (state.roles ?? []).filter((role) =>
+export function requiredRoles(state) {
+	return (state.roles ?? []).filter((role) =>
 		applies(role, state.stage, state.route),
 	);
+}
+
+export function checkAssignments(state, revision) {
+	const required = requiredRoles(state);
 	const team = state.mode === "team";
 	const crew = currentCrew(state);
 	if (team) {

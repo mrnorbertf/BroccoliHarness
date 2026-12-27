@@ -1,0 +1,1 @@
+Use the existing workflow CLI as sole transition authority. Persist dispatch intent before a model call and record immutable results before transition. Stop on uncertainty. Only scoped task worktrees receive write-capable workers. Keep routing choices local and reviewable. Roll back by stopping dispatch and retaining checkpoints for manual handoff.

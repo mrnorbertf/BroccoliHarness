@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 
@@ -38,6 +39,18 @@ export function preflight({ cwd = process.cwd(), env: inheritedEnv = process.env
 
 	check("Node", { status: 0, stdout: process.version }, minimumNode,
 		"Activate the project version in your Node version manager.");
+	const file = join(cwd, "package.json");
+	const pkg = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+	if (pkg.packageManager?.startsWith("npm@")) {
+		const pin = /^npm@(\d+)\.(\d+)\.(\d+)$/.exec(pkg.packageManager);
+		if (!pin) problems.push("Pin npm as npm@major.minor.patch in package.json.");
+		else check("npm", probe("npm"), pin.slice(1).map(Number),
+			"Use the package manager pinned in package.json.", true);
+		const upper = /(?:^|\s)<(\d+)$/.exec(pkg.engines?.node);
+		if (upper && Number(process.versions.node.split(".")[0]) >= Number(upper[1]))
+			problems.push("Use Node " + pkg.engines.node + " as declared in package.json.");
+		return { env, problems, versions };
+	}
 	check("pnpm", probe("pnpm"), pinnedPnpm,
 		"Install it with npm install --global pnpm@" + pinnedPnpm.join("."), true);
 
@@ -66,14 +79,14 @@ if (import.meta.main ?? (process.argv[1] && pathToFileURL(process.argv[1]).href 
 		console.error("Usage: node .agents/scripts/preflight.mjs [--run SCRIPT]");
 		process.exitCode = 1;
 	} else {
-		const { env, problems } = preflight();
+		const { env, problems, versions } = preflight();
 		if (problems.length) {
 			for (const problem of problems) console.error(problem);
 			process.exitCode = 1;
 		} else {
 			console.log("Toolchain preflight passed");
 			if (args.length) {
-				const child = spawnSync("pnpm", ["run", args[1]], { env, stdio: "inherit" });
+				const child = spawnSync(versions.npm ? "npm" : "pnpm", ["run", args[1]], { env, stdio: "inherit" });
 				if (child.error) console.error(child.error.message);
 				process.exitCode = child.status ?? 1;
 			}

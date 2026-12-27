@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "weights": {
+    "low": { "solo": 1 },
+    "medium": { "double": 1, "solo": 0 },
+    "high": { "double": 1, "team": 0 },
+    "research.medium": { "solo": 1 },
+    "research.high": { "team": 1 }
+  }
+}

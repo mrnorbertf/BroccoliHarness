@@ -1,5 +1,7 @@
 # __PRODUCT__
 
+See [stage cards and Codex execution](docs/workflow-architecture.md) and [npm adoption](docs/npm-adoption.md).
+
 The starter connects React to Axum through `GET /api/health`. Select **Check API** to see **API available**. If the server is unavailable, the button keeps focus for a retry with Enter. This example needs no database, credentials, or external API.
 
 ## Local setup

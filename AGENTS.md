@@ -1,5 +1,7 @@
 # BroccoliHarness
 
+For [stage execution](docs/workflow-architecture.md), the lead may use `node .agents/scripts/workflow.mjs run ID "Goal"` with the selected scope when model execution is authorized. Inside an assigned stage, follow the card, preserve project rules and return evidence. Never start a nested workflow or advance the lead's checkpoint.
+
 Work on the standard and generator. Edit product repositories only when explicitly asked. Write documentation in English.
 
 - For new products use [broccoli-create](.agents/skills/broccoli-create/SKILL.md). For existing projects use [broccoli-adopt](.agents/skills/broccoli-adopt/SKILL.md).

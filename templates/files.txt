@@ -26,9 +26,11 @@
 .agents/role-sources.yaml
 .agents/scripts/adaptive-runtime.mjs
 .agents/scripts/capacity.mjs
+.agents/scripts/cards.mjs
 .agents/scripts/cargo-cache.mjs
 .agents/scripts/check-inventory.mjs
 .agents/scripts/check-runner.mjs
+.agents/scripts/codex-executor.mjs
 .agents/scripts/codex-hook.mjs
 .agents/scripts/dashboard.mjs
 .agents/scripts/execution.mjs
@@ -48,6 +50,7 @@
 .agents/scripts/scenario-evidence.mjs
 .agents/scripts/skill-updates.mjs
 .agents/scripts/skills.mjs
+.agents/scripts/stage-runtime.mjs
 .agents/scripts/task-context.mjs
 .agents/scripts/task-worktree.mjs
 .agents/scripts/tasks.mjs
@@ -119,6 +122,7 @@
 .agents/stages/implement/CONTEXT.md
 .agents/stages/requirements/CONTEXT.md
 .agents/stages/verify/CONTEXT.md
+.agents/strategies.json
 .agents/workflows/bugfix.yaml
 .agents/workflows/feature.yaml
 .agents/workflows/improvement.yaml
@@ -159,10 +163,12 @@ docs/agent-models.md
 docs/architecture.md
 docs/decisions.md
 docs/harness.md
+docs/npm-adoption.md
 docs/operations.md
 docs/product-agent-experience.md
 docs/product-agents.md
 docs/project-profile.md
+docs/workflow-architecture.md
 e2e/browser-isolation.spec.ts
 e2e/evidence.ts
 e2e/health.spec.ts

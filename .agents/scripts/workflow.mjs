@@ -235,6 +235,10 @@ function run([action, id, ...args], ticket) {
 	const closed = state.status === "done";
 	const cwd = closed ? process.cwd() : taskDirectory(state, action === "handoff");
 	let sha = closed ? state.revision : revision(cwd);
+	if (process.env.BROCCOLI_EXPECT) {
+		ensure(process.env.BROCCOLI_EXPECT === JSON.stringify([state.history.length,sha]), "Checkpoint or candidate changed");
+		delete process.env.BROCCOLI_EXPECT;
+	}
 	if (action === "handoff" && args.length === 1 && args[0] === "--qa")
 		return console.log(JSON.stringify(qaHandoff(state, sha)));
 	if (action === "observe") {
@@ -520,7 +524,13 @@ function run([action, id, ...args], ticket) {
 	}
 }
 try {
-	withWriter(process.argv.slice(2), run);
+	const args = process.argv.slice(2);
+	if (process.env.BROCCOLI_STAGE_WORKER)
+		ensure(["check","roles","skills","handoff","status"].includes(args[0]), "Stage workers cannot advance workflows");
+	if (["run","card","reflect"].includes(args[0])) {
+		const { runtime } = await import("./stage-runtime.mjs");
+		await runtime(args);
+	} else withWriter(args, run);
 } catch (error) {
 	console.error(error.message);
 	process.exitCode = 1;
