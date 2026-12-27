@@ -22,6 +22,8 @@ test("[stage-runtime] Reconstruct the next stage",async t=>{
 	const seen=[];
 	await runtime(["run","homepage","Build the homepage","--strategy","double","--probes","2"],async ({packet,cwd,write})=>{
 		seen.push(packet.stage);
+		assert.equal(write,packet.stage==="discovery");
+		if (!packet.probe) assert.equal(packet.sandbox,write?"workspace-write":"read-only");
 		if (packet.stage==="discovery") {
 			writeFileSync(join(cwd,"brief.md"),"Keyboard support");
 			return {...ready,artifacts:["brief.md"]};
@@ -59,4 +61,15 @@ test("[stage-runtime] Keep independent review",()=>{
 	const policy=JSON.parse(readFileSync(".agents/strategies.json"));
 	assert.equal(selectStrategy(policy,{route:"feature",risk:"medium"}).strategy,"double");
 	assert.throws(()=>selectStrategy(policy,{route:"feature",risk:"low"},"plain"));
+});
+
+test("[role-sandbox] Respect a stricter implementation role",async t=>{
+	fixture(t);
+	appendFileSync(".codex/agents/implementer.toml",'\nsandbox_mode = "read-only"\n');
+	await runtime(["run","restrict","Fix typo in README"],async ({packet,write})=>{
+		assert.equal(packet.stage,"implement");
+		assert.equal(write,false);
+		assert.equal(packet.sandbox,"read-only");
+		return {...ready,status:"blocked"};
+	});
 });
