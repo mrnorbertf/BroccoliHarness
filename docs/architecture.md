@@ -14,7 +14,7 @@ BroccoliHarness defines the development process. Broccoli Platform defines share
 
 | Boundary | Starter slice | Add when the use case requires it |
 | --- | --- | --- |
-| Web | pnpm workspace, React, strict TypeScript, Vite, Base UI, Tailwind, tokens | TanStack Router, Query for server state, Zustand for client state, Table and Virtual, React Hook Form + Zod, Lingui, Motion, Lucide, Storybook. Service Worker for PWA, Astro for public pages with SEO |
+| Web | pnpm workspace, React, strict TypeScript, Vite, Base UI, Tailwind, tokens | TanStack Router, Query for server state, Zustand for client state, Table and Virtual, React Hook Form + Zod, [Lingui](#localization-with-lingui), Motion, Lucide, Storybook. Service Worker for PWA, Astro for public pages with SEO |
 | Native | Shared web UI and schemas | Tauri 2 for Windows, macOS, Linux, Android and iOS. Swift/Kotlin for system features. SQLite on device, IndexedDB in browser, sync API with conflict resolution |
 | Backend | Cargo workspace, Rust, Tokio, Axum, Serde | Tower, Garde, Reqwest, Tracing, Moka, Governor, WebSocket/SSE. Apalis with PostgreSQL for jobs, Lettre and MiniJinja for email, rusty-s3 for object storage, image for processing |
 | Contract | Utoipa → OpenAPI, openapi.json snapshot, drift test and runtime health validation | Orval for application API clients, Scalar for docs and backward compatibility checks |
@@ -35,6 +35,43 @@ The machine-readable [direct dependency matrix](../.agents/modules.yaml) also de
 | notifications, email, push, localization | PostgreSQL + SSE, SMTP, APNs/FCM, Lingui | Deduplication and recipient preferences |
 | analytics, session_replay | Optional Umami. Evaluate replay and heatmaps separately before implementation | Consent, masking, opt-out and runtime overhead |
 | offline, collaboration, video | Local copy and sync, Yjs/Yrs, optional LiveKit | Conflict, reconnect and room isolation |
+
+## Localization with Lingui
+
+Apply this standard when a product enables `localization`. The starter stays single-language. In `apps/web/lingui.config.ts`, declare the language used to write messages as `sourceLocale`, list supported locales including the source, and scan the web source and any shared UI packages. Keep one versioned PO catalog per locale at `apps/web/src/locales/{locale}/messages.po`. Configure the Lingui macro transform in development, tests and production. Generate compiled catalogs during the build.
+
+### Write messages where they are used
+
+Use [React macros](https://lingui.dev/ref/macro) for visible text, accessible names, validation and empty states. Prefer generated IDs. Add context for ambiguous words and a translator comment for unfamiliar placeholders. Reserve explicit, namespaced IDs for stable references such as `books.errors.limitReached`. Supply source copy and review existing translations when that copy changes.
+
+```tsx
+import { Plural, Trans } from "@lingui/react/macro"
+
+export function Shelf({ name, count }: { name: string, count: number }) {
+  return <section>
+    <h2><Trans>Books saved by {name}</Trans></h2>
+    <Plural value={count} one="# book" other="# books" />
+  </section>
+}
+```
+
+Keep each sentence intact so translators can reorder named values. Use ICU plural or select branches with an `other` case. Translators add categories required by each language. Format dates, numbers and currencies with `Intl` using the active locale and the product's time zone and currency. Preserve user content as entered.
+
+Return stable error codes and typed parameters from the API. Map known codes to statically declared messages in the client. For example, map `BOOK_LIMIT_REACHED` to “You can save up to {limit} books” with appropriate plural forms. Resolve descriptors at render time so an open error changes language too. Show a localized generic error for unknown codes and malformed parameters. Keep server diagnostics out of the UI.
+
+### Select and switch languages
+
+Use the saved user choice, then browser preferences in order, then the source locale. For each preference try an exact supported tag followed by its supported base language. Use a fixed [catalog loader](https://lingui.dev/guides/dynamic-loading-catalogs) per supported locale. Bundle the source catalog for offline recovery. Activate the initial catalog before rendering through `I18nProvider`.
+
+On a switch, load first and activate only the latest request. Update document `lang` and `dir` with the active locale and persist a successful explicit choice. If loading fails, keep the previous language and offer retry. On first load recover with the source catalog. Configure source fallback for missing messages and report missing IDs without interpolation values.
+
+### Review and verify
+
+Run `pnpm exec lingui extract --clean` from `apps/web` after editing copy. Review additions and removals, translate the PO files and commit them with the code. In product CI use the pinned [Lingui CLI](https://lingui.dev/ref/cli) to run these checks or their version equivalents.
+
+1. Run `lingui check sync --clean` to catch stale catalogs.
+2. Run `lingui check missing --mode catalog` for each shipped target locale with `--locale`. This catches untranslated entries before fallback. Run `lingui compile --strict` to check the resolved build.
+3. Test switching with an open error, an unsupported locale, failed and out-of-order loads, and unknown error codes. Check accessible names and long translations at narrow widths. For Russian, verify 1 книга, 2 книги, 5 книг, 11 книг and 21 книга.
 
 ## Product AI
 
