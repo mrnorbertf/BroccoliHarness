@@ -29,6 +29,7 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Done
 
+- `extension-layer` Ship 0.7.0 project extensions and repeatable upgrades preserving mandatory checks and local edits. · pnpm check:ci ✓ 2026-12-27
 - `monitor-command` Show one portable start command in generated and adopted project monitors. · pnpm check:ci ✓ 2026-12-27
 - `role-sandbox` Enforce read-only specialist declarations on stage launches and validate authority boundaries. · pnpm check:ci ✓ 2026-12-27
 - `runner-compat` Accept supported Workspace versions and label npm proof correctly on adopted projects. · pnpm check:ci ✓ 2026-12-27
