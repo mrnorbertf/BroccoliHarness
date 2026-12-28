@@ -29,6 +29,8 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Done
 
+- `rust-default` Build the Rust CLI automatically on first use and after source changes. Keep explicit JavaScript rollback. · pnpm check:ci ✓ 2026-12-28
+- `rust-cli` Migrate the entire BroccoliHarness CLI to Rust with equivalent command behavior, workflow state and generated project compatibility. · pnpm check:ci ✓ 2026-12-28
 - `linked-artifacts` Replace OpenSpec with proposal, design and UX documents linked and verified by Graphify. · pnpm check:ci ✓ 2026-12-27
 - `extension-layer` Ship 0.7.0 project extensions and repeatable upgrades preserving mandatory checks and local edits. · pnpm check:ci ✓ 2026-12-27
 - `monitor-command` Show one portable start command in generated and adopted project monitors. · pnpm check:ci ✓ 2026-12-27
