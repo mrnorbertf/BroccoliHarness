@@ -1,10 +1,8 @@
 # BroccoliHarness
 
-See [linked artifacts and Graphify](docs/artifacts.md), [stage cards and Codex execution](docs/workflow-architecture.md) and [npm adoption](docs/npm-adoption.md).
+BroccoliHarness gives coding agents a project-local workflow. Start with a goal, track changes in Git and review test evidence before delivery. Use it in an existing repository, install individual skills or generate a standalone **React + Rust** app.
 
-Use the workflow engine in your own stack, choose recommended skills individually, or start from a **React + Rust** application. The app, instructions, tests and task history live in the project. You can close this repository after generation.
-
-[Run the starter](#run-the-starter) · [Give an agent a task](#give-an-agent-a-task) · [Watch the work](#watch-the-work) · [Verify a change](#verify-a-change) · [Changelog](CHANGELOG.md)
+[Install](#install-in-one-command) · [Run the starter](#run-the-starter) · [Give an agent a task](#give-an-agent-a-task) · [Watch the work](#watch-the-work) · [Verify a change](#verify-a-change) · [Changelog](CHANGELOG.md)
 
 <picture>
   <source media="(prefers-reduced-motion: no-preference)" srcset="docs/images/generate.svg">
@@ -15,7 +13,7 @@ Follow one request from the [React button](templates/product/apps/web/src/main.t
 
 ## Install in one command
 
-Use Node 24.18+ with npm. Run this command from your project or the parent directory of a new project.
+Use Node.js 24.18+, npm and Git on macOS or Linux. Run this command from your project or the parent directory of a new project.
 
 ```sh
 npx --yes https://github.com/mrnorbertf/BroccoliHarness/releases/download/v0.9.1/broccoli-harness-0.9.1.tgz
@@ -23,19 +21,24 @@ npx --yes https://github.com/mrnorbertf/BroccoliHarness/releases/download/v0.9.1
 
 Choose the project, components and skills with the arrow keys, Space and Enter. Review the destination before confirming. Escape cancels without writing project files.
 
-Use `init --skills none` for the engine alone, `init --no-engine` for skills alone or `create garden --no-engine --skills none` for the reference application alone. See [component choices](docs/installation.md#choose-components).
+| Goal | Where to start | What to choose |
+| --- | --- | --- |
+| Add a workflow to an existing repo | Project root | Keep the engine and select skills. [Preview the changes](docs/installation.md#start-with-an-existing-project) first. |
+| Install skills only | Project root | Turn off the engine and [choose individual skills](docs/installation.md#choose-components). |
+| Build a new app | Parent directory | Choose a new directory and the React + Rust starter. Check the [prerequisites](#run-the-starter) first. |
 
-Press Enter for the detected defaults. For a new React and Rust project, replace `init` with `create garden`. See [installation and removal](docs/installation.md) for agent choices, prerequisites, updates and how to build the archive with `pnpm pack:cli`. The CLI has not been published to the registry.
+The command downloads the [GitHub release](https://github.com/mrnorbertf/BroccoliHarness/releases/tag/v0.9.1). The CLI has not been published to the registry. See [installation and removal](docs/installation.md) for agent settings, updates and recovery.
 
 ## Run the starter
 
-Use Node 24.18+, pnpm 11.25.0 and Rust 1.98.0 with Cargo, rustfmt and Clippy on your PATH. Install the pinned Graphify tool with uv for local artifact checks and ensure its executable is on PATH. On macOS or Linux, start in the BroccoliHarness root with a fresh destination.
+Use Node 24.18+, pnpm 11.25.0 and Rust 1.98.0 with Cargo, rustfmt and Clippy on your PATH. Install the pinned Graphify tool with uv for local artifact checks and ensure its executable is on PATH. If the wizard already completed setup, open the generated directory and skip to the two terminals below.
+
+To create the same starter from a terminal, run these commands in a directory where `garden` does not yet exist.
 
 ```sh
 uv tool install graphifyy==0.8.25
-pnpm install --frozen-lockfile
-pnpm broccoli create garden --out ../garden
-cd ../garden
+npx --yes https://github.com/mrnorbertf/BroccoliHarness/releases/download/v0.9.1/broccoli-harness-0.9.1.tgz create garden --no-install
+cd garden
 pnpm run setup
 ```
 
@@ -57,7 +60,7 @@ The tests cover duplicate submissions, a dropped request, malformed JSON, keyboa
 <details>
 <summary><strong>Choose a design, use a YAML profile or bring an existing project</strong></summary>
 
-From the harness root, pick one of these paths before creating the project. Each creation command needs an unused destination.
+For the source checkout examples, clone BroccoliHarness and run `pnpm install --frozen-lockfile` in its root. Then pick one of these paths before creating the project. Each creation command needs an unused destination.
 
 - **Choose a style.** Run `pnpm broccoli init garden --brief "Family task planner" --out ../garden`. Compare three references, select one to download its guide, or press Enter to skip the download. The wizard saves your brief in `DESIGN.md`. For a local guide or custom sources, see [design options](docs/design.md).
 - **Preview a profile.** Try the [minimal profile](examples/minimal.yaml), [design choices](examples/design.yaml) or [reading list profile](examples/reading-list.yaml). Inspect implied dependencies before generation.
@@ -108,6 +111,8 @@ In 0.9.1, start with [adaptive planning](docs/adaptive-planning.md) by default. 
 For small application changes, give the test a title such as `[add-task] Reject blank titles`. The ordinary verification run attaches the result to the task. For a linked change, match each proposal scenario title after the task prefix. See [scenario evidence](docs/harness.md#scenario-evidence).
 
 ## Research and verification reports
+
+See [linked artifacts and Graphify](docs/artifacts.md), [stage cards and Codex execution](docs/workflow-architecture.md) and [npm adoption](docs/npm-adoption.md).
 
 Use `--scope search,analogs` on a research task to [find sources and compare products](docs/harness.md#research-tools) with Agent Reach and REA. Run `pnpm workflow skills collect search,analogs` to preview the skills.
 

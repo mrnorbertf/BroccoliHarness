@@ -14,19 +14,20 @@ Run the same command again in an installed project to change components. The wiz
 
 ## Start with an existing project
 
-Use the absolute path to the downloaded archive. The `file:` prefix makes npx interpret it as a package. The first `--yes` accepts the local package. The second one accepts Broccoli defaults.
+From the project root, define this helper for the current shell. The examples below use it to run the same release as the wizard.
 
 ```sh
-npx --yes "file:$HOME/Downloads/broccoli-harness-0.9.1.tgz" init --yes
+broccoli() { npx --yes https://github.com/mrnorbertf/BroccoliHarness/releases/download/v0.9.1/broccoli-harness-0.9.1.tgz "$@"; }
+broccoli init --dry-run
 ```
 
-Omit the second `--yes` for the existing-project wizard. Before a registry release, keep using the file path. The intended registry command after publication is `npx @broccoli/harness init`. Verify the package owner and version before switching to a registry.
+Review the proposed files and detected checks. If no checks were detected, configure `.broccoli/adoption.json` after installation. For an npm project, see [check configuration](npm-adoption.md).
 
-For several operations in the same terminal, use the following shorthand.
+Run `broccoli init` for interactive selection or `broccoli init --yes` to accept defaults. To use an archive you already downloaded, run `npx --yes "file:$HOME/Downloads/broccoli-harness-0.9.1.tgz" init --dry-run` and remove `--dry-run` when ready.
+
+To select specific agent integrations, install and inspect them with these commands.
 
 ```sh
-broccoli() { npx --yes "file:$HOME/Downloads/broccoli-harness-0.9.1.tgz" "$@"; }
-broccoli init --dry-run
 broccoli init --agents codex,claude,cursor --profile recommended
 broccoli doctor
 broccoli dashboard
