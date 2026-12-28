@@ -18,7 +18,7 @@ Follow one request from the [React button](templates/product/apps/web/src/main.t
 Use Node 24.18+ with npm. Run this command from your project or the parent directory of a new project.
 
 ```sh
-npx --yes https://github.com/mrnorbertf/BroccoliHarness/releases/download/v0.9.0/broccoli-harness-0.9.0.tgz
+npx --yes https://github.com/mrnorbertf/BroccoliHarness/releases/download/v0.9.1/broccoli-harness-0.9.1.tgz
 ```
 
 Choose the project, components and skills with the arrow keys, Space and Enter. Review the destination before confirming. Escape cancels without writing project files.
@@ -96,7 +96,7 @@ pnpm workflow start add-task adaptive "$goal" --scope api,web,ui
 pnpm workflow status add-task
 ```
 
-In 0.9.0, start with [adaptive planning](docs/adaptive-planning.md) by default. It recommends a route, size and mode based on scope and risk. A solo developer can use any mode. For an explicit choice, add the same flags to both commands, such as `--mode team --source owner`.
+In 0.9.1, start with [adaptive planning](docs/adaptive-planning.md) by default. It recommends a route, size and mode based on scope and risk. A solo developer can use any mode. For an explicit choice, add the same flags to both commands, such as `--mode team --source owner`.
 
 | Route | What the agent does first | Where it ends |
 | --- | --- | --- |

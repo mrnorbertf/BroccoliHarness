@@ -1,3 +1,5 @@
+import { acceptanceIssue, legacyIssue, legacyInventory } from "./legacy.mjs";
+export { acceptanceIssue };
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -41,39 +43,6 @@ export function verificationDigest(state, roadmap = readRoadmap()) {
 	return roadmapDigest(JSON.stringify([...rows.values()]));
 }
 
-// Delivery, integration, planning and reports consult the same checkpoint.
-// Ignore assignment notes, but never let a retry inherit an earlier pass.
-export function acceptanceIssue(state, revision = state.revision, delivered = true) {
-	const { history } = state;
-	if (!revision || (delivered && (state.status !== "done" || state.revision !== revision)))
-		return "Workflow has not delivered this revision";
-	const index = history.findLastIndex(e => e.action === "verify");
-	const verified = history[index];
-	if (index < 0 || verified.stage !== "verify" || verified.revision !== revision)
-		return "Missing or stale verification";
-	const tail = history.slice(index + 1);
-	if (tail.some(e => ["back", "resume", "block", "replan", "reclassify"].includes(e.action)))
-		return "Verification was superseded";
-	if (delivered && !tail.some(e => e.action === "pass" && e.stage === "deliver" &&
-		e.revision === revision && e.status === "done")) return "Missing delivery";
-	for (const run of [verified, ...tail.filter(e => e.action === "integration")]) {
-		const checks = run.verification;
-		if (run.application && (run.application.status !== "passed" || run.application.recovery?.failed !== 0))
-			return "Missing application acceptance or failed recovery";
-		if (run.revision !== revision || run.status !== "active" ||
-			!["focused", "full"].includes(checks?.level) || !Array.isArray(checks.steps) ||
-			!checks.steps.some(step => step.name && step.name !== "Preflight") ||
-			checks.steps.some(step => !["passed", "reused"].includes(step.status)))
-			return "Failed, incomplete or stale " + run.action;
-		if (run.scenarios?.some(row => !["passed", "reused"].includes(row.status)) ||
-			state.scenarios?.some(name => !run.scenarios?.some(row => row.name === name &&
-				["passed", "reused"].includes(row.status) && row.test)))
-			return "Missing passing scenario evidence";
-	}
-	if (state.scope?.includes("ui") && (!verified.ds || !(verified.screenshots?.length >= 2)))
-		return "Missing visual review";
-}
-
 // Retain free-standing historical tasks. For a linked task, delivery also
 // requires the exact published roadmap row to remain in its accepted place.
 export function completionIssue(state) {
@@ -114,19 +83,28 @@ export function readRoadmap({ strict = false, repair } = {}) {
 
 	// A detached checkout can lack local history. Where it exists, a hand-edited
 	// Markdown claim must not unlock dependent work or look accepted to Workspace.
+	const historical = new Set(legacyInventory().map(entry => entry.id));
 	for (const item of items.values()) {
-		if (item.section !== "Done" || item.id === repair || !occupied(item.id)) continue;
+		if (item.section !== "Done" || item.id === repair) continue;
+		if (!occupied(item.id)) {
+			if (!historical.has(item.id)) continue;
+			ensure(!strict, file + " — missing historical checkpoint for " + item.id);
+			item.issue = "Missing historical checkpoint";
+			item.section = "Now";
+			continue;
+		}
 		const state = loadTask(item.id);
 		const issue = acceptanceIssue(state) || (state.acceptedRow &&
 			state.acceptedRow !== roadmapDigest(lines[item.index]) && "Accepted roadmap text changed");
 		if (!issue) continue;
-		ensure(!strict, file + " — " + item.id + " acceptance invalid: " + issue);
+		item.legacy = legacyIssue(state);
+		ensure(!strict || item.legacy, file + " — " + item.id + " acceptance invalid: " + issue);
 		item.issue = issue;
 		item.section = "Now";
 	}
 
 	if (strict) for (const id of taskIds()) {
-		if (items.get(id)?.section === "Done") continue;
+		if (items.get(id)?.section === "Done" || items.get(id)?.legacy) continue;
 		const state = loadTask(id);
 		ensure(!state.acceptedRow || state.status !== "done", file + " — missing accepted Done row for " + id);
 	}
@@ -207,7 +185,7 @@ export function transition(state, action, stage) {
 	if (!["start", "pass", "back"].includes(action)) return;
 	const { text, lines, items } = readRoadmap({ repair: action === "back" ? state.change : undefined });
 	const item = items.get(state.change);
-	if (state.route === "research") {
+	if (state.route === "research" && !(state.legacyResearch && action === "back")) {
 		ensure(!item || action !== "start", file + " — reserve this ID for implementation and pick a separate research ID");
 		return;
 	}

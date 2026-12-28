@@ -161,6 +161,24 @@
 		margin: 1px 0;
 		font-size: 13.5px;
 	}
+	.debt-reason {
+		display: block;
+		font-size: 12px;
+		font-weight: 400;
+		color: var(--color-sub);
+	}
+	.acceptance-debt {
+		margin: 18px 0 0;
+		padding: 4px 12px;
+		border-inline-start: 2px solid var(--color-warn);
+		color: var(--color-text);
+	}
+	.acceptance-debt h2 {
+		font-size: 13px;
+		font-weight: 600;
+		color: var(--color-warn);
+	}
+
 	.link svg {
 		height: 15px;
 		width: 15px;

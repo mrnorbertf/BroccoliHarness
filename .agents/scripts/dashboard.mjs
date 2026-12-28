@@ -1,3 +1,4 @@
+import { legacyIssue } from "./legacy.mjs";
 import { completionIssue } from "./roadmap.mjs";
 import { verificationTiming } from "./report.mjs";
 import { stageExecution } from "./execution.mjs";
@@ -47,7 +48,9 @@ function snapshot(id) {
 	const task = loadTask(id);
 	const { goal, stage } = task;
 	const issue = task.status === "done" && completionIssue(task);
-	const status = issue ? "blocked" : task.status;
+	const acceptanceDebt = legacyIssue(task);
+	const needsReverification = Boolean(acceptanceDebt && task.status === "done");
+	const status = issue || needsReverification ? "blocked" : task.status;
 	const full = taskStages(task);
 	const selected = compactSolo(task, full) ? full.slice(full.indexOf("implement")) : full;
 	const stages = selected.map((name) => ({
@@ -101,7 +104,7 @@ function snapshot(id) {
 		}
 	}
 	events.sort((a, b) => a.at.localeCompare(b.at));
-	if (issue) {
+	if (issue && !needsReverification) {
 		const last = events.findLast(event => !event.codex);
 		if (last) last.result = "Acceptance blocked — " + issue + ". Recorded result — " + last.result;
 	}
@@ -110,6 +113,8 @@ function snapshot(id) {
 		goal,
 		stage,
 		status,
+		acceptanceDebt,
+		needsReverification: needsReverification || undefined,
 		mode: modeOf(task),
 		size: ["small", "medium", "large"].includes(task.size) ? task.size : undefined,
 		route: task.route,
@@ -127,7 +132,7 @@ function snapshot(id) {
 
 // Retain parsed snapshots only while the backing files are unchanged.
 function snapshotKey(id) {
-	return [`.work/${id}.yaml`, `.work/${id}.events`, "ROADMAP.md"]
+	return [`.work/${id}.yaml`, `.work/${id}.events`, "ROADMAP.md", ".work/legacy-acceptance.json"]
 		.map((file) => {
 			const stat = lstatSync(file, { throwIfNoEntry: false });
 			return stat ? [stat.ino, stat.mtimeMs, stat.size].join(":") : "";

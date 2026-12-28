@@ -76,7 +76,7 @@ const usage = `pnpm broccoli suggest "Product brief"
 pnpm broccoli init SLUG|--config FILE [--out DIR] [--brief TEXT | --design-md FILE]
 pnpm broccoli create SLUG|--config FILE [--skills IDS] [--no-engine] [--out DIR] [--brief TEXT --reference ID | --design-md FILE]
 pnpm broccoli plan FILE
-pnpm broccoli upgrade PATH [--dry-run]
+pnpm broccoli upgrade PATH [--resume-workflows] [--dry-run]
 pnpm broccoli validate [--project PATH]
 pnpm broccoli inspect workflow NAME [--project PATH]
 pnpm broccoli add TYPE NAME [OPTIONS] [--project PATH]
@@ -84,9 +84,10 @@ init prompts for design, logo, icons and landing page. create runs without promp
 async function main([command, ...args]) {
 	if (command === "--help" || !command) return console.log(usage);
 	if (command === "upgrade") {
-		if (!args[0] || args[0].startsWith("-") || args.length > 2 || (args.length === 2 && args[1] !== "--dry-run"))
+		if (!args[0] || args[0].startsWith("-") || new Set(args).size !== args.length ||
+			args.slice(1).some(flag => !["--dry-run", "--resume-workflows"].includes(flag)))
 			throw new Error(usage);
-		return upgrade(root, version, args[0], args.length === 2);
+		return upgrade(root, version, args[0], args.includes("--dry-run"), undefined, args.includes("--resume-workflows"));
 	}
 	if (["add", "validate", "inspect"].includes(command)) {
 		let project = process.cwd();

@@ -51,6 +51,7 @@
 .agents/scripts/qa.mjs
 .agents/scripts/report.mjs
 .agents/scripts/roadmap.mjs
+.agents/scripts/legacy.mjs
 .agents/scripts/role-plan.mjs
 .agents/scripts/role-updates.mjs
 .agents/scripts/roles.mjs

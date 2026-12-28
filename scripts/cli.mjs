@@ -16,7 +16,7 @@ const help = `Broccoli · workflow tools for coding agents
   broccoli init [--no-engine] [--skills recommended|none|ID,ID] [--yes] [--agents codex,claude,cursor,other] [--profile recommended|minimal|custom]
   broccoli create NAME [--template react-rust|none] [--no-engine] [--skills recommended|none|ID,ID] [--out DIR] [--no-install]
   broccoli skills
-  broccoli update [--engine|--no-engine] [--skills recommended|none|ID,ID] [--dry-run]
+  broccoli update [--engine|--no-engine] [--skills recommended|none|ID,ID] [--resume-workflows] [--dry-run]
   broccoli doctor [--fix]
   broccoli dashboard [--port 4317]
   broccoli uninstall --yes
@@ -108,7 +108,7 @@ async function main([command,...args]) {
 			}
 			if (empty || (!engine && skills !== "none")) {
 				const {parseAdoption} = await import(pathToFileURL(join(source,".agents/scripts/adopted.mjs")));
-				manage(source,dest,"init",{profile:"recommended",agents:detect(dest).agents,skills,engine,parseAdoption,
+				await manage(source,dest,"init",{profile:"recommended",agents:detect(dest).agents,skills,engine,parseAdoption,
 					validate:()=>run(process.execPath,[join(source,".agents/scripts/workflow.mjs"),"check"],dest)});
 			}
 			if (!empty && !values["no-install"]) {
@@ -119,7 +119,7 @@ async function main([command,...args]) {
 		});
 	}
 	const flags = {
-		init:["skills","no-engine","yes","agents","profile","checks","dry-run"], update:["dry-run","skills","engine","no-engine"], doctor:["fix"],
+		init:["skills","no-engine","yes","agents","profile","checks","dry-run"], update:["dry-run","skills","engine","no-engine","resume-workflows"], doctor:["fix"],
 		uninstall:["yes","dry-run"], dashboard:["port"],
 	};
 	if (!Object.hasOwn(flags,command)) throw Error(help);
@@ -152,7 +152,7 @@ async function main([command,...args]) {
 	await withDistribution(async source => {
 		const {parseAdoption} = await import(pathToFileURL(join(source,".agents/scripts/adopted.mjs")));
 		const validate = () => run(process.execPath,[join(source,".agents/scripts/workflow.mjs"),"check"],root);
-		manage(source,root,values.fix ? "update" : command,{...options,skills:values.skills,engine:values["no-engine"] ? false : values.engine,dryRun,parseAdoption,validate,repair:values.fix});
+		await manage(source,root,values.fix ? "update" : command,{...options,skills:values.skills,engine:values["no-engine"] ? false : values.engine,dryRun,parseAdoption,validate,repair:values.fix,resume:values["resume-workflows"]});
 		if (command === "doctor" || (command === "init" && !dryRun)) {
 			if (installed(root)?.data.engine === false) return;
 			const missing = dependencies(root);

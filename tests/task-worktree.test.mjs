@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import test from "node:test";
@@ -229,4 +229,49 @@ test("dirty acceptance does not unblock dependents even when its HEAD is integra
 	f.run("start", "prerequisite", "bugfix", "Create task.txt");
 	assert.equal(complete(f, "prerequisite", { commit: false }), f.git(f.root, "rev-parse", "HEAD"));
 	pendingPrerequisite(f);
+});
+
+test("[legacy-acceptance] reverify an old delivery in a new tree and resume existing edits", t => {
+	const f = fixture(t);
+	// Load the generated runtime itself, including its managed import graph.
+	symlinkSync(fileURLToPath(new URL("../node_modules", import.meta.url)), join(f.root, "node_modules"), "dir");
+	const runtime = join(f.root, ".agents/scripts/workflow.mjs");
+	f.run = (...args) => checked(f.root, process.execPath, [runtime, ...args]);
+	f.tryRun = (...args) => invoke(f.root, process.execPath, [runtime, ...args]);
+	const file = id => join(f.root, ".work", id + ".yaml");
+	mkdirSync(join(f.root, ".work"), {recursive:true});
+	const previous = {version:1, mode:"solo", route:"bugfix", history:[], revision:"previous"};
+	const save = (change, fields) => writeFileSync(file(change), JSON.stringify({...previous, change, ...fields}));
+	save("old", {status:"done", stage:"deliver", worktree:{base:"refs/heads/main",attempt:1,token:"old"}});
+	save("research", {status:"done", stage:"findings", route:"research"});
+	const map = join(f.root, "ROADMAP.md");
+	writeFileSync(map, readFileSync(map, "utf8").replace("## Done", "## Done\n\n- `research` Old findings"));
+	save("interface", {status:"done", stage:"deliver", scope:["ui"]});
+	f.run("start", "draft", "bugfix", "Recover interrupted work");
+	f.run("block", "draft", "Missing prerequisite");
+	const draft = join(f.tree("draft"), "draft.txt");
+	writeFileSync(draft, "unsaved changes");
+	writeFileSync(file("draft"), readFileSync(file("draft"),"utf8").replace(/^acceptanceVersion: 1\n/m,""));
+	f.run("start", "current", "bugfix", "Current protocol");
+	save("notes", {status:"done", stage:"findings", route:"research"});
+	const debt = JSON.parse(f.run("migrate"));
+	assert.deepEqual(debt.map(item => item.id), ["draft","interface","old","research"]);
+	assert.equal(f.tryRun("migrate").status, 1);
+	assert.equal(f.tryRun("reverify", "current", "Cannot demote new work").status, 1);
+	assert.match(f.run("status", "old"), /Legacy/);
+	assert.equal(f.tryRun("merge", "old").status, 1);
+	assert.match(f.run("resume", "draft", "Prerequisite restored"), /active diagnose/);
+	assert.equal(readFileSync(draft, "utf8"), "unsaved changes");
+	assert.match(f.run("reverify", "interface", "Missing visual evidence"), /active design/);
+	assert.equal(f.tryRun("pass", "interface", "No visual plan").status, 1);
+	assert.match(f.run("reverify", "old", "Recheck current outcome"), /active verify/);
+	assert.equal(f.git(f.tree("old"), "branch", "--show-current"), "codex/old-2");
+	assert.equal(f.tryRun("pass", "old", "Cannot skip verification").status, 1);
+	assert.match(f.run("reverify", "research", "Update findings"), /active findings/);
+	assert.match(readFileSync(map,"utf8"), /## Now\s+- `research`/);
+	assert.deepEqual(JSON.parse(f.run("debt")), []);
+	writeFileSync(join(f.tree("old"), "task.txt"), "verified");
+	f.run("verify", "old", "Fresh candidate passes");
+	assert.match(f.run("pass", "old", "Delivered after verification"), /done deliver/);
+	f.run("start", "another", "bugfix", "New work still starts");
 });

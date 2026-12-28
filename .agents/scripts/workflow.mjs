@@ -1,3 +1,4 @@
+import { captureLegacy, legacyIssue, legacyDebt } from "./legacy.mjs";
 import { applicationRequired } from "./application-proof.mjs";
 import { preserveChecks, readAdoption } from "./adopted.mjs";
 import { expectationDigest, recordFailure, reviewExpectations } from "./expectations.mjs";
@@ -145,6 +146,11 @@ function saveCheck(file, state) {
 }
 
 function run([action, id, ...args], ticket, batch) {
+	if (action === "migrate" || action === "debt") {
+		ensure(id === undefined, "workflow " + action);
+		if (action === "migrate") captureLegacy(process.cwd());
+		return console.log(JSON.stringify(legacyDebt(), null, 2));
+	}
 	if (action === "cleanup" && !id) return sweepTrees();
 	if (action === "check") {
 		const ext = resolveExtensions();
@@ -172,7 +178,7 @@ function run([action, id, ...args], ticket, batch) {
 	const start = action === "start";
 	if (start) ensure(!existsSync(file), "Task already exists");
 	const state = start
-		? { version: 1, change: id, route: args.shift(), history: [] }
+		? { version: 1, acceptanceVersion: 1, change: id, route: args.shift(), history: [] }
 		: loadTask(id);
 	let isolate = true;
 	const options = start && state.route === "adaptive" ? {} : null;
@@ -213,6 +219,32 @@ function run([action, id, ...args], ticket, batch) {
 			"Use --size small, medium or large with Auto, or small with Solo");
 	const stages = taskStages(state);
 	if (start && state.workflow) state.workflowOwners = Object.fromEntries(stages.map(name => [name, roleFor(name)]));
+	// Only a frozen pre-upgrade checkpoint can opt into this path. A new
+	// attempt uses the normal back transaction, including ROADMAP repair.
+	const legacy = ["resume", "reverify", "status"].includes(action) && legacyIssue(state);
+	const reopen = action === "reverify";
+	if (reopen) ensure(legacy && state.status === "done" && state.stage === stages.at(-1),
+		"Reverify requires a delivered legacy task. Resume unfinished work instead.");
+	const restart = legacy && (reopen || action === "resume");
+	if (restart) {
+		ensure(args.length === 1 && args[0]?.trim(), "workflow " + action + " ID Reason");
+		ensure(reopen || ["active", "blocked"].includes(state.status), "Use reverify for a delivered legacy task");
+		ensure(![...currentCrew(state).values()].some(job => job.action === "work"),
+			"Finish or cancel outstanding assignments before resuming");
+		let target = state.stage === "deliver" ? "verify" : state.stage;
+		if (state.scope?.includes("ui") && stages.indexOf("design") >= 0 &&
+			stages.indexOf(target) > stages.indexOf("design")) target = "design";
+		action = "back";
+		args.unshift(target);
+		state.acceptanceVersion = 1;
+		delete state.qa;
+		delete state.batchIds;
+		if (state.route === "research") state.legacyResearch = true;
+		else {
+			state.scenarios ??= [];
+			if (reopen) state.legacyRecheck = true;
+		}
+	}
 	if (action === "back" && state.status === "done" && state.workflow)
 		ensure(resolveExtensions().digest === state.extensionDigest, "Restore the workflow configuration before reopening");
 	validateRoles(state, stages);
@@ -256,7 +288,9 @@ function run([action, id, ...args], ticket, batch) {
 		});
 	}
 	const closed = state.status === "done";
-	const cwd = closed ? process.cwd() : taskDirectory(state, action === "handoff");
+	const missingTree = state.worktree && !existsSync(".work/trees/" + id);
+	const replaceTree = (action === "back" && missingTree) || (reopen && !state.worktree);
+	const cwd = closed || replaceTree || (legacy && missingTree) ? process.cwd() : taskDirectory(state, action === "handoff");
 	if (!closed && state.workflow && !start) ensure(resolveExtensions(cwd).digest === state.extensionDigest,
 		"Task tree extension inputs differ from the selected workflow");
 	let sha = closed ? state.revision : revision(cwd);
@@ -271,7 +305,7 @@ function run([action, id, ...args], ticket, batch) {
 		return saveCheck(file, state);
 	}
 	if (action === "handoff") return console.log(JSON.stringify(handoff(state, sha, cwd, args)));
-	const actor = {};
+	const actor = restart ? { legacy: { reason: legacy, action: reopen ? "reverify" : "resume" } } : {};
 	if (action === "event") {
 		const event = clientEvent(state, sha, args);
 		if (!event) return console.log("Already recorded");
@@ -283,7 +317,8 @@ function run([action, id, ...args], ticket, batch) {
 		Object.assign(actor, { eventId: event.eventId, eventDigest: event.eventDigest });
 	}
 	if (action === "status") {
-		if (closed) {
+		if (legacy) console.log("Legacy · " + legacy + " · workflow " + (closed ? "reverify" : "resume") + " " + id + " Reason");
+		else if (closed) {
 			const issue = completionIssue(state);
 			ensure(!issue, issue);
 			cleanupTree(state);
@@ -529,14 +564,16 @@ function run([action, id, ...args], ticket, batch) {
 	const tmp = `${file}.${process.pid}`;
 	let rollback;
 	try {
-		if (start || closed) {
+		if (start || closed || restart || replaceTree) {
 			if (start) state.adoptionBaseline = readAdoption(process.cwd());
 			if (start) sweepTrees();
-			if (start ? isolate : state.worktree && !existsSync(".work/trees/" + id)) rollback = createTree(state);
+			if (start ? isolate : replaceTree || missingTree) rollback = createTree(state);
+			if (restart && state.worktree && !rollback)
+				console.log("Preserved task tree. Check for unmerged harness upgrades before verification.");
 			const directory = taskDirectory(state);
 			if (start && state.adoptionBaseline)
 				preserveChecks(state.adoptionBaseline, readAdoption(directory));
-			if (start && state.workflow) ensure(resolveExtensions(directory).digest === state.extensionDigest,
+			if ((start || restart) && state.workflow) ensure(resolveExtensions(directory).digest === state.extensionDigest,
 				"Commit workflow extensions before starting an isolated task");
 			if (start && compactSolo(state, stages)) state.scenarios = readScenarios(directory, id);
 			if (start && !state.scope?.includes("ui")) state.uiBaseline = inDirectory(directory, uiRevision);
@@ -551,6 +588,7 @@ function run([action, id, ...args], ticket, batch) {
 		}
 		if (["back", "block", "reclassify", "replan"].includes(action)) delete state.focused;
 		state.status = status;
+		if (status === "done") delete state.legacyRecheck;
 		if (!assignment) state.revision = sha;
 		state.next =
 			status === "done"

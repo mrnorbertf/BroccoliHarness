@@ -142,7 +142,8 @@ export function planFor(state, cwd, force = false) {
 	const { owned, full: ancestry } = attribution(cwd, state.verificationBase, state, comparison);
 	const files = comparison?.files;
 	let plan = selectChecks(project, files);
-	if (adopted) plan = full("Existing project native checks");
+	if (state.legacyRecheck) plan = full("Fresh verification of an existing historical outcome");
+	else if (adopted) plan = full("Existing project native checks");
 	else if (force || state.roles?.includes("release") || /^release(?:-|$)/.test(state.change))
 		plan = full("Explicit full or release verification");
 	else if (state.adaptive && state.inheritedPaths === null)
@@ -161,7 +162,9 @@ export function planFor(state, cwd, force = false) {
 	const inherited = implementation && (state.inheritedPaths
 		? implementation.every(file => state.inheritedPaths[file] === fingerprint(cwd, [file]))
 		: state.implementationBaseline && state.implementationBaseline === fingerprint(cwd, implementation));
-	const missingImplementation = implementation && declared && (!implementation.length || inherited);
+	// A delivered legacy outcome may already be in HEAD. Require a fresh
+	// passing scenario for declared application scopes even on an empty diff.
+	const missingImplementation = !state.legacyRecheck && implementation && declared && (!implementation.length || inherited);
 	// An existing checkpoint without scenarios keeps its previous contract.
 	const application = declared || (!inherited && implementation?.some(file => /^(apps|e2e|workspace)\//.test(file)));
 	if (state.scenarios && (state.scenarios.length || application)) plan.scenarios = state.scenarios;

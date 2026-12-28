@@ -5,7 +5,7 @@ Use Node.js 24.18 or newer, npm with npx, and Git on macOS or Linux. Work from a
 ## Guided installation
 
 ```sh
-npx --yes https://github.com/mrnorbertf/BroccoliHarness/releases/download/v0.9.0/broccoli-harness-0.9.0.tgz
+npx --yes https://github.com/mrnorbertf/BroccoliHarness/releases/download/v0.9.1/broccoli-harness-0.9.1.tgz
 ```
 
 In a terminal the bare command opens the wizard. Choose the current project or create a new directory. Move with the arrow keys, toggle components with Space and advance with Enter. Select the recommended bundle or search individual skills. Check the destination and selected components before installing. Escape or Ctrl+C cancels before confirmation. The npx flag accepts the package download only. Without a terminal, the bare command prints help.
@@ -17,7 +17,7 @@ Run the same command again in an installed project to change components. The wiz
 Use the absolute path to the downloaded archive. The `file:` prefix makes npx interpret it as a package. The first `--yes` accepts the local package. The second one accepts Broccoli defaults.
 
 ```sh
-npx --yes "file:$HOME/Downloads/broccoli-harness-0.9.0.tgz" init --yes
+npx --yes "file:$HOME/Downloads/broccoli-harness-0.9.1.tgz" init --yes
 ```
 
 Omit the second `--yes` for the existing-project wizard. Before a registry release, keep using the file path. The intended registry command after publication is `npx @broccoli/harness init`. Verify the package owner and version before switching to a registry.
@@ -25,7 +25,7 @@ Omit the second `--yes` for the existing-project wizard. Before a registry relea
 For several operations in the same terminal, use the following shorthand.
 
 ```sh
-broccoli() { npx --yes "file:$HOME/Downloads/broccoli-harness-0.9.0.tgz" "$@"; }
+broccoli() { npx --yes "file:$HOME/Downloads/broccoli-harness-0.9.1.tgz" "$@"; }
 broccoli init --dry-run
 broccoli init --agents codex,claude,cursor --profile recommended
 broccoli doctor
@@ -101,3 +101,18 @@ Use `broccoli uninstall --dry-run` and `broccoli uninstall --yes` to remove mana
 ## Build the archive
 
 In BroccoliHarness, run `pnpm install --frozen-lockfile` and `pnpm pack:cli`. The output under dist includes the reviewed template, built monitor and parser notices. The development package stays private. Verify the archive from outside the repository with an empty npm cache before releasing. Publishing requires a separate registry and license decision.
+
+
+## Upgrade with unfinished tasks
+
+For a managed upgrade from 0.9.0 to 0.9.1, pause workflow commands and background workers. Preview from the project directory with `broccoli update --resume-workflows --dry-run` and apply with `broccoli update --resume-workflows`. Active writers and managed-file conflicts stop the update. The installer preserves the checkpoints and records pre-upgrade acceptance gaps in the monitor.
+
+### Continue after migration
+
+Use the initiating checkout. Run `node .agents/scripts/workflow.mjs debt` or choose Acceptance debt in the monitor. The local snapshot pins checkpoint contents and roadmap rows. It does not supply a passing result. Unrelated work may start. Dependencies still require verified delivery. Keep the snapshot and original checkpoints together when restoring backups.
+
+- For unfinished work run `node .agents/scripts/workflow.mjs resume ID "Reason"` after resolving the blocker and closing outstanding assignments.
+- For a historical delivery run `node .agents/scripts/workflow.mjs reverify ID "Reason"`. UI work returns to design for current evidence. Research findings cannot certify implementation.
+- For a new task use `node .agents/scripts/workflow.mjs start ID adaptive "Goal"`.
+
+An existing task tree retains local files. Integrate the upgraded engine into that branch before verification. Resolve any conflicts with its owner. A missing tree can be replaced from the current committed base. An uncommitted installation will not propagate into new trees. Run `node .agents/scripts/workflow.mjs migrate` only for a manual installation without a previous snapshot. The managed installer already performs this step.

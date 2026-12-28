@@ -163,3 +163,26 @@ test("Promoting a project lesson preserves the core inventory", t => {
 	assert.match(read(".broccoli/knowledge/project.md"), /Validate timing/);
 	assert.match(upgrade(["--dry-run"]), /0 changes/);
 });
+
+test("0.9.0 checkpoint migration requires opt-in to resume and never replaces task state", t => {
+	const { read, put, path, before, save, upgrade } = pilot(t);
+	before.version = "0.9.0";
+	put(".agents/VERSION", "0.9.0\n");
+	before.files[".agents/VERSION"] = hash(read(".agents/VERSION"));
+	save();
+	const task = ".work/continued.yaml";
+	const checkpoint = "version: 1\nchange: continued\nstatus: blocked\nhistory: []\ngraph: &shared {nodes: 4}\nartifacts: {graph: *shared}\n";
+	const snapshot = ".work/legacy-acceptance.json";
+	put(task, checkpoint);
+	assert.match(upgrade([], 1), /Unfinished workflow/);
+	put(".work/continued.writer", "busy");
+	assert.match(upgrade(["--resume-workflows"], 1), /Busy workflow/);
+	rmSync(path(".work/continued.writer"));
+	assert.match(upgrade(["--dry-run", "--resume-workflows"]), /Preview[\s\S]*legacy-acceptance.json/);
+	assert.ok(!existsSync(path(snapshot)));
+	assert.match(upgrade(["--resume-workflows"]), /Upgrade 0.9.0 → 0.9.1/);
+	assert.equal(read(task), checkpoint);
+	assert.deepEqual(JSON.parse(read(snapshot)).entries.map(({id, status}) => ({id, status})),
+		[{id: "continued", status: "blocked"}]);
+	assert.match(upgrade(["--dry-run"]), /0 changes/);
+});

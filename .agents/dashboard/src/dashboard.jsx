@@ -220,6 +220,7 @@ function TaskRail({
 	errors,
 	reset,
 	noMatch,
+	hasDebt,
 }) {
 	const [showFilters, setShowFilters] = useState(false);
 	return (
@@ -274,6 +275,7 @@ function TaskRail({
 						active: "In progress",
 						blocked: "Blocked",
 						done: "Done",
+						...((hasDebt || filter === "debt") && { debt: "Acceptance debt" }),
 					}}
 					value={filter}
 					onChange={setFilter}
@@ -282,15 +284,17 @@ function TaskRail({
 			<ReadErrors errors={errors} />
 			{noMatch && <EmptySearch reset={reset} />}
 			<nav aria-label="Tasks">
-				{["Open", "Completed"].map((group) => {
-					const rows = tasks.filter(
-						(task) => (task.status === "done") === (group === "Completed"),
-					);
+				{[
+					["Open", task => !task.acceptanceDebt && task.status !== "done"],
+					["Completed", task => task.status === "done" && !task.acceptanceDebt],
+					["Acceptance debt", task => Boolean(task.acceptanceDebt)],
+				].map(([group, includes]) => {
+					const rows = tasks.filter(includes);
 					if (!rows.length) return null;
 					return (
 						<div className="group" key={group}>
 							<h2>{group}</h2>
-							{rows.map(({ id, status, goal }) => (
+							{rows.map(({ id, status, goal, acceptanceDebt }) => (
 								<a
 									key={id}
 									className={"link " + status}
@@ -311,6 +315,7 @@ function TaskRail({
 									<span>
 										<span className="sr-only">{statusNames[status]} </span>
 										{goal}
+										{acceptanceDebt && <span className="debt-reason">{acceptanceDebt}</span>}
 									</span>
 								</a>
 							))}
@@ -474,10 +479,13 @@ function VerificationTiming({ run, timing }) {
 }
 
 function Workflow({ task, now }) {
+	const stage = task.needsReverification && task.stages.some(stage => stage.name === "verify")
+		? "verify"
+		: task.stage;
 	const active =
 		task.status === "done"
 			? task.stages.length
-			: task.stages.findIndex((s) => s.name === task.stage);
+			: task.stages.findIndex((s) => s.name === stage);
 	return (
 		<ol aria-label="Stages">
 			{task.stages.map(({ name, role, participants }, i) => {
@@ -505,7 +513,7 @@ function Workflow({ task, now }) {
 						{name === "verify" && task.timing?.latest && (
 							<VerificationTiming run={task.timing.latest} timing={task.timing} />
 						)}
-						{state === "blocked" && (
+						{state === "blocked" && !task.needsReverification && (
 							<p className="hint hold">
 								{task.events.find((e) => !e.codex)?.result}
 							</p>
@@ -543,6 +551,12 @@ function Detail({ task, now }) {
 					</span>
 				)}
 			</div>
+			{task.acceptanceDebt && (
+				<section className="acceptance-debt" aria-labelledby="acceptance-debt-title">
+					<h2 id="acceptance-debt-title">Acceptance debt</h2>
+					<p>{task.acceptanceDebt}</p>
+				</section>
+			)}
 			<div className="titlebar">
 				<Button aria-pressed={!activity} onClick={() => setActivity(false)}>
 					Workflow
@@ -692,7 +706,7 @@ function App() {
 	const query = search.toLowerCase().trim();
 	const tasks = (snapshot?.tasks ?? []).filter(
 		(task) =>
-			(filter === "all" || task.status === filter) &&
+			(filter === "all" || (filter === "debt" ? task.acceptanceDebt : task.status === filter)) &&
 			(task.id + " " + task.goal).toLowerCase().includes(query),
 	);
 	const current = tasks.find((task) => task.id === selection) ?? tasks[0];
@@ -713,6 +727,7 @@ function App() {
 		>
 			<TaskRail
 				tasks={tasks}
+				hasDebt={snapshot?.tasks.some(task => task.acceptanceDebt)}
 				selected={current?.id}
 				pick={selectTask}
 				search={search}

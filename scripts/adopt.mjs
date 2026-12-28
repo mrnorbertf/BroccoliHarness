@@ -2,7 +2,7 @@ import { selectSkills } from "./components.mjs";
 import { createHash } from "node:crypto";
 import { lstatSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { apply, checkIdle, local, manifestPath, previous, upgrade } from "./upgrade.mjs";
+import { apply, checkIdle, local, manifestPath, planHistoryMigration, previous, upgrade } from "./upgrade.mjs";
 
 const inventory = ".broccoli/install.json";
 const adapter = ".broccoli/adoption.json";
@@ -129,9 +129,9 @@ function guidance(roadmap, profile) {
 		"Respect the existing toolchain and permission boundaries. Do not start paid or remote operations without permission.", end].join("\n");
 }
 
-function save(root, changes, action, dryRun, validate) {
+function save(root, changes, action, dryRun, validate, migration) {
 	if (exists(root, ".broccoli-upgrade")) throw Error("Resolve interrupted upgrade in .broccoli-upgrade first");
-	if (changes.length && !dryRun) apply(root, changes, validate);
+	if (changes.length && !dryRun) apply(root, changes, validate, migration);
 	console.log((dryRun ? "Preview " : "") + action + " · " + changes.length + " changes");
 	if (dryRun) for (const item of changes) console.log(item.path);
 }
@@ -147,14 +147,14 @@ export function installed(root) {
 	return {data,raw};
 }
 
-export function manage(source, root, action, options) {
+export async function manage(source, root, action, options) {
 	const version = JSON.parse(read(source,"package.json")).version;
 	const prior = installed(root);
 	const generated = local(root,manifestPath);
 	if (generated && prior) throw Error("Conflicting Broccoli inventories");
 	if (generated) {
 		if (options.engine === false) throw Error("Generated applications use workflow scripts. Use create --no-engine for a standalone starter.");
-		if (action === "update") return upgrade(source,version,root,options.dryRun,options.skills);
+		if (action === "update") return upgrade(source,version,root,options.dryRun,options.skills,options.resume);
 		const state = previous(root,version,generated);
 		const changes = Object.entries(state.files).map(([path,hash]) => {
 			const old = local(root,path);
@@ -176,6 +176,9 @@ export function manage(source, root, action, options) {
 	const roadmap = old?.roadmap ?? (local(root,"ROADMAP.md") ? ".broccoli/ROADMAP.md" : "ROADMAP.md");
 	const removing = action === "uninstall";
 	const files = payload(source,config,roadmap);
+	const migration = action === "update"
+		? await planHistoryMigration(source, root, hadEngine && engine ? old.version : undefined, version, options.resume)
+		: undefined;
 	const changes = [], hashes = {}, blocks = {};
 	const conflict = path => { throw Error("Managed file conflict. No files written: " + path); };
 	const queue = (path, before, body) => {
@@ -258,6 +261,7 @@ export function manage(source, root, action, options) {
 		if (configured.version !== 1 || !Array.isArray(configured.checks)) throw Error("Invalid " + adapter);
 		info.checks = configured.checks;
 	}
+	if (migration?.change) changes.unshift(migration.change);
 	queue(inventory,prior?.raw,removing ? undefined : serialize({format:1,version,...config,roadmap,files:hashes,blocks,seeded}));
 	if (action === "doctor" || (old && action === "init")) {
 		if (changes.length) throw Error("Installed version differs. Run broccoli update");
@@ -265,7 +269,7 @@ export function manage(source, root, action, options) {
 	} else save(root,changes,action,options.dryRun,removing || !engine ? undefined : () => {
 		prepareRuntime(source,{...config,roadmap});
 		options.validate();
-	});
+	}, migration);
 	if (!removing) {
 		console.log("Workflow · " + (engine ? "enabled" : "disabled") + " · Skills · " + (config.skills ?? "recommended"));
 		if (!engine) return;

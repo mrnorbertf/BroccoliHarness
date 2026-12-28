@@ -108,7 +108,7 @@ export function clientEvent(state, revision, args) {
 export function withWriter(args, run) {
 	const [action, id] = args;
 	if (!id || !/^[a-z][a-z0-9-]{0,62}$/.test(id) ||
-		!["start", "event", "replan", "work", "finish", "cancel", "block", "resume", "back",
+		!["start", "event", "replan", "work", "finish", "cancel", "block", "resume", "reverify", "back",
 			"reclassify", "pass", "verify", "focused", "observe", "merge"].includes(action)) return run(args);
 	mkdirSync(".work", { recursive: true });
 	if (pooled()) return withCapacity(args, run);

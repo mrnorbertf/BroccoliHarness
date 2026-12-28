@@ -5,6 +5,7 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { parse } from "yaml";
+import { pathToFileURL } from "node:url";
 
 export const manifestPath = ".agents/managed.json";
 const versionPath = ".agents/VERSION";
@@ -41,16 +42,32 @@ export function local(root, path) {
 	return readFileSync(file);
 }
 
-export function checkIdle(root) {
+export function checkIdle(root, allowUnfinished = false) {
 	const work = join(root, ".work");
 	const info = stat(work);
 	if (!info) return;
 	if (!info.isDirectory()) throw new Error("Unsafe .work directory");
 	for (const file of readdirSync(work)) {
 		if (file.endsWith(".writer")) throw new Error("Busy workflow: " + file);
+		if (file.endsWith(".writer.sqlite")) {
+			for (const suffix of ["", "-journal", "-wal", "-shm"]) {
+				const item = stat(join(work, file + suffix));
+				if (item && (!item.isFile() || item.nlink !== 1)) throw new Error("Unsafe writer database: " + file + suffix);
+			}
+			const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
+			const db = new DatabaseSync(join(work, file), { timeout: 0 });
+			try {
+				db.exec("BEGIN IMMEDIATE");
+			} catch (error) {
+				throw new Error("Busy workflow: " + file, { cause: error });
+			} finally {
+				db.close();
+			}
+		}
 		if (!/^[a-z][a-z0-9-]{0,62}\.yaml$/.test(file)) continue;
-		const state = parse(local(root, ".work/" + file).toString(), { maxAliasCount: 0 });
-		if (state?.status !== "done") throw new Error("Unfinished workflow: " + file);
+		const state = parse(local(root, ".work/" + file).toString(), { maxAliasCount: 100 });
+		if (!["active", "blocked", "done"].includes(state?.status)) throw new Error("Invalid workflow: " + file);
+		if (!allowUnfinished && state.status !== "done") throw new Error("Unfinished workflow: " + file);
 	}
 }
 
@@ -78,15 +95,16 @@ export function previous(root, version, raw) {
 
 // Keep the old bytes on the target filesystem until the manifest is installed
 // last. An interrupted update leaves the lock and backups for manual recovery.
-export function apply(root, changes, validate) {
+export function apply(root, changes, validate, migration) {
 	const journal = join(root, lock);
 	mkdirSync(journal, { mode: 0o700 });
 	const applied = [], dirs = [];
 	let cleanup = true;
 	try {
 		writeFileSync(join(journal, "paths.json"), JSON.stringify(changes.map(c => c.path)));
-		checkIdle(root);
-		for (const [i, { path, old, body }] of changes.entries()) {
+		checkIdle(root, migration?.allowUnfinished);
+		if (migration?.check) migration.check();
+		for (const [i, { path, old, body, mode }] of changes.entries()) {
 			const dest = join(root, path);
 			const backup = join(journal, String(i));
 			const current = local(root, path);
@@ -102,10 +120,10 @@ export function apply(root, changes, validate) {
 			const entry = { dest, backup, old, path };
 			applied.push(entry);
 			if (body !== undefined) {
-				const mode = old ? stat(backup).mode & 0o777 : undefined;
-				writeFileSync(dest, body, { flag: "wx", mode });
+				const permissions = old ? stat(backup).mode & 0o777 : mode;
+				writeFileSync(dest, body, { flag: "wx", mode: permissions });
 				entry.written = Buffer.from(body);
-				if (mode !== undefined) chmodSync(dest, mode);
+				if (permissions !== undefined) chmodSync(dest, permissions);
 			}
 		}
 		validate?.();
@@ -140,13 +158,32 @@ export function apply(root, changes, validate) {
 	}
 }
 
-export function upgrade(source, version, target, dryRun, choice) {
+export async function planHistoryMigration(source, root, from, to, resume) {
+	const eligible = from === "0.9.0" && to === "0.9.1";
+	if (resume && !eligible) throw new Error("--resume-workflows requires a 0.9.0 to 0.9.1 workflow upgrade");
+	if (!eligible) return;
+	checkIdle(root, resume);
+	const { legacyBytes } = await import(pathToFileURL(join(source, ".agents/scripts/legacy.mjs")));
+	const path = ".work/legacy-acceptance.json";
+	if (local(root, path)) throw new Error("Legacy history already captured. Resolve " + path + " before upgrading.");
+	const body = legacyBytes(root);
+	return {
+		allowUnfinished: resume,
+		change: { path, body, mode: 0o600 },
+		check() {
+			if (legacyBytes(root) !== body) throw new Error("Workflow history changed during upgrade. Retry with workflows idle.");
+		},
+	};
+}
+
+export async function upgrade(source, version, target, dryRun, choice, resume) {
 	const root = resolve(target);
 	if (!stat(root)?.isDirectory()) throw new Error("Expected an existing project directory");
 	if (stat(join(root, lock))) throw new Error("Check unfinished upgrade in " + join(root, lock));
-	checkIdle(root);
 	const raw = local(root, manifestPath);
 	const prior = previous(root, version, raw);
+	const migration = await planHistoryMigration(source, root, prior.version, version, resume);
+	if (!migration) checkIdle(root, true);
 	const files = new Map();
 	for (const path of readFileSync(join(source, "templates/files.txt"), "utf8").trim().split("\n")) {
 		if (!core(path)) continue;
@@ -174,7 +211,11 @@ export function upgrade(source, version, target, dryRun, choice) {
 		changes.push({ path, old, body });
 	}
 	if (conflicts.length) throw new Error("Managed file conflicts. No files written:\n" + conflicts.join("\n"));
-	if (changes.length && !dryRun) apply(root, changes);
+	if (migration?.change) changes.unshift(migration.change);
+	if (changes.length) {
+		if (!migration) checkIdle(root);
+		if (!dryRun) apply(root, changes, undefined, migration);
+	}
 	console.log(`${dryRun ? "Preview" : "Upgrade"} ${prior.version} → ${version} · ${changes.length} changes`);
 	for (const { path, old, body } of changes)
 		console.log(!old ? "add" : body ? "update" : "remove", path);

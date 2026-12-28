@@ -281,6 +281,53 @@ export async function verifyDashboard(cwd) {
 		const earlier = page.getByRole("region", { name: "Activity" }).getByText("Verification timing · 2s", { exact: true });
 		await earlier.press("Space");
 		await expect(page.getByRole("list", { name: "Verification steps" })).toContainText("Failed");
+		const { captureLegacy } = await import(
+			pathToFileURL(join(cwd, ".agents/scripts/legacy.mjs"))
+		);
+		const revision = "e".repeat(40);
+		const timestamp = new Date().toISOString();
+		writeFileSync(".work/legacy-report.yaml", stringify({
+			version: 1, change: "legacy-report", goal: "Historical report with incomplete visual review",
+			route: "feature", mode: "solo", stage: "deliver", status: "done", revision, scope: ["ui"],
+			history: [
+				{ at: timestamp, stage: "verify", action: "verify", status: "active", revision,
+					result: "Original test run passed", verification: {
+						level: "full", steps: [{ name: "Checks", status: "passed" }],
+					} },
+				{ at: timestamp, stage: "deliver", action: "pass", status: "done", revision,
+					result: "Delivered by earlier workflow" },
+			],
+		}));
+		captureLegacy();
+		run("start", "current-task", "feature", "Current project");
+		for (const width of [390, 1280]) {
+			await page.setViewportSize({ width, height: 844 });
+			if (width === 390) await picker.press("Enter");
+			const nav = page.getByRole("navigation", { name: "Tasks" });
+			await expect(nav.getByRole("heading", { name: "Acceptance debt" })).toBeVisible();
+			const debt = page.getByRole("radio", { name: "Acceptance debt" });
+			if (!(await debt.count())) await filter.press("Enter");
+			await all.focus();
+			for (let step = 0; step < 4; step++) await page.keyboard.press("ArrowRight");
+			await expect(debt).toBeFocused();
+			await expect(debt).toBeChecked();
+			await expect(nav.getByRole("link", { name: /Current project/ })).toHaveCount(0);
+			const historical = nav.getByRole("link", { name: /Historical report/ });
+			await expect(historical).toContainText("Missing visual review");
+			await historical.press("Enter");
+			await expect(page.getByRole("region", { name: "Acceptance debt" })).toContainText("Missing visual review");
+			await expect(page.getByRole("list", { name: "Stages" })
+				.locator("[aria-current=step]")).toContainText("Blocked Verification");
+			if (width === 390) await expect(picker).toBeFocused();
+			await fits(width);
+			if (width === 390) await picker.press("Enter");
+			await search.fill("unknown task");
+			await expect(page.getByText("No matching tasks")).toBeVisible();
+			await page.getByRole("button", { name: "Reset filters" }).press("Enter");
+			await expect(all).toBeChecked();
+			await expect(search).toBeFocused();
+		}
+
 		assert.deepEqual(errors, []);
 		console.log("Dashboard OK · live updates, keyboard, mobile, recovery");
 	} finally {
