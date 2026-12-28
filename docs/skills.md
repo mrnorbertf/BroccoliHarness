@@ -70,11 +70,11 @@ The adaptations retain source methods. The antialgorithm generators and option h
 
 **Task monitor pilot.** In a tutorial model, let a reader disconnect. While the monitor retains the last snapshot, the server blocks the example task. On reconnection, show the reason for the block. The live dashboard always displays the current task and connection state. [Monitor design guide](../.agents/dashboard/DESIGN.md)
 
-Compare the diagram with short written instructions. Ask whether the data is current and what changes on reconnection. Measure time and mistakes. Keep the interactive version if it improves speed or accuracy while preserving accessibility. Check keyboard, focus and reduced motion at 390 and 1440 px. Use the [browser test](../tests/dashboard.browser.mjs) to confirm expected behavior.
+Compare the diagram with short written instructions. Ask whether the data is current and what changes on reconnection. Measure time and mistakes. Keep the interactive version if it improves speed or accuracy while preserving accessibility. Check keyboard, focus and reduced motion at 390 and 1440 px. Use the [browser test](../.agents/cli/tests/browser/dashboard.rs) to confirm expected behavior.
 
 ### Verification
 
-The three creative SKILL.md files and licenses were checked against pinned GitHub sources. In a disposable product, `--scope creative,landing,visualize` yielded three local skills and UI rules at design. [Tests](../tests/skills.test.mjs) cover independent scope selection, required `--ds`, deduplication and root source updates. Reader outcomes still need measurement.
+The three creative SKILL.md files and licenses were checked against pinned GitHub sources. In a disposable product, `--scope creative,landing,visualize` yielded three local skills and UI rules at design. [Tests](../.agents/cli/tests/project_contracts/routing.rs) cover independent scope selection, required `--ds`, deduplication and root source updates. Reader outcomes still need measurement.
 
 On December 20, 2026, original files and resources in 12 upstream directories were checked against GitHub. The directories contained Markdown, JSON and YAML. Install and command examples were read as text. The local adaptations require no upstream scripts, hooks, agents, Next.js rules or test dependencies. Review external resources at the pinned links.
 

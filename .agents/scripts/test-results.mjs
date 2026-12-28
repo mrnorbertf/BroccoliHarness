@@ -47,7 +47,7 @@ export function testResults(step, cwd, env, id) {
 	const rustNames = [];
 	let cargoPasses = 0;
 	if (kind === "cargo") {
-		args = [...args, "--", "--format", "pretty"];
+		args = [...args, ...(args.includes("--") ? [] : ["--"]), "--format", "pretty"];
 		delete childEnv.RUST_TEST_NOCAPTURE;
 	} else if (kind === "vitest") {
 		// Vitest's JSON reporter includes expected failures among passes.

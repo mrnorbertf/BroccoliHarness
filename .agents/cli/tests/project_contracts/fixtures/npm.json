@@ -1,0 +1,59 @@
+{
+  "packageManager": "npm@11.16.0",
+  "scripts": {
+    "check:ci": "node .agents/scripts/preflight.mjs --run check:ci:project",
+    "check:project": "node .agents/scripts/check-runner.mjs product check",
+    "check:ci:project": "node .agents/scripts/check-runner.mjs product ci",
+    "artifacts:validate": "validate",
+    "roadmap": "roadmap",
+    "plan": "plan",
+    "workflow": "workflow",
+    "test": "vitest run",
+    "build": "build",
+    "browser": "playwright test"
+  },
+  "broccoliChecks": {
+    "check": [
+      [
+        [
+          "test"
+        ]
+      ]
+    ],
+    "ci": [
+      [
+        [
+          "test"
+        ],
+        [
+          "build"
+        ]
+      ],
+      [
+        [
+          "browser"
+        ]
+      ]
+    ],
+    "reporters": {
+      "test": "vitest",
+      "browser": "playwright"
+    },
+    "focused": {
+      "web": [
+        "build"
+      ],
+      "browser": [
+        "browser"
+      ]
+    },
+    "quick": {
+      "web": [
+        "build"
+      ]
+    },
+    "requireUnset": [
+      "ONLY_FILE"
+    ]
+  }
+}

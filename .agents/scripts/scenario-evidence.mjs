@@ -75,7 +75,7 @@ export function matchScenarios(id, names, steps, manual) {
 	const rust = id.replaceAll("-", "_");
 	return (names.length ? names : [null]).map(name => {
 		const match = tests.find(({ test, suite }) => {
-			if (suite !== "Rust tests")
+			if (suite !== "Rust tests" && (test.startsWith("[") || !["Workspace tests", "Harness tests"].includes(suite)))
 				return test.startsWith(prefix) && (name ? test === prefix + name : test.slice(prefix.length).trim());
 			const [module, leaf] = test.split("::").slice(-2);
 			if (module !== rust || !leaf) return false;

@@ -11,7 +11,7 @@ pnpm install --frozen-lockfile
 pnpm workspace /absolute/path/to/project
 ```
 
-The command builds a separate UI, binds to 127.0.0.1 and prints a private URL. Supply a port as a second argument if needed. Open the complete URL locally and keep it private. Opening the page launches no agent. The service recognizes Broccoli 0.3.1, 0.4.x, 0.5.x, 0.6.x, 0.7.x and 0.8.x. Other versions are view-only. Use the repository's normal setup and ownership rules before starting a writer.
+The command builds a separate UI, binds to 127.0.0.1 and prints a private URL. Supply a port as a second argument if needed. Open the complete URL locally and keep it private. Opening the page launches no agent. The service recognizes Broccoli 0.3.1, 0.4.x, 0.5.x, 0.6.x, 0.7.x and 0.8.x with a legacy runner and 0.9.x with the native runner. Other versions are view-only. The Rust server uses the selected checkout’s workflow launcher and preserves the existing SQLite journal. Use the repository's normal setup and ownership rules before starting a writer.
 
 Agent runs need a signed-in local Codex client with app-server support. The launcher uses the absolute `CODEX_APP_RUNTIME_CLI_PATH` when present, otherwise `codex` on PATH. Set `BROCCOLI_CODEX_MODEL` to an available model if the client's default is unavailable. The provider may process project content and charge for use. Each attempt has a 30-minute timer. Billing limits and usage reporting belong to the provider.
 
@@ -45,11 +45,11 @@ Integration checks the current base, applies one patch at a time, imports the wo
 | Component | Responsibility |
 | --- | --- |
 | [UI](../workspace/src/workspace.jsx) | Monitor design tokens, accessible list and task detail, authenticated snapshots, reconnect and pending request retry |
-| [HTTP server](../workspace/server.mjs) | One trusted root, session token, host and origin checks, static assets and named JSON actions |
-| [Project reader](../workspace/project.mjs) | Roadmap order and dependencies, checkpoint history, Git fingerprints, project workflow commands and candidate patches |
-| [Coordinator](../workspace/service.mjs) | Queue, ownership, versions, attempts, discussion, verification and acceptance |
-| [Codex adapter](../workspace/codex.mjs) | Separate app-server per attempt, read-only or workspace-write sandbox, live steering, replies and interruption |
-| [Journal](../workspace/journal.mjs) | Private SQLite state, exclusive session lock, request IDs and outcomes scoped to the checkout and Git repository |
+| [HTTP server](../.agents/cli/src/workspace/server.rs) | One trusted root, session token, host and origin checks, static assets and named JSON actions |
+| [Project reader](../.agents/cli/src/workspace/project.rs) | Roadmap order and dependencies, checkpoint history, Git fingerprints, project workflow commands and candidate patches |
+| [Coordinator](../.agents/cli/src/workspace/service.rs) | Queue, ownership, versions, attempts, discussion, verification and acceptance |
+| [Codex adapter](../.agents/cli/src/workspace/codex.rs) | Separate app-server per attempt, read-only or workspace-write sandbox, live steering, replies and interruption |
+| [Journal](../.agents/cli/src/workspace/journal.rs) | Private SQLite state, exclusive session lock, request IDs and outcomes scoped to the checkout and Git repository |
 
 The browser removes the token from the URL and uses session storage. Closing a tab keeps the service running. Reopen the terminal URL to reconnect. The UI polls for snapshots. A repeated request ID returns its earlier outcome. An uncertain action requires inspection. A deliberate retry starts another attempt.
 
@@ -69,7 +69,7 @@ When independent review is required, use a separate reviewer to record review on
 
 ## Acceptance rehearsal
 
-The [roadmap](../ROADMAP.md) groups the original ten milestones into the single integrated change `monitor-opt-in`. Run `pnpm workspace:test`, then `pnpm workspace:build` and `node workspace/tests/ui.browser.mjs /absolute/path/to/project-with-playwright` with Chromium installed. The harness's `pnpm check:ci` separately exercises clean generation and the standalone dashboard.
+The [roadmap](../ROADMAP.md) groups the original ten milestones into the single integrated change `monitor-opt-in`. Run `pnpm workspace:test` for the Rust backend suite. Full `pnpm check:ci` also builds the client and tests Workspace and the standalone dashboard with the generated project’s pinned Chromium runtime.
 
 | Original milestones | Evidence |
 | --- | --- |

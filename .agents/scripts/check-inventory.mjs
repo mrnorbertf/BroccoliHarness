@@ -1,5 +1,5 @@
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
-import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { readAdoption } from "./adopted.mjs";
 
 const command = (name, file, ...args) => ({ name, file, args });
@@ -103,12 +103,19 @@ function assertProject(project) {
 
 const extraChecks = Symbol("pnpm checks");
 
-function fullBatches(project, textCheck, pkg) {
+const nativeSuite = (name, ...args) => ({ ...nativeTests, name, args: [...nativeTests.args, ...args] });
+const nativeWorkspace = [[nativeSuite("Workspace tests", "--bin", "broccoli", "workspace::")], workspace[1]];
+const usesNativeWorkspace = cwd => existsSync(join(cwd, ".agents/cli/src/workspace/mod.rs"));
+function fullBatches(project, textCheck, pkg, cwd) {
 	const product = project === "product";
-	const batches = {
-		check: [[[artifactGate(pkg)], ...(textCheck ? [textCheck] : [])],
-			product ? [...productChecks, ...rust, [web]] : [[harnessTests], [nativeTests], ...workspace]],
-		ci: product ? [[[dashboard], [webBuild], [apiBuild]], [[playwright]]] : [[[bootstrap]]],
+	const harness = !product && usesNativeWorkspace(cwd)
+        ? [[nativeSuite("Rust tests", "--test", "*")],
+           [nativeSuite("Harness tests", "--bin", "broccoli", "--", "--skip", "workspace::")], ...nativeWorkspace]
+        : [[harnessTests], [nativeTests], ...workspace];
+    const batches = {
+        check: [[[artifactGate(pkg)], ...(textCheck ? [textCheck] : [])],
+			product ? [...productChecks, ...rust, [web]] : harness],
+		ci: product ? [[[dashboard], [webBuild], [apiBuild]], [[playwright]]] : [[[usesNativeWorkspace(cwd) ? nativeSuite("Generated project and browser", "--test", "bootstrap", "--", "--ignored", "--nocapture") : bootstrap]]],
 	};
 	if (product) for (const mode of ["check", "ci"]) {
 		const scripts = pkg[extraChecks]?.[mode];
@@ -244,7 +251,7 @@ export function requiredFullChecks(project, cwd, env, pkg = productPackage(cwd))
 	const docs = documentation(cwd).length || filesFrom(env.BROCCOLI_DOC_FILES).some(file => file.endsWith(".md"));
 	if (project === "product" && pkg.packageManager?.startsWith("npm@"))
 		return npmBatches(pkg, "ci", [], env, docs ? [{ name: "Markdown" }] : null).flat(2).map(step => step.name);
-	const batches = fullBatches(project, docs ? [{ name: "Markdown" }] : null, pkg);
+	const batches = fullBatches(project, docs ? [{ name: "Markdown" }] : null, pkg, cwd);
 	return [...batches.check, ...batches.ci].flat(2).map(step => step.name);
 }
 
@@ -287,7 +294,7 @@ export function checkBatches(project, mode, groups, cwd, env) {
 	if (npm) return npmBatches(pkg, mode, groups, env, files.length ? textCheck : null);
 	const docs = [[artifactGate(pkg)], [roadmap], textCheck];
 	if (mode === "check" || mode === "ci")
-		return fullBatches(project, files.length ? textCheck : null, pkg)[mode];
+		return fullBatches(project, files.length ? textCheck : null, pkg, cwd)[mode];
 	if (mode === "quick") {
 		if (groups.some(group => !product || (group !== "web" && group !== "rust")))
 			throw new Error("Unknown quick check group");
@@ -303,7 +310,7 @@ export function checkBatches(project, mode, groups, cwd, env) {
 	if (mode !== "focused") throw new Error("Unknown check mode");
 	const available = product
 		? { docs, web: [[web]], rust, browser: [[webBuild], [apiBuild]] }
-		: { docs, workspace };
+		: { docs, workspace: usesNativeWorkspace(cwd) ? nativeWorkspace : workspace };
 	if (!groups.length || groups.some(group => !Object.hasOwn(available, group)))
 		throw new Error("Unknown or missing focused check group");
 	const lanes = [...new Set(groups)].flatMap(group => available[group]);

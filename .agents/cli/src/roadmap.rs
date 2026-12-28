@@ -733,6 +733,79 @@ fn integration_blockers<'a>(
     Ok(blocked)
 }
 
+#[cfg(harness_checkout)]
+pub(crate) fn workspace_items(root: &Path) -> Result<(String, Value)> {
+    let text = roadmap_source(root)?;
+    let items = read_items(root, &text, false, None)?;
+    let mut rows = serde_json::Map::new();
+    let mut cache = HashMap::new();
+    for (&id, item) in &items {
+        let mut waiting = item.waiting.clone().unwrap_or_default();
+        if matches!(item.section, Section::Next | Section::Now) {
+            waiting.extend(integration_blockers(root, item, &items, &mut cache)?);
+        }
+        let mut row = serde_json::json!({
+            "id": id,
+            "index": item.index,
+            "section": item.section.name(),
+            "title": item.title,
+            "after": item.after,
+            "waiting": waiting,
+        });
+        if let Some(issue) = &item.issue {
+            row["issue"] = serde_json::json!(issue);
+        }
+        if item.legacy {
+            row["legacy"] = Value::Bool(true);
+        }
+        rows.insert(id.to_owned(), row);
+    }
+    Ok((text, Value::Object(rows)))
+}
+
+#[cfg(harness_checkout)]
+pub(crate) fn workspace_replace(
+    root: &Path,
+    id: &str,
+    expected: &str,
+    next: &str,
+) -> Result<String> {
+    let file = roadmap_file(root)?;
+    let text = roadmap_source(root)?;
+    let items = read_items(root, &text, false, None)?;
+    let item = items
+        .get(id)
+        .filter(|item| item.section == Section::Now && item.title == expected)
+        .context("The roadmap changed. Reconcile the approved criterion.")?;
+    let next = next.trim();
+    ensure!(
+        !next.is_empty()
+            && !next.starts_with("(after ")
+            && !next.starts_with("(\u{043f}\u{043e}\u{0441}\u{043b}\u{0435} "),
+        "Keep dependencies separate from criteria."
+    );
+    let mut lines: Vec<String> = split_lines(&text).map(str::to_owned).collect();
+    if text.ends_with('\n') {
+        lines.push(String::new());
+    }
+    let prefix = lines[item.index]
+        .strip_suffix(expected)
+        .context("Unexpected roadmap entry")?;
+    static BREAKS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\r\n]+").unwrap());
+    let title = BREAKS.replace_all(next, " ").into_owned();
+    lines[item.index] = format!("{prefix}{title}");
+    let output = lines.join(if text.contains("\r\n") { "\r\n" } else { "\n" });
+    save_at(
+        root,
+        Movement {
+            file,
+            expected: text,
+            output,
+        },
+    )?;
+    Ok(title)
+}
+
 fn next<'a>(
     root: &Path,
     items: &'a Items<'a>,

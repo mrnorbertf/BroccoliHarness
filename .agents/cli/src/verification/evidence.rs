@@ -257,7 +257,12 @@ pub(super) fn scenarios(
         .map(|name| {
             let slug = name.map(rust_name);
             let matched = candidates.iter().find(|(step, test)| {
-                if step["name"] != "Rust tests" {
+                let cargo = match step["name"].as_str() {
+                    Some("Rust tests") => true,
+                    Some("Workspace tests" | "Harness tests") => !test.starts_with('['),
+                    _ => false,
+                };
+                if !cargo {
                     return test.strip_prefix(&prefix).is_some_and(|title| {
                         name.map_or_else(|| !title.trim().is_empty(), |name| name == title)
                     });

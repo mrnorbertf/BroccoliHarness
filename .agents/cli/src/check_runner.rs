@@ -158,9 +158,20 @@ fn playwright() -> Step {
     command("Playwright", "pnpm", &["exec", "playwright", "test"]).report(Reporter::Playwright)
 }
 
-fn workspace() -> Batch {
+fn native_suite(name: &str, args: &[&str]) -> Step {
+    let mut step = harness_native_tests();
+    step.name = name.to_owned();
+    step.args.extend(args.iter().map(|v| (*v).to_owned()));
+    step
+}
+
+fn workspace(native: bool) -> Batch {
     vec![
-        vec![command("Workspace tests", "pnpm", &["workspace:test"]).report(Reporter::Workspace)],
+        vec![if native {
+            native_suite("Workspace tests", &["--bin", "broccoli", "workspace::"])
+        } else {
+            command("Workspace tests", "pnpm", &["workspace:test"]).report(Reporter::Workspace)
+        }],
         vec![command("Workspace build", "pnpm", &["workspace:build"])],
     ]
 }
@@ -496,6 +507,7 @@ fn check_inventory(root: &Path, project: &str, mode: &str, groups: &[String]) ->
     );
     let product = project == "product";
     let pkg = if product { package(root)? } else { json!({}) };
+    let native = !product && root.join(".agents/cli/src/workspace/mod.rs").is_file();
     let external = if product {
         external_profile(root)?
     } else {
@@ -550,14 +562,24 @@ fn check_inventory(root: &Path, project: &str, mode: &str, groups: &[String]) ->
                 tests.push(vec![web()]);
                 tests
             } else {
-                let mut tests = vec![
+                let mut tests = if native {
                     vec![
-                        command("Harness tests", "node", &["--test", "tests/*.test.mjs"])
-                            .report(Reporter::Node),
-                    ],
-                    vec![harness_native_tests()],
-                ];
-                tests.extend(workspace());
+                        vec![native_suite(HARNESS_NATIVE_TESTS, &["--test", "*"])],
+                        vec![native_suite(
+                            "Harness tests",
+                            &["--bin", "broccoli", "--", "--skip", "workspace::"],
+                        )],
+                    ]
+                } else {
+                    vec![
+                        vec![
+                            command("Harness tests", "node", &["--test", "tests/*.test.mjs"])
+                                .report(Reporter::Node),
+                        ],
+                        vec![harness_native_tests()],
+                    ]
+                };
+                tests.extend(workspace(native));
                 tests
             };
             vec![first, tests]
@@ -569,6 +591,11 @@ fn check_inventory(root: &Path, project: &str, mode: &str, groups: &[String]) ->
             )]];
             builds.extend(browser_builds());
             vec![builds, vec![vec![playwright()]]]
+        } else if native {
+            vec![vec![vec![native_suite(
+                "Generated project and browser",
+                &["--test", "bootstrap", "--", "--ignored", "--nocapture"],
+            )]]]
         } else {
             vec![vec![vec![command(
                 "Generated project and browser",
@@ -632,7 +659,7 @@ fn check_inventory(root: &Path, project: &str, mode: &str, groups: &[String]) ->
             "web" if product => vec![vec![web()]],
             "rust" if product => rust(),
             "browser" if product => browser_builds(),
-            "workspace" if !product => workspace(),
+            "workspace" if !product => workspace(native),
             _ => bail!("Unknown or missing focused check group"),
         });
     }
@@ -717,6 +744,24 @@ fn evidence(step: &Step, root: &Path, scenario: Option<&str>) -> Result<Option<E
 
 fn command_for(step: &Step, root: &Path, evidence: Option<&Evidence>) -> Result<Command> {
     let mut cmd = Command::new(&step.file);
+    // Only the checkout's own release runner can opt the process fixtures
+    // into the executable that was just built by run.sh.
+    #[cfg(harness_checkout)]
+    if step.reporter == Some(Reporter::CargoRequired)
+        && matches!(
+            step.name.as_str(),
+            HARNESS_NATIVE_TESTS
+                | "Harness tests"
+                | "Workspace tests"
+                | "Generated project and browser"
+        )
+    {
+        let release = root.join("target/broccoli-cli/release/broccoli");
+        cmd.env_remove("BROCCOLI_TEST_RELEASE");
+        if env::current_exe()? == release {
+            cmd.env("BROCCOLI_TEST_RELEASE", "1");
+        }
+    }
     if evidence
         .is_none_or(|evidence| !matches!(evidence.kind, Reporter::Node | Reporter::Workspace))
     {
@@ -740,7 +785,10 @@ fn command_for(step: &Step, root: &Path, evidence: Option<&Evidence>) -> Result<
         };
         match evidence.kind {
             Reporter::Cargo | Reporter::CargoRequired => {
-                cmd.args(["--", "--format", "pretty"])
+                if !step.args.iter().any(|s| s == "--") {
+                    cmd.arg("--");
+                }
+                cmd.args(["--format", "pretty"])
                     .env_remove("RUST_TEST_NOCAPTURE");
             }
             Reporter::Vitest => {
@@ -1568,7 +1616,7 @@ pub(crate) fn required_standard(
     } else {
         names.push("Harness tests".to_owned());
         names.push(harness_native_tests().name);
-        names.extend(workspace().into_iter().flatten().map(|step| step.name));
+        names.extend(workspace(false).into_iter().flatten().map(|step| step.name));
         names.push("Generated project and browser".to_owned());
     }
     Ok(names)
@@ -1577,6 +1625,47 @@ pub(crate) fn required_standard(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn native_workspace_requires_four_disjoint_cargo_commands() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let marker = dir.path().join(".agents/cli/src/workspace/mod.rs");
+        fs::create_dir_all(marker.parent().unwrap())?;
+        fs::write(marker, "")?;
+        let mut checks = check_inventory(dir.path(), "harness", "check", &[])?;
+        checks.extend(check_inventory(dir.path(), "harness", "ci", &[])?);
+        let suites: Vec<_> = checks
+            .iter()
+            .flatten()
+            .flatten()
+            .filter(|s| s.reporter.is_some())
+            .collect();
+        assert_eq!(suites.len(), 4);
+        for (name, args) in [
+            ("Rust tests", &["--test", "*"][..]),
+            (
+                "Harness tests",
+                &["--bin", "broccoli", "--", "--skip", "workspace::"],
+            ),
+            ("Workspace tests", &["--bin", "broccoli", "workspace::"]),
+            (
+                "Generated project and browser",
+                &["--test", "bootstrap", "--", "--ignored", "--nocapture"],
+            ),
+        ] {
+            let suite = suites
+                .iter()
+                .find(|s| s.name == name)
+                .context("Missing Cargo command")?;
+            assert_eq!(suite.file, "cargo");
+            assert!(suite.reporter == Some(Reporter::CargoRequired));
+            assert_eq!(&suite.args[6..], args);
+            let proof = evidence(suite, dir.path(), None)?;
+            let command = command_for(suite, dir.path(), proof.as_ref())?;
+            assert_eq!(command.get_args().filter(|arg| *arg == "--").count(), 1);
+        }
+        Ok(())
+    }
 
     #[test]
     fn rejects_npm_scripts_that_reenter_the_migrated_runner() {

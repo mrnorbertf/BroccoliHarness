@@ -1,0 +1,174 @@
+use super::*;
+const NPM: &str = include_str!("fixtures/npm.json");
+#[test]
+fn pinned_npm_toolchain_and_declared_gates() {
+    let t = tempdir().unwrap();
+    let r = t.path();
+    put(r, "package.json", NPM);
+    exec(r, "npm", "#!/bin/sh\necho 11.16.0\n");
+    let inspect = || {
+        js(
+            r#"const {checkBatches,requiredFullChecks}=await import('./.agents/scripts/check-inventory.mjs');
+ const {preflight}=await import('./.agents/scripts/preflight.mjs');
+ const {standardProject}=await import('./.agents/scripts/verification-plan.mjs');
+ const pkg=JSON.parse(readInput(input+'/package.json'));
+ const full=env=>{try{return requiredFullChecks("product",input,env)}catch(e){return e.message}};
+ return [standardProject(pkg),preflight({cwd:input,env:{PATH:input}}).problems,full({}),full({ONLY_FILE:"x"}),checkBatches("product","focused",["web","browser"],input,{}).slice(-2)]"#,
+            json!(r),
+        )
+    };
+    let out = inspect();
+    assert_eq!(out[0], "product");
+    assert_eq!(out[1], json!([]));
+    assert_eq!(
+        out[2],
+        json!(["Artifacts", "Roadmap", "test", "build", "browser"])
+    );
+    assert!(out[3].as_str().unwrap().contains("unset"));
+    assert_eq!(out[4][0][0][0]["name"], "build");
+    assert_eq!(
+        out[4][1][0][0],
+        json!({"name":"browser","file":"npm","args":["run","browser","--"],"testRunner":"playwright"})
+    );
+    let mut pkg = json_file(r, "package.json");
+    pkg["packageManager"] = json!("npm@11.15.0");
+    pkg["broccoliChecks"]["ci"] = json!([[["unknown"]]]);
+    put(r, "package.json", &pkg.to_string());
+    let out = inspect();
+    assert!(out[1][0].as_str().unwrap().contains("11.15.0"));
+    assert!(out[2].as_str().unwrap().contains("Unknown npm check"));
+}
+#[test]
+fn npm_verification_rejects_omitted_gates_after_frozen_install() {
+    let t = tempdir().unwrap();
+    let r = t.path();
+    put(r, "package.json", NPM);
+    git(r, &["init", "-q"]);
+    git(r, &["add", "package.json"]);
+    git(r, &["commit", "-qm", "test"]);
+    let base = git(r, &["rev-parse", "HEAD"]);
+    let mut pkg = json_file(r, "package.json");
+    pkg["broccoliChecks"]["ci"] = json!([[["test"]]]);
+    put(r, "package.json", &pkg.to_string());
+    exec(r, "npm", include_str!("fixtures/npm.sh"));
+    let out = js(
+        r#"const {verifyCandidate}=await import('./.agents/scripts/verify-candidate.mjs');
+ process.chdir(input.cwd);const steps=[];const result=verifyCandidate({env:{...process.env,PATH:input.cwd+':'+process.env.PATH},state:{verificationBase:input.base},steps,revision:()=>"fixed",sha:"fixed"});return {steps,result}"#,
+        json!({"cwd":r,"base":base}),
+    );
+    assert_eq!(out["steps"][0]["name"], "Frozen install");
+    assert_eq!(out["result"]["kind"], "failed");
+    assert!(
+        out["result"]["detail"]
+            .as_str()
+            .unwrap()
+            .contains("build, browser")
+    );
+}
+#[test]
+fn rollback_preserves_bytes_and_concurrent_writes() {
+    use sha2::{Digest, Sha256};
+    let hash = |s: &str| json!(format!("{:x}", Sha256::digest(s)));
+    for concurrent in [false, true] {
+        let (_t, r) = project();
+        let manifest = ".agents/managed.json";
+        let mut before = json_file(&r, manifest);
+        let files = [
+            ".agents/workflows/feature.yaml",
+            ".agents/scripts/retired.mjs",
+        ];
+        for file in files {
+            put(&r, file, "previous release\n");
+            before["files"][file] = hash(&read(&r, file));
+        }
+        let fault = if concurrent {
+            r#"save(file,"concurrent");"#
+        } else {
+            before["version"] = json!("0.6.1");
+            put(&r, ".agents/VERSION", "0.6.1\n");
+            before["files"][".agents/VERSION"] = hash("0.6.1\n");
+            r#"throw Error("Injected failure");"#
+        };
+        put(&r, manifest, &before.to_string());
+        put(
+            &r,
+            "inject-failure.cjs",
+            &format!(
+                r#"const fs=require("node:fs"),save=fs.writeFileSync;
+ fs.writeFileSync=(file,...args)=>{{if(require("node:path").basename(file)==="managed.json") {fault} return save(file,...args);}};
+ require("node:module").syncBuiltinESMExports();"#
+            ),
+        );
+        let failure = checked(
+            Command::new("node")
+                .current_dir(repo())
+                .arg("--require")
+                .arg(r.join("inject-failure.cjs"))
+                .args(["scripts/broccoli.mjs", "upgrade"])
+                .arg(&r),
+            1,
+        );
+        for f in files {
+            assert_eq!(read(&r, f), "previous release\n");
+        }
+        assert_eq!(r.join(".broccoli-upgrade").exists(), concurrent);
+        if concurrent {
+            assert!(failure.contains("Concurrent change"));
+            assert_eq!(read(&r, manifest), "concurrent");
+        } else {
+            assert!(failure.contains("Injected failure"));
+            assert_eq!(read(&r, manifest), before.to_string());
+            assert_eq!(read(&r, ".agents/VERSION"), "0.6.1\n");
+        }
+    }
+}
+mod scenario_evidence {
+    use super::*;
+    #[test]
+    fn named_tests_cover_the_change() {
+        let t = tempdir().unwrap();
+        let r = t.path();
+        put(
+            r,
+            "tests/fixture.test.mjs",
+            include_str!("fixtures/sample.mjs"),
+        );
+        put(r,"package.json",&json!({"name":"fixture","scripts":{"artifacts:validate":"node --version","workspace:test":"node --version","workspace:build":"node --version"}}).to_string());
+        put(r, "pnpm-workspace.yaml", "verifyDepsBeforeRun: false\n");
+        exec(
+            r,
+            "cargo",
+            "#!/bin/sh\necho 'test sample::native_pass ... ok'\n",
+        );
+        let out = js(
+            r#"const {runChecks}=await import('./.agents/scripts/check-runner.mjs');
+ const {matchScenarios}=await import('./.agents/scripts/scenario-evidence.mjs');
+ const steps=[];const ok=await runChecks({cwd:input,env:{...process.env,PATH:input+':'+process.env.PATH,BROCCOLI_SCENARIO_ID:'sample'},project:'harness',mode:'check',onStep:s=>steps.push(s)});
+ return [ok,...['Rust tests','Harness tests'].map(name=>steps.find(s=>s.name===name)?.passedTests),...['sample','other'].map(id=>matchScenarios(id,['Native pass'],steps,[])[0].status)]"#,
+            json!(r),
+        );
+        assert_eq!(
+            out,
+            json!([
+                true,
+                ["sample::native_pass"],
+                ["[sample] Actual pass"],
+                "passed",
+                "missing"
+            ])
+        );
+    }
+}
+#[test]
+fn reject_reused_reviews_and_unobserved_verdicts() {
+    let result = js(
+        r#"const {validateRecord}=await import('./.agents/scripts/ui-review.mjs');
+ const {design,observations}=await import('./tests/ui-fixture.mjs');
+ const first=JSON.parse(design).surfaces[0];
+ return [['design',{surfaces:[first,first]}],['verify',{...observations,surfaces:[]}]].map(([stage,record])=>{
+ try{validateRecord(stage,JSON.stringify(record));return true}catch{return false}
+ })"#,
+        V::Null,
+    );
+    assert_eq!(result, json!([false, false]));
+}

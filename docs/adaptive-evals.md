@@ -33,7 +33,7 @@ In a separate Astra low run, a staged interruption left the medium adaptive task
 
 ## Model-free mode controls
 
-Run `node --test tests/adaptive-evals.test.mjs` to reproduce the planner-only matrix. It uses the same requests and declared routes, with the implementation file for lookup and both the implementation and intended test files for medium and complex. That broader medium scope reflects the planned test change and deliberately differs from the one-file cold live declaration. It exercises medium risk without adding artificial risk language to the brief. The complex task is high risk under every mode because of concurrent writes.
+Run `pnpm native:test --test runtime_contracts adaptive_evals` to reproduce the planner-only matrix. It uses the same requests and declared routes, with the implementation file for lookup and both the implementation and intended test files for medium and complex. That broader medium scope reflects the planned test change and deliberately differs from the one-file cold live declaration. It exercises medium risk without adding artificial risk language to the brief. The complex task is high risk under every mode because of concurrent writes.
 
 | Task | Automatic, three slots | Automatic, one slot | Required gates |
 | --- | --- | --- | --- |

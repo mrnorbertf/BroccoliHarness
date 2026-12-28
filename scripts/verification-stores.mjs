@@ -60,7 +60,7 @@ async function command(file, args, options) {
 	}
 }
 
-async function worker({ root, template, lane, identity, lock, snapshot, registry, env, edit }) {
+async function worker({ root, template, lane, identity, lock, snapshot, registry, env, edit, workspaceTests }) {
 	const directory = mkdtempSync(join(root, `${lane}-`));
 	const cwd = join(directory, "project");
 	const store = join(directory, "store");
@@ -95,7 +95,9 @@ async function worker({ root, template, lane, identity, lock, snapshot, registry
 			stages.build = (await command("pnpm", ["workspace:build"], {
 				cwd, env: { ...workerEnv, npm_config_store_dir: store, npm_config_offline: "true" },
 			})).ms;
-			result = await command(process.execPath, ["--test", "workspace/tests/codex.test.mjs", "workspace/tests/pipeline.test.mjs"], { cwd, env: workerEnv });
+			result = await command(workspaceTests,
+				["workspace::codex::tests::", "workspace::service::rust_workspace::browser_pipeline_"],
+				{ cwd, env: { ...workerEnv, BROCCOLI_PIPELINE_ROOT: cwd } });
 			bundle = bundleEvidence(join(cwd, "workspace/dist"));
 		} else {
 			result = await command("cargo", ["test", "--workspace", "--offline", "--locked"], { cwd, env: workerEnv });
@@ -136,7 +138,16 @@ function laneOptions({ root, revision, name, cargoHome, env, tool, workerId }) {
 	if (name === "pnpm") {
 		const template = stageSources(root, revision, ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml",
 			"workspace", ".agents/dashboard/src"], "harness");
-		return { root, template, lane: name, identity: [...workerId, process.version, tool("pnpm", ["--version"], template)],
+		const identity = [...workerId, process.version, tool("pnpm", ["--version"], template)];
+		// Build the pinned Rust test driver once outside both measured installs.
+		const source = stageSources(root, revision, [".agents/cli", ".agents/modules.yaml",
+			".agents/design.yaml", ".agents/strategies.json", ".agents/scripts/test-results.mjs"], "driver");
+		const events = tool("cargo", ["test", "--locked", "--offline", "--no-run", "--bin", "broccoli",
+			"--manifest-path", ".agents/cli/Cargo.toml", "--message-format=json"], source);
+		const workspaceTests = events.trim().split("\n").map(line => JSON.parse(line))
+			.find(event => event.profile?.test && event.target?.name === "broccoli" && event.executable)?.executable;
+		if (!workspaceTests) throw new Error("Missing Workspace test driver");
+		return { root, template, lane: name, identity, workspaceTests,
 			lock: readFileSync(join(template, "pnpm-lock.yaml")), env };
 	}
 	const template = join(stageSources(root, revision, ["templates/product/Cargo.toml", "templates/product/Cargo.lock",

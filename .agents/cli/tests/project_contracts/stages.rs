@@ -1,0 +1,273 @@
+use super::*;
+use std::io::Write;
+
+fn fixture() -> (tempfile::TempDir, std::path::PathBuf) {
+    let (temp, root) = project();
+    git(&root, &["init", "-b", "main"]);
+    git(&root, &["add", "."]);
+    git(&root, &["commit", "-m", "fixture"]);
+    (temp, root)
+}
+
+fn runtime(root: &Path, args: &[&str], responses: V) -> V {
+    js(
+        r#"
+        const { runtime } = await import("./.agents/scripts/stage-runtime.mjs");
+        const fs = await import("node:fs");
+        const path = await import("node:path");
+        process.chdir(input.root);
+        const seen = [];
+        let error = null;
+        try {
+            await runtime(input.args, async ({packet,cwd,write}) => {
+                seen.push({packet, write});
+                const response = (packet.probe ? input.responses.probe : undefined) ?? input.responses[packet.stage] ?? input.responses.default;
+                if (response?.error) throw new Error(response.error);
+                if (response?.copy) {
+                    const [source, target] = response.copy;
+                    fs.cpSync(path.join(cwd, source), path.join(cwd, target), {recursive:true});
+                }
+                for (const [file, body] of Object.entries(response?.write ?? {})) {
+                    fs.writeFileSync(path.join(cwd, file), body);
+                }
+                return {status:response?.status ?? "ready",summary:"Reviewed goal",
+                    artifacts:Object.keys(response?.write ?? {}),evidence:["fixture"]};
+            });
+        } catch (e) {
+            error = e.message;
+        }
+        return {seen,error};
+        "#,
+        json!({"root":root,"args":args,"responses":responses}),
+    )
+}
+
+fn seen(result: &V) -> &[V] {
+    result["seen"].as_array().unwrap().as_slice()
+}
+
+fn expect_error(result: &V, word: &str) {
+    assert!(
+        result["error"]
+            .as_str()
+            .is_some_and(|text| text.contains(word)),
+        "{result}"
+    );
+}
+
+#[test]
+fn reconstruct_the_next_stage() {
+    let (_temp, root) = fixture();
+    let result = runtime(
+        &root,
+        &[
+            "run",
+            "homepage",
+            "Build the homepage",
+            "--strategy",
+            "double",
+            "--probes",
+            "2",
+        ],
+        json!({
+            "discovery":{
+                "copy":["changes/project-health","changes/homepage"],
+                "write":{"brief.md":"Keyboard support"},
+            },
+            "default":{"status":"demo"},
+            "requirements":{"status":"ready"},
+            "probe":{"status":"ready"},
+            "design":{"status":"demo"},
+        }),
+    );
+    let events = seen(&result);
+    let stages: Vec<_> = events
+        .iter()
+        .map(|event| event["packet"]["stage"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        stages,
+        [
+            "discovery",
+            "requirements",
+            "requirements",
+            "requirements",
+            "design",
+            "design",
+            "design"
+        ]
+    );
+    for event in events {
+        let packet = &event["packet"];
+        let stage = packet["stage"].as_str().unwrap();
+        let probe = packet
+            .get("probe")
+            .is_some_and(|value| !value.is_null() && *value != false);
+        assert_eq!(event["write"], stage == "discovery");
+        if !probe {
+            assert_eq!(
+                packet["sandbox"],
+                if stage == "discovery" {
+                    "workspace-write"
+                } else {
+                    "read-only"
+                }
+            );
+        }
+        if stage != "discovery" {
+            assert_eq!(packet["artifacts"][0]["path"], "brief.md");
+            assert_eq!(packet["goal"], "Build the homepage");
+            if stage == "design" {
+                assert_eq!(
+                    packet["graph"]["path"],
+                    "graphify-out/changes/homepage/graph.json"
+                );
+            }
+            if probe {
+                assert_eq!(event["write"], false);
+            } else {
+                assert_eq!(packet["alternatives"].as_array().unwrap().len(), 2);
+            }
+        }
+    }
+    assert_eq!(state(&root, "homepage")["status"], "blocked");
+    let feedback = runtime(
+        &root,
+        &["card", "homepage", "--feedback", "continue"],
+        V::Null,
+    );
+    expect_error(&feedback, "only a task ID");
+    let after = state(&root, "homepage");
+    assert_eq!(after["status"], "blocked");
+    assert!(
+        after["roles"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("reviewer"))
+    );
+}
+
+#[test]
+fn reject_stale_work() {
+    let (_temp, root) = fixture();
+    let first = runtime(
+        &root,
+        &["run", "fix", "Fix typo in README", "--budget", "1"],
+        json!({
+            "default":{"write":{"brief.md":"one"}},
+        }),
+    );
+    expect_error(&first, "budget");
+    let file = root.join(".work/trees/fix/brief.md");
+    fs::OpenOptions::new()
+        .append(true)
+        .open(file)
+        .unwrap()
+        .write_all(b"two")
+        .unwrap();
+    let retry = runtime(&root, &["run", "fix"], V::Null);
+    expect_error(&retry, "Stale");
+    assert!(seen(&retry).is_empty());
+}
+
+#[test]
+fn stop_uncertain_dispatch() {
+    let (_temp, root) = fixture();
+    let first = runtime(
+        &root,
+        &["run", "retry", "Fix typo in README"],
+        json!({
+            "default":{"error":"transport"},
+        }),
+    );
+    expect_error(&first, "transport");
+    let retry = runtime(&root, &["run", "retry"], V::Null);
+    expect_error(&retry, "Uncertain dispatch");
+    assert!(seen(&retry).is_empty());
+}
+
+#[test]
+fn respect_a_stricter_implementation_role() {
+    let (_temp, root) = fixture();
+    let role = root.join(".codex/agents/implementer.toml");
+    fs::OpenOptions::new()
+        .append(true)
+        .open(role)
+        .unwrap()
+        .write_all(b"\nsandbox_mode = \"read-only\"\n")
+        .unwrap();
+    let result = runtime(
+        &root,
+        &["run", "restrict", "Fix typo in README"],
+        json!({"default":{"status":"blocked"}}),
+    );
+    let events = seen(&result);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["packet"]["stage"], "implement");
+    assert_eq!(events[0]["packet"]["sandbox"], "read-only");
+    assert_eq!(events[0]["write"], false);
+}
+
+#[test]
+fn dispatch_a_project_stage() {
+    let (_temp, root) = fixture();
+    put(
+        &root,
+        ".broccoli/config.yaml",
+        "version: 1\nscopes: [media]\nknowledge: [knowledge/project.md]\n",
+    );
+    let commands = [
+        "add role editor",
+        "add stage mediareview --owner editor",
+        "add skill film-timeline --scope media --stages mediareview",
+        "add workflow media-feature --scope media --insert mediareview --after design",
+        "inspect workflow media-feature",
+        "validate",
+    ];
+    let extension = js(
+        r#"const {extensionCLI}=await import("./.agents/scripts/extension-cli.mjs");
+        process.chdir(input.root);
+        for (const args of input.commands) extensionCLI(args.split(" "));
+        try { extensionCLI(["add","role"]); return null; } catch (e) { return e.message; }"#,
+        json!({"root":root,"commands":commands}),
+    );
+    assert!(extension.is_string());
+    git(&root, &["add", ".broccoli"]);
+    git(&root, &["commit", "-m", "extensions"]);
+    let result = runtime(
+        &root,
+        &[
+            "run",
+            "timeline",
+            "Build a title",
+            "--scope",
+            "media",
+            "--strategy",
+            "double",
+        ],
+        json!({"mediareview":{"status":"demo"}}),
+    );
+    let events = seen(&result);
+    let stages: Vec<_> = events
+        .iter()
+        .map(|event| event["packet"]["stage"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        stages,
+        ["discovery", "requirements", "design", "mediareview"]
+    );
+    let media = &events[3]["packet"];
+    assert_eq!(events[3]["write"], false);
+    assert_eq!(media["workflow"], "media-feature");
+    assert_eq!(media["roleGuide"], ".broccoli/roles/editor.toml");
+    assert!(
+        media["skills"]
+            .as_array()
+            .unwrap()
+            .contains(&json!(".broccoli/skills/film-timeline/SKILL.md"))
+    );
+    assert_eq!(
+        media["knowledge"],
+        json!([".broccoli/knowledge/project.md"])
+    );
+}

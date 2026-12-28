@@ -21,6 +21,8 @@ mod upgrade;
 mod verification;
 mod wizard;
 mod workflow;
+#[cfg(harness_checkout)]
+mod workspace;
 mod worktree;
 use anyhow::{Result, ensure};
 use std::{env, path::Path, process::ExitCode};
@@ -133,6 +135,8 @@ fn dispatch(args: Vec<String>) -> Result<u8> {
         {
             extensions(tail)?
         }
+        #[cfg(harness_checkout)]
+        "workspace" => workspace::run(tail)?,
         "dashboard-local" => dashboard::run(tail)?,
         "dashboard" => {
             ensure!(

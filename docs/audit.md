@@ -35,7 +35,7 @@ Use comparable runner and cache conditions for baseline and candidate. Record el
 
 ## Automated agent evaluations
 
-[Harness CI](../tests/agent-negative-evals.test.mjs) generates a temporary project, runs its workflow CLI and checks the saved task and roadmap. The disposable project's CI runs real Node tests with the shipped reporter. A separate harness probe tries unseen title inputs and compares review claims with the participants in the simulation. Solo developers have no extra steps.
+[Harness CI](../.agents/cli/tests/harness_flows/flows/evals.rs) generates a temporary project, runs its workflow CLI and checks the saved task and roadmap. The disposable project's CI runs real Node tests with the shipped reporter. A separate harness probe tries unseen title inputs and compares review claims with the participants in the simulation. Solo developers have no extra steps.
 
 | Trial | Observed CLI outcome | Independent observation |
 | --- | --- | --- |
