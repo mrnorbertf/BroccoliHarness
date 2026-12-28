@@ -159,8 +159,8 @@ export function apply(root, changes, validate, migration) {
 }
 
 export async function planHistoryMigration(source, root, from, to, resume) {
-	const eligible = from === "0.9.0" && to === "0.9.1";
-	if (resume && !eligible) throw new Error("--resume-workflows requires a 0.9.0 to 0.9.1 workflow upgrade");
+	const eligible = from === "0.9.0" && to === "0.9.2";
+	if (resume && !eligible) throw new Error("--resume-workflows requires a 0.9.0 to 0.9.2 workflow upgrade");
 	if (!eligible) return;
 	checkIdle(root, resume);
 	const { legacyBytes } = await import(pathToFileURL(join(source, ".agents/scripts/legacy.mjs")));

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.2
+
+- Run the locked Rust CLI by default in Harness and generated projects. Install Rust and Cargo before the first local build.
+- Move the Workspace server and Harness test suites to Rust. Preserve browser journeys, journal recovery and access checks.
+- Report elapsed and CPU time for quality gates. Keep direct upgrades from 0.9.0 with explicit workflow resume.
+
 ## 0.9.0
 
 - Launch the terminal installer with no arguments. Choose the workflow engine, React and Rust starter, and recommended or individual skills.

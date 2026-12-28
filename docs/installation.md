@@ -5,7 +5,7 @@ Use Node.js 24.18 or newer, npm with npx, and Git on macOS or Linux. Work from a
 ## Guided installation
 
 ```sh
-npx --yes https://github.com/mrnorbertf/BroccoliHarness/releases/download/v0.9.1/broccoli-harness-0.9.1.tgz
+npx --yes https://github.com/mrnorbertf/BroccoliHarness/releases/download/v0.9.2/broccoli-harness-0.9.2.tgz
 ```
 
 In a terminal the bare command opens the wizard. Choose the current project or create a new directory. Move with the arrow keys, toggle components with Space and advance with Enter. Select the recommended bundle or search individual skills. Check the destination and selected components before installing. Escape or Ctrl+C cancels before confirmation. The npx flag accepts the package download only. Without a terminal, the bare command prints help.
@@ -17,13 +17,13 @@ Run the same command again in an installed project to change components. The wiz
 From the project root, define this helper for the current shell. The examples below use it to run the same release as the wizard.
 
 ```sh
-broccoli() { npx --yes https://github.com/mrnorbertf/BroccoliHarness/releases/download/v0.9.1/broccoli-harness-0.9.1.tgz "$@"; }
+broccoli() { npx --yes https://github.com/mrnorbertf/BroccoliHarness/releases/download/v0.9.2/broccoli-harness-0.9.2.tgz "$@"; }
 broccoli init --dry-run
 ```
 
 Review the proposed files and detected checks. If no checks were detected, configure `.broccoli/adoption.json` after installation. For an npm project, see [check configuration](npm-adoption.md).
 
-Run `broccoli init` for interactive selection or `broccoli init --yes` to accept defaults. To use an archive you already downloaded, run `npx --yes "file:$HOME/Downloads/broccoli-harness-0.9.1.tgz" init --dry-run` and remove `--dry-run` when ready.
+Run `broccoli init` for interactive selection or `broccoli init --yes` to accept defaults. To use an archive you already downloaded, run `npx --yes "file:$HOME/Downloads/broccoli-harness-0.9.2.tgz" init --dry-run` and remove `--dry-run` when ready.
 
 To select specific agent integrations, install and inspect them with these commands.
 
@@ -106,7 +106,7 @@ In BroccoliHarness, run `pnpm install --frozen-lockfile` and `pnpm pack:cli`. Th
 
 ## Upgrade with unfinished tasks
 
-For a managed upgrade from 0.9.0 to 0.9.1, pause workflow commands and background workers. Preview from the project directory with `broccoli update --resume-workflows --dry-run` and apply with `broccoli update --resume-workflows`. Active writers and managed-file conflicts stop the update. The installer preserves the checkpoints and records pre-upgrade acceptance gaps in the monitor.
+For a managed upgrade from 0.9.0 to 0.9.2, pause workflow commands and background workers. Preview from the project directory with `broccoli update --resume-workflows --dry-run` and apply with `broccoli update --resume-workflows`. Active writers and managed-file conflicts stop the update. The installer preserves the checkpoints and records pre-upgrade acceptance gaps in the monitor.
 
 ### Continue after migration
 

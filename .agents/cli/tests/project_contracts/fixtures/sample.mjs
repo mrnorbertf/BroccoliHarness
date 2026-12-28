@@ -5,4 +5,3 @@
 		test.skip("[sample] Skipped", () => {});
 		test.todo("[sample] Todo");
 		test("[other] Unrelated", () => console.log("✔ [sample] Lookalike"));
-	

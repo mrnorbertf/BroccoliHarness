@@ -708,7 +708,7 @@ fn checkpoint_migration_requires_opt_in_and_preserves_task_state() {
     assert!(!f.project.join(snapshot).exists());
     assert!(
         f.upgrade(&["--resume-workflows"], 0)
-            .contains("Upgrade 0.9.0 → 0.9.1")
+            .contains("Upgrade 0.9.0 → 0.9.2")
     );
     assert_eq!(f.read(task), checkpoint);
     let snapshot: Value = serde_json::from_str(&f.read(snapshot)).unwrap();

@@ -10,8 +10,6 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Next
 
-- `rust-workspace` P1. Complete the Rust test migration, preserve JavaScript integration coverage, assess Workspace backend migration costs and compare full CI.
-
 - `repeat-product-outcomes` (after product-outcomes) P1. Balance repetitions across modes and cover more task sizes. Measure accepted outcomes, defects, false rejections and developer interventions alongside cost, elapsed time and effort.
 - `knowledge-ablation` (after repeat-product-outcomes) P1. Compare plain Codex, project knowledge alone through skills, guides and references, project knowledge plus workflow stages, and the full Harness under the same independent acceptance criteria.
 - `longitudinal-outcomes` (after repeat-product-outcomes, knowledge-ablation) P1. Run 10–20 related changes in each isolated comparison arm. Measure how earlier work affects later changes, regressions and the cost of follow-up work.
@@ -31,6 +29,7 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Done
 
+- `rust-workspace` P1. Port the Workspace backend and all remaining Harness and Workspace tests to Rust, preserve access and recovery contracts and compare full CI. · pnpm check:ci ✓ 2026-12-28
 - `quality-gate-performance` P0. Profile quality gates, set elapsed time and CPU budgets and detect regressions without dropping coverage. · pnpm check:ci ✓ 2026-12-28
 - `rust-first-standard` P0. Enforce Rust for backend, CLI, tooling and quality gates in the standard and generator. Document exceptions and assess adoption in existing projects. · pnpm check:ci ✓ 2026-12-28
 - `rust-test-runtime` P0. Migrate Harness tests to in-process Rust, retain process-level CLI coverage and enforce native tests in CI. Compare runtime and process counts. · pnpm check:ci ✓ 2026-12-28
