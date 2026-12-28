@@ -10,6 +10,10 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Next
 
+- `rust-first-standard` P0. Enforce Rust for backend, CLI, tooling and quality gates in the standard and generator. Document exceptions and assess adoption in existing projects.
+- `quality-gate-performance` P0. Profile quality gates, set elapsed time and CPU budgets and detect regressions without dropping coverage.
+- `rust-workspace` P1. Profile the Workspace backend and assess the costs and benefits of migrating it to Rust.
+
 - `repeat-product-outcomes` (after product-outcomes) P1. Balance repetitions across modes and cover more task sizes. Measure accepted outcomes, defects, false rejections and developer interventions alongside cost, elapsed time and effort.
 - `knowledge-ablation` (after repeat-product-outcomes) P1. Compare plain Codex, project knowledge alone through skills, guides and references, project knowledge plus workflow stages, and the full Harness under the same independent acceptance criteria.
 - `longitudinal-outcomes` (after repeat-product-outcomes, knowledge-ablation) P1. Run 10–20 related changes in each isolated comparison arm. Measure how earlier work affects later changes, regressions and the cost of follow-up work.
@@ -29,6 +33,7 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Done
 
+- `rust-test-runtime` P0. Migrate Harness tests to in-process Rust, retain process-level CLI coverage and enforce native tests in CI. Compare runtime and process counts. · pnpm check:ci ✓ 2026-12-28
 - `rust-default` Build the Rust CLI automatically on first use and after source changes. Keep explicit JavaScript rollback. · pnpm check:ci ✓ 2026-12-28
 - `rust-cli` Migrate the entire BroccoliHarness CLI to Rust with equivalent command behavior, workflow state and generated project compatibility. · pnpm check:ci ✓ 2026-12-28
 - `linked-artifacts` Replace OpenSpec with proposal, design and UX documents linked and verified by Graphify. · pnpm check:ci ✓ 2026-12-27
