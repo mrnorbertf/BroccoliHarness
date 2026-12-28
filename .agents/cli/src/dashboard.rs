@@ -193,6 +193,7 @@ fn verification_timing(event: &Value) -> Option<Value> {
                 "durationMs": duration(&step["durationMs"])?,
                 "status": status,
             });
+            crate::check_runner::copy_metrics(step, &mut value);
             if status == "reused"
                 && let Some(source) = step["sourceEvidence"]
                     .as_str()
@@ -799,13 +800,13 @@ mod tests {
     fn timing_filters_bad_steps_and_includes_reused_evidence() {
         let event = json!({"action":"verify","verification":{
             "level":"focused","durationMs":200,"reason":"fixture",
-            "steps":[{"name":"Artifacts","durationMs":0,"status":"reused","sourceEvidence":"run-example"},
+            "steps":[{"name":"Artifacts","durationMs":0,"cpuMs":13,"cpuBudgetMs":10,"status":"reused","sourceEvidence":"run-example"},
                      {"name":"invalid","durationMs":-1,"status":"failed"}]
         }});
         let result = verification_timing(&event).expect("timing");
         assert_eq!(
             result["steps"],
-            json!([{"name":"Artifacts","durationMs":0,"status":"reused","sourceEvidence":"run-example"}])
+            json!([{"name":"Artifacts","durationMs":0,"cpuMs":13,"cpuBudgetMs":10,"status":"reused","sourceEvidence":"run-example"}])
         );
     }
 }

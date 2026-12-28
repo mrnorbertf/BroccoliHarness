@@ -868,6 +868,7 @@ fn timing_rows(file: &Path, full: bool, reuse: &[Value]) -> Result<Vec<Value>> {
             matches!(status, "passed" | "failed"),
         ) {
             let mut clean = json!({"name":name,"durationMs":duration,"status":status});
+            crate::check_runner::copy_metrics(&row, &mut clean);
             if status == "failed"
                 && let Some(diagnostic) = row["diagnostic"].as_str()
             {
@@ -1865,7 +1866,10 @@ mod tests {
     fn report_rows_require_fresh_full_results_and_recognized_focused_reuse() -> Result<()> {
         let root = tempfile::tempdir()?;
         let file = root.path().join("timings");
-        let original = json!({"name":"Artifacts","status":"reused","durationMs":2,"sourceEvidence":"run-fixture"});
+        let fresh = json!({"name":"Harness tests","durationMs":2,"cpuMs":4,"status":"passed","elapsedBudgetMs":3,"cpuBudgetMs":6,"passedTests":["kept"]});
+        fs::write(&file, fresh.to_string())?;
+        assert_eq!(timing_rows(&file, true, &[])?, [fresh]);
+        let original = json!({"name":"Artifacts","status":"reused","durationMs":2,"cpuMs":4,"sourceEvidence":"run-fixture"});
         fs::write(&file, b"{\"name\":\"Artifacts\",\"status\":\"reused\"}\n")?;
         assert!(timing_rows(&file, true, std::slice::from_ref(&original)).is_err());
         assert!(timing_rows(&file, false, &[]).is_err());

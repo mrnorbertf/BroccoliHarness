@@ -42,6 +42,7 @@ struct Step {
     file: String,
     args: Vec<String>,
     reporter: Option<Reporter>,
+    budget: Option<(u64, u64)>,
     cheap: bool,
     markdown: Option<Vec<String>>,
 }
@@ -52,6 +53,7 @@ fn command(name: &str, file: &str, args: &[&str]) -> Step {
         file: file.to_owned(),
         args: args.iter().map(|arg| (*arg).to_owned()).collect(),
         reporter: None,
+        budget: None,
         cheap: false,
         markdown: None,
     }
@@ -582,6 +584,11 @@ fn check_inventory(root: &Path, project: &str, mode: &str, groups: &[String]) ->
             }
             batches.push(vec![lane]);
         }
+        if !product {
+            for step in batches.iter_mut().flatten().flatten() {
+                step.budget = harness_budget(&step.name);
+            }
+        }
         return Ok(batches);
     }
     if mode == "quick" {
@@ -972,6 +979,7 @@ fn passed_tests(evidence: &Evidence, observations: &OutputEvidence) -> Result<(V
 
 #[derive(Default)]
 struct Outcome {
+    cpu_ms: Option<u64>,
     passed: bool,
     diagnostic: Option<String>,
     tests: Vec<String>,
@@ -986,6 +994,84 @@ fn diagnostic(tail: &str) -> Option<String> {
         .collect::<Vec<_>>();
     let text = lines[lines.len().saturating_sub(8)..].join("\n");
     (!text.is_empty()).then(|| text.chars().take(1000).collect())
+}
+
+// Local reference budgets (elapsed ms, CPU ms). These are diagnostic only.
+// Apply to the Harness inventory, never to a product with a similar gate name.
+fn harness_budget(name: &str) -> Option<(u64, u64)> {
+    match name {
+        "Harness tests" => Some((240_000, 700_000)),
+        HARNESS_NATIVE_TESTS => Some((200_000, 400_000)),
+        "Workspace tests" => Some((170_000, 120_000)),
+        "Workspace build" => Some((25_000, 15_000)),
+        "Generated project and browser" => Some((150_000, 450_000)),
+        _ => None,
+    }
+}
+
+pub(crate) fn copy_metrics(source: &Value, target: &mut Value) {
+    for key in ["cpuMs", "elapsedBudgetMs", "cpuBudgetMs"] {
+        if let Some(ms) = source[key].as_u64().filter(|ms| *ms < 1 << 53) {
+            target[key] = json!(ms);
+        }
+    }
+}
+
+pub(crate) fn overruns(row: &Value) -> Vec<String> {
+    if row["status"] == "reused" {
+        return vec![];
+    }
+    [
+        ("elapsed", "durationMs", "elapsedBudgetMs"),
+        ("CPU", "cpuMs", "cpuBudgetMs"),
+    ]
+    .into_iter()
+    .filter_map(|(label, metric, budget)| {
+        let actual = row[metric].as_u64()?;
+        let limit = row[budget].as_u64()?;
+        (actual > limit).then(|| format!("{label} {actual} ms exceeds {limit} ms"))
+    })
+    .collect()
+}
+
+// A process-wide RUSAGE_CHILDREN delta would include siblings from other lanes.
+// Reap only the child we own and preserve the raw wait status (including signals).
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn wait_measured(
+    child: &mut std::process::Child,
+) -> io::Result<(std::process::ExitStatus, Option<u64>)> {
+    use std::os::unix::process::ExitStatusExt;
+    let mut status = 0;
+    let mut usage = std::mem::MaybeUninit::<libc::rusage>::uninit();
+    loop {
+        // SAFETY: both outputs are writable for the duration of the call.
+        let pid = unsafe {
+            libc::wait4(
+                child.id() as libc::pid_t,
+                &mut status,
+                0,
+                usage.as_mut_ptr(),
+            )
+        };
+        if pid > 0 {
+            // SAFETY: a successful wait4 initialized the resource usage.
+            let usage = unsafe { usage.assume_init() };
+            let micros = |time: libc::timeval| time.tv_sec as u64 * 1_000_000 + time.tv_usec as u64;
+            let cpu = (micros(usage.ru_utime) + micros(usage.ru_stime)) / 1000;
+            return Ok((std::process::ExitStatus::from_raw(status), Some(cpu)));
+        }
+        let error = io::Error::last_os_error();
+        if error.kind() != io::ErrorKind::Interrupted {
+            return Err(error);
+        }
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+fn wait_measured(
+    child: &mut std::process::Child,
+) -> io::Result<(std::process::ExitStatus, Option<u64>)> {
+    child.wait().map(|status| (status, None))
 }
 
 fn execute(
@@ -1035,7 +1121,7 @@ fn execute(
     };
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
-    let status = std::thread::scope(|scope| -> Result<_> {
+    let (status, cpu_ms) = std::thread::scope(|scope| -> Result<_> {
         let out = stdout.map(|stream| {
             scope.spawn(|| {
                 capture(
@@ -1060,7 +1146,7 @@ fn execute(
                 )
             })
         });
-        let status = child.wait()?;
+        let status = wait_measured(&mut child)?;
         for thread in out.into_iter().chain(err) {
             thread
                 .join()
@@ -1100,6 +1186,7 @@ fn execute(
         eprintln!("{failure}");
     }
     Ok(Outcome {
+        cpu_ms,
         passed,
         diagnostic: observed
             .failure
@@ -1150,15 +1237,28 @@ fn record(
     let mut timing = timing
         .lock()
         .map_err(|_| anyhow::anyhow!("Check timing lock failed"))?;
-    let Some(timing) = timing.as_mut() else {
+    if timing.is_none() && step.budget.is_none() {
         return Ok(());
-    };
+    }
     let name = if step.name == "Artifacts" {
         artifact_label(root)?
     } else {
         &step.name
     };
     let mut row = json!({"name": name,"durationMs":elapsed,"status": if outcome.passed {"passed"} else {"failed"}});
+    if let Some(cpu) = outcome.cpu_ms {
+        row["cpuMs"] = json!(cpu);
+    }
+    if let Some((wall, cpu)) = step.budget {
+        row["elapsedBudgetMs"] = json!(wall);
+        row["cpuBudgetMs"] = json!(cpu);
+        for warning in overruns(&row) {
+            eprintln!("Performance warning: {name} {warning}");
+        }
+    }
+    let Some(timing) = timing.as_mut() else {
+        return Ok(());
+    };
     if let Some(diagnostic) = &outcome.diagnostic {
         row["diagnostic"] = json!(diagnostic);
     }
@@ -1609,6 +1709,100 @@ mod tests {
             assert!(outcome.tests.is_empty());
             assert_eq!(outcome.diagnostic.as_deref(), diagnostic);
         }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod quality_gate_performance {
+    use super::*;
+
+    #[test]
+    fn attribute_parallel_gate_costs() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("checks.jsonl");
+        let timing = Mutex::new(Some(fs::File::create(&path)?));
+        // Each lane must observe its peer before exiting. Avoid relying on a
+        // wall-time ratio that changes with runner load.
+        let lane = |name, peer, code, work| {
+            let script = format!(
+                ": > {name}; for i in 1 2 3 4 5; do if test -f {peer}; then {work}; : > {name}.done; exit {code}; fi; sleep 0.1; done; exit 2"
+            );
+            vec![command(name, "sh", &["-c", &script])]
+        };
+        let batch = vec![
+            lane(
+                "one",
+                "two",
+                0,
+                "i=0; while test $i -lt 20000; do i=$((i+1)); done",
+            ),
+            lane("two", "one", 1, ":"),
+        ];
+        assert!(!run_batch(batch, dir.path(), &timing, None)?);
+        let rows: Vec<Value> = fs::read_to_string(path)?
+            .lines()
+            .map(serde_json::from_str)
+            .collect::<Result<_, _>>()?;
+        assert_eq!(rows.len(), 2);
+        for row in rows {
+            assert_eq!(
+                row["status"],
+                if row["name"] == "one" {
+                    "passed"
+                } else {
+                    "failed"
+                }
+            );
+            let name = row["name"].as_str().unwrap();
+            assert!(dir.path().join(format!("{name}.done")).exists());
+            assert!(row["durationMs"].is_u64());
+            if name == "one" && cfg!(any(target_os = "linux", target_os = "macos")) {
+                assert!(row["cpuMs"].as_u64().unwrap() > 0);
+            }
+            assert_eq!(
+                row["cpuMs"].is_u64(),
+                cfg!(any(target_os = "linux", target_os = "macos"))
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn detect_gate_budget_overruns() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let batches = check_inventory(dir.path(), "harness", "check", &[])?;
+        let step = batches
+            .iter()
+            .flatten()
+            .flatten()
+            .find(|s| s.name == "Harness tests")
+            .unwrap();
+        let (wall, cpu) = step.budget.unwrap();
+        let path = dir.path().join("timing");
+        let timing = Mutex::new(Some(fs::File::create(&path)?));
+        let outcome = Outcome {
+            passed: true,
+            cpu_ms: Some(cpu + 1),
+            tests: vec!["retained".into()],
+            diagnostic: None,
+        };
+        record(&timing, dir.path(), step, wall + 1, &outcome)?;
+        let actual: Value = serde_json::from_slice(&fs::read(path)?)?;
+        assert_eq!(actual["passedTests"], json!(["retained"]));
+        assert_eq!(actual["status"], "passed");
+        assert_eq!(overruns(&actual).len(), 2);
+        let mut row = json!({"name":step.name,"status":"passed","durationMs":wall,"cpuMs":cpu,"elapsedBudgetMs":wall,"cpuBudgetMs":cpu});
+        assert!(overruns(&row).is_empty());
+        row["durationMs"] = json!(wall + 1);
+        assert_eq!(
+            overruns(&row),
+            [format!("elapsed {} ms exceeds {} ms", wall + 1, wall)]
+        );
+        row["cpuMs"] = json!(cpu + 1);
+        assert_eq!(overruns(&row).len(), 2);
+        row["status"] = json!("reused");
+        assert!(overruns(&row).is_empty());
         Ok(())
     }
 }

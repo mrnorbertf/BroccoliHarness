@@ -535,6 +535,14 @@ fn timing(timing: &Value, lines: &mut Vec<String>) {
             continue;
         };
         let mut line = format!("- {} · {status} · {elapsed} ms", plain_text(name));
+        if status != "reused" {
+            if let Some(cpu) = duration(&step["cpuMs"]) {
+                line.push_str(&format!(" · CPU {cpu} ms"));
+            }
+            for warning in crate::check_runner::overruns(step) {
+                line.push_str(&format!(" · Performance warning: {warning}"));
+            }
+        }
         if status == "reused"
             && let Some(source) = step["sourceEvidence"]
                 .as_str()
@@ -945,5 +953,38 @@ mod tests {
         assert!(text.starts_with("Screenshot unavailable for shot-1."));
         assert!(text.find("### shot-2") < text.find("### shot-11"));
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod quality_gate_performance {
+    use super::*;
+    #[test]
+    fn preserve_historical_verification_evidence() {
+        let mut lines = Vec::new();
+        let mut row = serde_json::json!({"name":"Harness tests","status":"passed","durationMs":42});
+        let mut source = serde_json::json!({"cpuMs":13,"cpuBudgetMs":10,"elapsedBudgetMs":44});
+        crate::check_runner::copy_metrics(&source, &mut row);
+        timing(
+            &serde_json::json!({"level":"full","reason":"test","durationMs":50,"steps":[row,{"name":"Old","durationMs":12,"status":"passed"}]}),
+            &mut lines,
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.contains("Harness tests")
+                    && line.contains("CPU 13 ms exceeds 10 ms"))
+        );
+        assert!(lines.iter().any(|line| line == "- Old · passed · 12 ms"));
+        for bad in [
+            serde_json::json!(-1),
+            serde_json::json!(0.5),
+            serde_json::json!(1u64 << 53),
+        ] {
+            source["cpuMs"] = bad;
+            let mut clean = serde_json::json!({});
+            crate::check_runner::copy_metrics(&source, &mut clean);
+            assert!(clean.get("cpuMs").is_none());
+        }
     }
 }

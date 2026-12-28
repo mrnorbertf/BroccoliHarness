@@ -281,6 +281,24 @@ The helper separates tasks, base revisions, platforms, toolchains, root manifest
 
 The monitor and report show elapsed time, the selection reason and step results. Parallel steps overlap. Reused steps show their original cost. The API builds alongside the web client before Playwright starts, so the browser measurement excludes cold compilation. The roadmap distinguishes focused completion from full CI. A local `workflow merge` runs full CI on the final commit if acceptance was focused. For external merges require the full Check workflow on the proposed revision in repository settings. Release tasks use `--roles release` or `--full`.
 
+### Harness performance budgets
+
+The native Harness runner compares each fresh, expensive gate with the following initial local budgets. A value strictly above either limit emits a performance warning with the gate, observation and limit. Warnings leave the check status and acceptance evidence intact. Test failures still block delivery. These limits apply to Harness checks, including standalone full CI, and do not transfer to generated project gates.
+
+| Gate | Elapsed seconds | CPU seconds |
+| --- | ---: | ---: |
+| Harness tests | 240 | 700 |
+| Rust tests | 200 | 400 |
+| Workspace tests | 170 | 120 |
+| Workspace build | 25 | 15 |
+| Generated project and browser | 150 | 450 |
+
+Elapsed time measures each lane's individual commands. Parallel commands overlap. Use the workflow's full duration for total latency. CPU time is user plus system time returned by the kernel for the specific child PID on macOS and Linux. This can include child processes it waited for and can exceed elapsed time. Detached work, in-process checks and other platforms may have no measurement. Missing CPU is unknown. Reused checks retain their provenance and incur no new measurement.
+
+For a standalone profile, point `BROCCOLI_CHECK_TIMINGS_FILE` at a fresh absolute file outside the checkout and run `pnpm check:ci`. The native runner appends JSON lines with `durationMs`, optional `cpuMs`, and for budgeted checks `elapsedBudgetMs` and `cpuBudgetMs`. The workflow report displays fresh CPU measurements and flags overruns. The JavaScript fallback and older reports can omit the new fields.
+
+The initial limits are warning thresholds for a 10-core development Mac. Compare repeated full runs of the same revision with equivalent dependency caches, clean targets and no competing benchmarks. Check failure and test counts first. Investigate the gate with the largest repeatable increase. Recalibrate `harness_budget` in the Rust check runner and this table together when runner class or inventory changes. Keep test coverage and independent evidence checks intact.
+
 ## Task worktrees
 
 Start from the project root on a local Git branch with at least one commit. For feature, improvement and bugfix routes, `pnpm workflow start ID ROUTE "Goal"` creates `.work/trees/ID` on `codex/ID` from HEAD. Existing local edits stay in the initiating checkout. Use `--worktree off` at start when they belong to this task. Research, existing checkpoints without a managed tree, detached HEAD and projects before the first commit keep their current checkout.
