@@ -6,13 +6,16 @@ import { join, resolve } from "node:path";
 import test from "node:test";
 import { parse } from "yaml";
 
+const native = process.env.BROCCOLI_TEST_BINARY;
 function fixture(t, ids) {
 	const cwd = mkdtempSync(join(tmpdir(), "acceptance-proof-"));
 	t.after(() => rmSync(cwd, { force: true, recursive: true }));
 	const project = join(cwd, "project");
 	function run(status, ...args) {
 		const gen = args[0] === "create";
-		const result = spawnSync(process.execPath, [gen ? resolve("scripts/broccoli.mjs") : ".agents/scripts/workflow.mjs", ...args],
+		const entry = native ? (gen ? "generator" : "workflow") :
+			(gen ? resolve("scripts/broccoli.mjs") : ".agents/scripts/workflow.mjs");
+		const result = spawnSync(native || process.execPath, [entry, ...args],
 			{ cwd: gen ? cwd : project, encoding: "utf8" });
 		const output = result.stdout + result.stderr;
 		assert.equal(result.status, status, output);

@@ -83,12 +83,12 @@ test("harness and product run the same linked artifact check", () => {
 	for (const pkg of [root, product]) {
 		assert.equal(pkg.devDependencies["@fission-ai/openspec"], undefined);
 		assert.equal(pkg.scripts["spec:validate"], undefined);
-		assert.equal(pkg.scripts.artifacts, "node .agents/scripts/artifacts.mjs");
-		assert.equal(pkg.scripts["artifacts:validate"], "node .agents/scripts/artifacts.mjs validate");
-		assert.equal(pkg.scripts.check, "node .agents/scripts/preflight.mjs --run check:project");
-		assert.equal(pkg.scripts["check:ci"], "node .agents/scripts/preflight.mjs --run check:ci:project");
+		assert.equal(pkg.scripts.artifacts, "sh .agents/cli/run.sh artifacts");
+		assert.equal(pkg.scripts["artifacts:validate"], "sh .agents/cli/run.sh artifacts validate");
+		assert.equal(pkg.scripts.check, "sh .agents/cli/run.sh preflight --run check:project");
+		assert.equal(pkg.scripts["check:ci"], "sh .agents/cli/run.sh preflight --run check:ci:project");
 		assert.ok(pkg.scripts["check:ci:project"].split(" && ").includes("pnpm check:project"));
-		const runner = "node .agents/scripts/check-runner.mjs " + (pkg === root ? "harness" : "product");
+		const runner = "sh .agents/cli/run.sh check-runner " + (pkg === root ? "harness" : "product");
 		assert.equal(pkg.scripts["check:project"], runner + " check");
 		assert.equal(pkg.scripts["check:ci:project"], "pnpm check:project && " + runner + " ci");
 		assert.match(read(".agents/scripts/check-inventory.mjs"), /"artifacts:validate"/);

@@ -1,0 +1,26 @@
+[workspace]
+
+[package]
+name = "broccoli"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+libc = "0.2"
+uuid = { version = "1", features = ["v4"] }
+httparse = "1"
+base64 = "0.22"
+flate2 = "1"
+indexmap = "2"
+regex = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+serde-saphyr = "1"
+sha2 = "0.10"
+sha1 = "0.11"
+tempfile = "3"
+toml = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+rusqlite = { version = "0.38", default-features = false, features = ["bundled"] }
+

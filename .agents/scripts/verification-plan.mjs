@@ -122,12 +122,13 @@ export function implementationBaseline(cwd, base) {
 
 export function standardProject(pkg) {
 	const project = pkg?.name === "broccoli-harness" ? "harness" : "product";
-	const runner = "node .agents/scripts/check-runner.mjs " + project;
+	const cli = pkg?.scripts?.["check:ci"] === "sh .agents/cli/run.sh preflight --run check:ci:project";
+	const runner = (cli ? "sh .agents/cli/run.sh check-runner " : "node .agents/scripts/check-runner.mjs ") + project;
 	const prefix = project === "product" && pkg?.packageManager?.startsWith("npm@")
 		? "" : "pnpm check:project && ";
 	if (pkg?.scripts?.["check:ci:project"] === prefix + runner + " ci" &&
 		pkg.scripts["check:project"] === runner + " check" &&
-		pkg.scripts["check:ci"] === "node .agents/scripts/preflight.mjs --run check:ci:project") return project;
+		(cli || pkg.scripts["check:ci"] === "node .agents/scripts/preflight.mjs --run check:ci:project")) return project;
 }
 
 export function planFor(state, cwd, force = false) {

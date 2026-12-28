@@ -54,10 +54,13 @@ function fixture(root, files) {
 	return root;
 }
 
-function packedCLI(root) {
+function packedCLI(root, native) {
 	const out = join(root, "release");
 	const npmPrefix = join(root, "tool");
-	run(source, process.execPath, ["scripts/pack-cli.mjs", "--out", out]);
+	if (native) {
+		run(source, "cargo", ["build", "--locked", "--manifest-path", ".agents/cli/Cargo.toml", "--target-dir", "target/broccoli-cli"]);
+		run(source, join(source, "target/broccoli-cli/debug/broccoli"), ["pack:cli", "--out", out]);
+	} else run(source, process.execPath, ["scripts/pack-cli.mjs", "--out", out]);
 	const packages = readdirSync(out).filter(file => file.endsWith(".tgz"));
 	assert.equal(packages.length, 1, "Expected one installable package");
 	mkdirSync(npmPrefix);
@@ -102,10 +105,12 @@ async function checkDashboard(cwd, cli) {
 	}
 }
 
-test("[one-command] Manage an existing project", async t => {
+for (const native of [false, true]) test(native
+	? "[rust-cli] Install and upgrade from the distributed CLI"
+	: "[one-command] Manage an existing project", async t => {
 	const root = mkdtempSync(join(tmpdir(), "broccoli-packed-cli-"));
 	t.after(() => rmSync(root, { force: true, recursive: true }));
-	const binary = packedCLI(root);
+	const binary = packedCLI(root, native);
 	const cli = (cwd, args, status) => run(cwd, binary, args, { status });
 	const guidance = "# Project guidance\n\nUse local code conventions.\n";
 	const agentSelection = ["--agents", "codex,claude,cursor", "--profile", "recommended"];
@@ -142,6 +147,11 @@ test("[one-command] Manage an existing project", async t => {
 		assert.deepEqual(readFileSync(join(python, ".git", "index")), before[".git/index"]);
 		run(python, process.execPath, [runner, "check"]);
 		cli(python, ["doctor"]);
+		const checkpoint = JSON.stringify({
+			version: 1, change: "kept", route: "research", mode: "solo", stage: "deliver",
+			status: "done", revision: "saved", history: [{ action: "start" }, { action: "pass", stage: "deliver" }],
+		});
+		put(python, ".work/kept.yaml", checkpoint);
 		const installed = captureFiles(python);
 		cli(python, ["init", "--yes", ...agentSelection]);
 		cli(python, ["update", "--dry-run"]);
@@ -156,6 +166,8 @@ test("[one-command] Manage an existing project", async t => {
 		assert.deepEqual(captureFiles(python), edited);
 		put(python, runner, installed[runner]);
 		cli(python, ["uninstall", "--yes"]);
+		assert.equal(read(python, ".work/kept.yaml"), checkpoint);
+		rmSync(join(python, ".work/kept.yaml"));
 		assert.deepEqual(captureFiles(python), before);
 		assert.equal(statSync(guidancePath).mode & 0o777, 0o600);
 	});

@@ -2,11 +2,28 @@
 
 See [stage cards and Codex execution](workflow-architecture.md) and [npm adoption](npm-adoption.md).
 
+## Native CLI
+
+Run `pnpm native:build` with a Rust 2024 toolchain to build the locked workspace in `.agents/cli`. The package scripts for workflow, roadmap, plan and artifacts then select the local release binary. Use `pnpm native:test` for Rust tests. The generator ships the workspace with the workflow engine.
+
+```sh
+pnpm native:build
+BROCCOLI_NATIVE_ONLY=1 pnpm workflow status my-task
+pnpm native roadmap check
+BROCCOLI_USE_JS=1 pnpm roadmap check
+```
+
+The launcher uses the existing Node scripts when the binary is absent or older than its inputs. Rebuild after upgrading. Set `BROCCOLI_USE_JS=1` on a package script to roll back. Both implementations share the v1 checkpoints and roadmap. A failed write is never retried by the other implementation.
+
+The Rust binary processes commands directly. Set `BROCCOLI_NATIVE_ONLY=1` to reject a missing or stale executable in the launcher. External tools such as Graphify, Git, Vite, npm and project tests still run when their command requires them. Direct Node entrypoints remain available to existing consumers.
+
+`pnpm native pack:cli --out dist` packages the host executable and the compatibility runtime. The npm launcher selects the executable on a matching OS and architecture with Node execve support. Other hosts use the JavaScript installer.
+
 ## Executable profile
 
 The current stage and task scope determine which technical instructions to read. For example, `pnpm workflow start fix-health bugfix "Check retry behavior" --scope api,web,e2e`. The generated project includes [task scopes](../.agents/CONTEXT.md#task-scopes) and the [skill sources](../.agents/skill-sources.yaml). Stage order and role permissions stay the same across scopes.
 
-Start from the [router](../.agents/CONTEXT.md). Four YAML files in `.agents/workflows/` define the order, and `.agents/scripts/workflow.mjs` validates transitions. The stage result records the applicable scope. Bugfix planning belongs to design. Each run has a checkpoint at `.work/<id>.yaml`, with history maintained by the CLI. Adapt the examples below to existing projects. Graphify is required for linked artifact checks. Wider source indexing and agent comparisons require separate qualification.
+Start from the [router](../.agents/CONTEXT.md). Four YAML files in `.agents/workflows/` define the order, and the workflow command validates transitions. The stage result records the applicable scope. Bugfix planning belongs to design. Each run has a checkpoint at `.work/<id>.yaml`, with history maintained by the CLI. Adapt the examples below to existing projects. Graphify is required for linked artifact checks. Wider source indexing and agent comparisons require separate qualification.
 
 ## Roadmap
 

@@ -122,7 +122,7 @@ function checkScript(pkg, name) {
 	if (typeof name !== "string" || !/^[a-z][a-z0-9:-]*$/.test(name) ||
 		["check", "check:ci", "check:project", "check:ci:project"].includes(name) ||
 		!Object.hasOwn(pkg.scripts ?? {}, name) || typeof pkg.scripts[name] !== "string" ||
-		!pkg.scripts[name].trim() || pkg.scripts[name].includes("check-runner.mjs"))
+		!pkg.scripts[name].trim() || pkg.scripts[name].includes("check-runner.mjs") || pkg.scripts[name].includes("run.sh check-runner"))
 		throw new Error("Unknown " + (pkg.packageManager?.startsWith("npm@") ? "npm" : "pnpm") +
 			" check script or recursive check " + name);
 }
@@ -183,8 +183,8 @@ function productPackage(cwd) {
 
 export function validateChecks(root = process.cwd()) {
 	const pkg = productPackage(root);
-	if (pkg.packageManager?.startsWith("npm@") && pkg.scripts?.["check:project"] ===
-		"node .agents/scripts/check-runner.mjs product check") {
+	if (pkg.packageManager?.startsWith("npm@") && ["node .agents/scripts/check-runner.mjs product check",
+		"sh .agents/cli/run.sh check-runner product check"].includes(pkg.scripts?.["check:project"])) {
 		for (const mode of ["check", "ci"]) npmBatches(pkg, mode, [], Object.create(null), null);
 	}
 }

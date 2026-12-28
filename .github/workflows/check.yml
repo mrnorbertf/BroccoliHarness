@@ -19,4 +19,7 @@ jobs:
           "$HOME/.local/bin/uv" tool install graphifyy==0.8.25
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: pnpm install --frozen-lockfile
+      - run: pnpm native:build
+      - run: cargo fmt --manifest-path .agents/cli/Cargo.toml -- --check
+      - run: cargo clippy --manifest-path .agents/cli/Cargo.toml --target-dir target/broccoli-cli --locked --all-targets -- -D warnings
       - run: pnpm check:ci
