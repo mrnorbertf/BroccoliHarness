@@ -1,3 +1,4 @@
+import { native } from "./native.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -19,7 +20,7 @@ function fixture(t) {
 }
 
 function run(cwd, script, args, status = 0) {
-	const result = spawnSync(process.execPath, [fileURLToPath(script), ...args], { cwd, encoding: "utf8" });
+	const result = spawnSync(script === harness ? native : process.execPath, [script === harness ? "feedback" : fileURLToPath(script), ...args], { cwd, encoding: "utf8" });
 	assert.equal(result.status, status, result.stderr + result.stdout);
 	return result.stdout + result.stderr;
 }

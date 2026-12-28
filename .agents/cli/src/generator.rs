@@ -331,7 +331,7 @@ pub fn extra(args: &[String]) -> Result<bool> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, harness_checkout))]
 mod tests {
     use super::*;
 

@@ -1,17 +1,18 @@
+import { native } from "./native.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync, rmSync, writeFileSync, appendFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { runtime, selectStrategy } from "../.agents/scripts/stage-runtime.mjs";
+import { join } from "node:path";
+import { runtime } from "../.agents/scripts/stage-runtime.mjs";
 import { loadTask } from "../.agents/scripts/tasks.mjs";
 
 function fixture(t) {
 	const home = process.cwd();
 	const base = mkdtempSync(join(tmpdir(),"broccoli-cards-"));
 	t.after(()=>{ process.chdir(home); rmSync(base,{recursive:true,force:true}); });
-	execFileSync(process.execPath,[resolve("scripts/broccoli.mjs"),"create","pilot"],{cwd:base});
+	execFileSync(native,["generator","create","pilot"],{cwd:base});
 	process.chdir(join(base,"pilot"));
 	for (const args of [["init","-b","main"],["add","."],["-c","user.name=Test","-c","user.email=test@example.com","commit","-m","fixture"]])
 		execFileSync("git",args,{stdio:"pipe"});
@@ -59,12 +60,6 @@ test("[stage-runtime] Stop uncertain dispatch",async t=>{
 	await assert.rejects(runtime(["run","retry","Fix typo in README"],async()=>{throw Error("transport");}),/transport/);
 	await assert.rejects(runtime(["run","retry"],async()=>assert.fail()),/Uncertain dispatch/);
 });
-test("[stage-runtime] Keep independent review",()=>{
-	const policy=JSON.parse(readFileSync(".agents/strategies.json"));
-	assert.equal(selectStrategy(policy,{route:"feature",risk:"medium"}).strategy,"double");
-	assert.throws(()=>selectStrategy(policy,{route:"feature",risk:"low"},"plain"));
-});
-
 test("[role-sandbox] Respect a stricter implementation role",async t=>{
 	fixture(t);
 	appendFileSync(".codex/agents/implementer.toml",'\nsandbox_mode = "read-only"\n');

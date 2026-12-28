@@ -1,3 +1,4 @@
+import { native } from "./native.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
@@ -8,7 +9,6 @@ import { tmpdir } from "node:os";
 import { basename, join, relative, resolve } from "node:path";
 import test from "node:test";
 import { parse } from "yaml";
-import { loadProfile, plan } from "../.agents/scripts/profile.mjs";
 import { route } from "../.agents/scripts/tasks.mjs";
 
 const read = (path) => readFileSync(path, "utf8");
@@ -40,7 +40,7 @@ test("generation copies only the manifest, even with local agent files", (t) => 
 	assert.equal(output.some(file => file.startsWith("openspec/")), false);
 	for (const file of ["proposal.md", "design.md", "ux.md"])
 		assert.ok(output.includes("changes/project-health/" + file));
-	const check = () => execFileSync(process.execPath, [".agents/scripts/workflow.mjs", "check"], {
+	const check = () => execFileSync(native, ["workflow", "check"], {
 		cwd, stdio: "pipe",
 	});
 	const feature = join(cwd, ".agents/workflows/feature.yaml");
@@ -72,7 +72,7 @@ test("handoff example can be opened with workflow status", (t) => {
 	cpSync("ROADMAP.md", join(dir, "ROADMAP.md"));
 	for (const path of [".agents", ".codex"])
 		cpSync(path, join(dir, path), { recursive: true });
-	const result = execFileSync(process.execPath, [resolve(".agents/scripts/workflow.mjs"), "status", task.change], {cwd: dir, encoding: "utf8"});
+	const result = execFileSync(native, ["workflow", "status", task.change], {cwd: dir, encoding: "utf8"});
 	assert.match(result, /status: blocked/);
 	assert.match(result, /stage: verify/);
 });
@@ -93,20 +93,4 @@ test("harness and product run the same linked artifact check", () => {
 		assert.equal(pkg.scripts["check:ci:project"], "pnpm check:project && " + runner + " ci");
 		assert.match(read(".agents/scripts/check-inventory.mjs"), /"artifacts:validate"/);
 	}
-});
-
-test("Graphify is a required part of every product profile", () => {
-	const config = parse(read("examples/minimal.yaml"));
-	assert.equal(plan(config).graphify,"required");
-	assert.throws(() => plan({ ...config, harness: { graphify: false } }), /harness.graphify/);
-});
-
-test("legacy profiles retire the old validator without rewriting the consumer file", t => {
-	const path = join(scratch(t), "broccoli.yaml");
-	const input = "product: pilot\nharness:\n  openspec: true\n  graphify: false\n";
-	writeFileSync(path, input);
-	const {config, result} = loadProfile(path);
-	assert.deepEqual(config.harness, {});
-	assert.equal(result.graphify, "required");
-	assert.equal(read(path), input);
 });

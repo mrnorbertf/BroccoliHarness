@@ -1,18 +1,18 @@
+import { native } from "./native.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { approveDocuments, evidenceGraph, validateChange } from "../.agents/scripts/artifacts.mjs";
 
-const cli = resolve(".agents/scripts/artifacts.mjs");
 function fixture(t) {
 	const home = process.cwd();
 	const cwd = mkdtempSync(join(tmpdir(),"linked-"));
 	process.chdir(cwd);
 	t.after(()=>{process.chdir(home);rmSync(cwd,{recursive:true,force:true});});
-	const run = (...args) => spawnSync(process.execPath,[cli,...args],{cwd,encoding:"utf8"});
+	const run = (...args) => spawnSync(native,["artifacts",...args],{cwd,encoding:"utf8"});
 	assert.equal(run("init","home","--ui").status,0);
 	assert.equal(run("init","home").status,1);
 	assert.equal(run("validate").status,1);
@@ -56,7 +56,7 @@ test("[linked-artifacts] Reject broken traceability",t=>{
 	put("design","[Proposal](proposal.md) [Ghost](missing.md)\nInvalid.");
 	assert.throws(()=>validateChange(cwd,"home"),/Broken link/);
 	put("design","[Proposal](proposal.md)\nValid.");
-	const missing = spawnSync(process.execPath,[cli,"graph","home"],{
+	const missing = spawnSync(native,["artifacts","graph","home"],{
 		cwd,encoding:"utf8",env:{...process.env,GRAPHIFY_PYTHON:join(cwd,"not-installed")}});
 	assert.equal(missing.status,1);
 	assert.match(missing.stderr,/Graphify failed/);

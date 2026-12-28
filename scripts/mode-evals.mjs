@@ -173,7 +173,16 @@ function setup(dir, fixture, task, mode, row) {
 	const { source, spec, common } = prepareInputs(dir, fixture, task, row);
 	const { files, goal, scope, brief, title = goal } = spec;
 	const project = join(dir, "trial");
-	run(dir, process.execPath, join(root, "scripts/broccoli.mjs"), "create", "starter");
+	// Resolve once in the checkout. Trials use independent projects and must
+	// never compile a new CLI inside the measured workflow.
+	const legacy = process.env.BROCCOLI_USE_JS === "1";
+	const binary = join(root, "target/broccoli-cli/release/broccoli");
+	if (!legacy) run(root, "sh", ".agents/cli/run.sh", "--version");
+	const invoke = (cwd, command, ...args) => legacy
+		? run(cwd, process.execPath, command === "generator" ? join(root, "scripts/broccoli.mjs")
+			: ".agents/scripts/" + command + ".mjs", ...args)
+		: run(cwd, binary, command, ...args);
+	invoke(dir, "generator", "create", "starter");
 	const starter = join(dir, "starter");
 	for (const file of [".agents", ".codex", ".gitignore", "docs", "broccoli.yaml", "AGENTS.md"])
 		cpSync(join(starter, file), join(project, file), { recursive: true });
@@ -211,12 +220,12 @@ test(${JSON.stringify("[trial] " + title)}, () => {
 	run(project, "git", "add", ".");
 	run(project, "git", "-c", "user.name=Benchmark", "-c", "user.email=local@example.invalid",
 		"-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "Initial fixture");
-	const workflow = (action, ...args) => run(project, "pnpm", "workflow", action, "trial", ...args);
+	const workflow = (action, ...args) => invoke(project, "workflow", action, "trial", ...args);
 	const options = ["--route", "bugfix", "--files", files.join(","), "--scope", scope,
 		"--mode", mode, "--source", "owner", "--model", model, "--effort", "low"];
 	if (row.planningModel) options.push("--planning-model", row.planningModel);
 	if (mode === "team" && row.teamPrecheck) options.push("--roles", "reviewer");
-	const plan = JSON.parse(run(project, process.execPath, ".agents/scripts/plan.mjs", goal, "--id", "trial", ...options));
+	const plan = JSON.parse(invoke(project, "plan", goal, "--id", "trial", ...options));
 	requireThat(!plan.blockers.length && plan.mode === mode);
 	workflow("start", "adaptive", goal, ...options, "--worktree", "off");
 	const state = () => parse(read(join(project, ".work/trial.yaml")));

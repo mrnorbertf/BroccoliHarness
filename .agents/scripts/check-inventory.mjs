@@ -33,6 +33,11 @@ const webBuild = pnpm("Web build", "--filter", "web", "build");
 const apiBuild = cargo("API build", "build", "--locked");
 const playwright = withReporter("playwright", pnpm("Playwright", "exec", "playwright", "test"));
 const bootstrap = node("Generated project and browser", "tests/bootstrap.mjs");
+const nativeTests = {
+	...cargo("Rust tests", "test", "--locked", "--manifest-path", ".agents/cli/Cargo.toml",
+		"--target-dir", "target/broccoli-cli"),
+	testRunner: "cargo", requireCargoTests: true,
+};
 const harnessTests = withReporter("node", node("Harness tests", "--test", "tests/*.test.mjs"));
 const workspace = [[withReporter("workspace", pnpm("Workspace tests", "workspace:test"))],
 	[pnpm("Workspace build", "workspace:build")]];
@@ -102,7 +107,7 @@ function fullBatches(project, textCheck, pkg) {
 	const product = project === "product";
 	const batches = {
 		check: [[[artifactGate(pkg)], ...(textCheck ? [textCheck] : [])],
-			product ? [...productChecks, ...rust, [web]] : [[harnessTests], ...workspace]],
+			product ? [...productChecks, ...rust, [web]] : [[harnessTests], [nativeTests], ...workspace]],
 		ci: product ? [[[dashboard], [webBuild], [apiBuild]], [[playwright]]] : [[[bootstrap]]],
 	};
 	if (product) for (const mode of ["check", "ci"]) {

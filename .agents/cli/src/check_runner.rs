@@ -123,6 +123,24 @@ fn rust() -> Batch {
     ]
 }
 
+fn harness_native_tests() -> Step {
+    command(
+        HARNESS_NATIVE_TESTS,
+        "cargo",
+        &[
+            "test",
+            "--locked",
+            "--manifest-path",
+            ".agents/cli/Cargo.toml",
+            "--target-dir",
+            "target/broccoli-cli",
+        ],
+    )
+    .report(Reporter::CargoRequired)
+}
+
+const HARNESS_NATIVE_TESTS: &str = "Rust tests";
+
 fn web() -> Step {
     command("Web checks", "pnpm", &["--filter", "web", "check"]).report(Reporter::Vitest)
 }
@@ -530,10 +548,13 @@ fn check_inventory(root: &Path, project: &str, mode: &str, groups: &[String]) ->
                 tests.push(vec![web()]);
                 tests
             } else {
-                let mut tests = vec![vec![
-                    command("Harness tests", "node", &["--test", "tests/*.test.mjs"])
-                        .report(Reporter::Node),
-                ]];
+                let mut tests = vec![
+                    vec![
+                        command("Harness tests", "node", &["--test", "tests/*.test.mjs"])
+                            .report(Reporter::Node),
+                    ],
+                    vec![harness_native_tests()],
+                ];
                 tests.extend(workspace());
                 tests
             };
@@ -653,18 +674,21 @@ fn evidence(step: &Step, root: &Path, scenario: Option<&str>) -> Result<Option<E
     let Some(kind) = step.reporter.filter(|kind| *kind != Reporter::Unittest) else {
         return Ok(None);
     };
-    let ids = scenario.unwrap_or("").split(',').collect::<Vec<_>>();
     let native = matches!(
         kind,
         Reporter::CargoRequired | Reporter::AdoptedJs | Reporter::Pytest
     );
-    if (!native && scenario.unwrap_or("").is_empty())
-        || ids.len() > 32
-        || (scenario.is_some_and(|scenario| !scenario.is_empty())
-            && !ids
-                .iter()
-                .all(|id| regex!(r"^[a-z][a-z0-9-]{0,62}$").is_match(id)))
+    let mut ids = scenario.unwrap_or("").splitn(33, ',').collect::<Vec<_>>();
+    if ids.len() > 32
+        || !ids
+            .iter()
+            .all(|id| regex!(r"^[a-z][a-z0-9-]{0,62}$").is_match(id))
     {
+        ids.clear();
+    }
+    // Invalid scenario metadata disables attribution only. Native runners
+    // still have to report at least one passing test.
+    if !native && ids.is_empty() {
         return Ok(None);
     }
     if kind == Reporter::Workspace
@@ -1443,6 +1467,7 @@ pub(crate) fn required_standard(
         names.extend(ci_steps);
     } else {
         names.push("Harness tests".to_owned());
+        names.push(harness_native_tests().name);
         names.extend(workspace().into_iter().flatten().map(|step| step.name));
         names.push("Generated project and browser".to_owned());
     }
@@ -1508,6 +1533,82 @@ mod tests {
             diagnostic("failed assertion\ntoken failed\n"),
             Some("failed assertion".into())
         );
+        Ok(())
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn malformed_scenario_ids_cannot_disable_required_cargo_evidence() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let fixture =
+            command("Rust tests", "/bin/sh", &["-c", "exit 0"]).report(Reporter::CargoRequired);
+        let too_many = ["fixture-task"; 33].join(",");
+        for scenario in ["bad id", too_many.as_str()] {
+            let result = execute(&fixture, root.path(), Some(scenario), None)?;
+            assert!(!result.passed, "{scenario}");
+            assert_eq!(
+                result.diagnostic.as_deref(),
+                Some("Native test command did not report a passing test")
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn harness_native_lane_requires_tests_and_withholds_evidence_on_failure() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let expected = "check_runner::fixture_task::reports_a_pass";
+        let batches = check_inventory(root.path(), "harness", "check", &[])?;
+        let native = batches
+            .iter()
+            .flatten()
+            .flatten()
+            .find(|step| step.name == "Rust tests")
+            .context("Harness check should schedule native tests")?;
+        assert_eq!(native.file, "cargo");
+        assert_eq!(
+            native.args,
+            [
+                "test",
+                "--locked",
+                "--manifest-path",
+                ".agents/cli/Cargo.toml",
+                "--target-dir",
+                "target/broccoli-cli",
+            ]
+        );
+        assert!(native.reporter == Some(Reporter::CargoRequired));
+
+        let evidence = evidence(native, root.path(), Some("fixture-task"))?
+            .context("Expected Cargo test evidence")?;
+        let observed = Mutex::new(OutputEvidence::default());
+        capture(
+            format!("test {expected} ... ok\n").as_bytes(),
+            io::sink(),
+            false,
+            native.reporter,
+            Some(&evidence),
+            &observed,
+        )?;
+        let (names, passed) = passed_tests(&evidence, &observed.into_inner().unwrap())?;
+        assert!(passed);
+        assert_eq!(names, [expected]);
+
+        for (script, diagnostic) in [
+            ("exit 1", None),
+            (
+                "exit 0",
+                Some("Native test command did not report a passing test"),
+            ),
+        ] {
+            let fixture =
+                command(&native.name, "/bin/sh", &["-c", script]).report(native.reporter.unwrap());
+            let outcome = execute(&fixture, root.path(), Some("fixture-task"), None)?;
+            assert!(!outcome.passed);
+            assert!(outcome.tests.is_empty());
+            assert_eq!(outcome.diagnostic.as_deref(), diagnostic);
+        }
         Ok(())
     }
 }

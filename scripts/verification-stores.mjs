@@ -113,9 +113,14 @@ async function worker({ root, template, lane, identity, lock, snapshot, registry
 
 function stageSources(root, revision, paths, name) {
 	const destination = join(root, name);
+	const archive = join(root, `${name}.tar`);
 	mkdirSync(destination);
-	const tar = execFileSync("git", ["archive", revision, ...paths], { cwd: repo, maxBuffer: 32 * 1024 * 1024 });
-	execFileSync("tar", ["-xf", "-", "-C", destination], { input: tar });
+	try {
+		execFileSync("git", ["archive", "--format=tar", "--output", archive, revision, ...paths], { cwd: repo });
+		execFileSync("tar", ["-xf", archive, "-C", destination]);
+	} finally {
+		rmSync(archive, { force: true });
+	}
 	return destination;
 }
 

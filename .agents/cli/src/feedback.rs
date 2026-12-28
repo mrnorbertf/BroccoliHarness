@@ -1431,3 +1431,62 @@ fn promote(root: &Path, args: &[String]) -> Result<()> {
     println!("Review the diff in {target}");
     Ok(())
 }
+
+#[cfg(test)]
+mod transfer_tests {
+    use super::*;
+
+    #[test]
+    fn malformed_imports_never_disclose_input_or_replace_an_accepted_slot() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let source = root.join("received.json");
+        let group = json!({"signal":"workflow.block","stage":"discovery","events":1,"tasks":1});
+        let good = json!({"version":1,"tasks":1,"groups":[group]});
+        fs::write(&source, good.to_string())?;
+        import(root, &source, "1")?;
+        let slot = slot_file(root, "1")?;
+        let before = fs::read(&slot)?;
+        let mut invalid = vec![
+            "{\"private-field\":".into(),
+            good.to_string() + &" ".repeat(65 * 1024),
+        ];
+        for (key, value) in [
+            ("privateField", json!("private-value")),
+            ("version", json!(2)),
+            ("groups", json!([group, group])),
+            ("tasks", json!(0)),
+            ("tasks", json!(2)),
+        ] {
+            let mut data = good.clone();
+            data[key] = value;
+            invalid.push(data.to_string());
+        }
+        for (key, value) in [
+            ("signal", json!("private-value")),
+            ("stage", json!("private-value")),
+            ("text", json!("private-value")),
+            ("tasks", json!(2)),
+            ("events", json!(1.5)),
+        ] {
+            let mut data = good.clone();
+            data["groups"][0][key] = value;
+            invalid.push(data.to_string());
+        }
+        let reject = |id: &str| -> Result<()> {
+            let error = import(root, &source, id).unwrap_err();
+            assert!(!format!("{error:#}").to_lowercase().contains("private-"));
+            assert_eq!(fs::read(&slot)?, before);
+            Ok(())
+        };
+        for payload in invalid {
+            fs::write(&source, payload)?;
+            reject("1")?;
+        }
+        fs::write(&source, good.to_string())?;
+        for id in ["0", "10000", "../private-value"] {
+            reject(id)?;
+        }
+        Ok(())
+    }
+}

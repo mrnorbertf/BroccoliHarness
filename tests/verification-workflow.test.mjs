@@ -1,3 +1,4 @@
+import { native } from "./native.mjs";
 import { titleFixture } from "./title-fixture.mjs";
 import { design, review } from "./ui-fixture.mjs";
 import { requiredFullChecks } from "../.agents/scripts/check-inventory.mjs";
@@ -10,7 +11,6 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 
-const generator = fileURLToPath(new URL("../scripts/broccoli.mjs", import.meta.url));
 const workflow = fileURLToPath(new URL("../.agents/scripts/workflow.mjs", import.meta.url));
 
 test("[adaptive-execution] Failed or stale checks cannot satisfy the integration gate", t => workflowFixture(t, false));
@@ -38,7 +38,7 @@ function workflowFixture(t, partial) {
 		assert.equal(result.status, status, result.stderr + result.stdout);
 		return result.stdout + result.stderr;
 	}
-	invoke(temp, process.execPath, [generator, "create", "project"]);
+	invoke(temp, native, ["generator", "create", "project"]);
 	for (const tool of ["cargo", "rustc"]) {
 		writeFileSync(join(bin, tool), "#!/bin/sh\n[ \"$1\" = --version ] || exit 2\necho '1.98.0'\n", { mode: 0o755 });
 	}
@@ -71,8 +71,12 @@ process.exitCode = failed ? 1 : 0;
 	const id = "verify-docs";
 	const task = join(project, ".work", "trees", id);
 	env.FIXTURE_TASK = task;
-	const run = (...args) => invoke(project, process.execPath, [workflow, args[0], id, ...args.slice(1)]);
-	const rejects = (...args) => invoke(project, process.execPath, [workflow, args[0], id, ...args.slice(1)], 1);
+	// The non-partial fixture replaces the rollback runtime's JavaScript check runner.
+	const workflowCommand = (status, action, ...args) => partial
+		? invoke(project, native, ["workflow", action, id, ...args], status)
+		: invoke(project, process.execPath, [workflow, action, id, ...args], status);
+	const run = (...args) => workflowCommand(0, ...args);
+	const rejects = (...args) => workflowCommand(1, ...args);
 	const git = (cwd, ...args) => invoke(cwd, "git", [
 		"-c", "core.hooksPath=/dev/null", "-c", "user.name=Broccoli Test",
 		"-c", "user.email=broccoli@example.invalid", "-c", "commit.gpgsign=false", ...args,
@@ -180,7 +184,7 @@ test("a generated web feature cannot deliver a README as its implementation", t 
 		assert.equal(result.status, status, result.stderr + result.stdout);
 		return result.stdout + result.stderr;
 	};
-	run(temp, process.execPath, [generator, "create", "project"]);
+	run(temp, native, ["generator", "create", "project"]);
 	// A successful custom CI command must not excuse a missing implementation.
 	writeFileSync(join(project, "package.json"), JSON.stringify({
 		private: true, scripts: { "check:ci": "node title-ci.mjs" },
@@ -196,7 +200,7 @@ test("a generated web feature cannot deliver a README as its implementation", t 
 	git("add", ".");
 	git("commit", "-m", "Baseline");
 	const task = join(project, ".work", "trees", id);
-	const command = (status, action, ...args) => run(project, process.execPath, [workflow, action, id, ...args], status);
+	const command = (status, action, ...args) => run(project, native, ["workflow", action, id, ...args], status);
 	command(0, "start", "feature", "Add a task on Enter", "--scope", "web,ui", "--size", "large");
 	const change = join(task, "changes", id);
 	mkdirSync(change, { recursive: true });

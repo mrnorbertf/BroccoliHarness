@@ -557,7 +557,11 @@ pub(crate) fn approve(root: &Path, s: &mut Value) -> Result<Option<Value>> {
         return Ok(None);
     }
     let id = s["change"].as_str().context("Missing task ID")?;
-    let required = s["size"] == "large"
+    let ui = s["scope"]
+        .as_array()
+        .is_some_and(|scopes| scopes.iter().any(|scope| scope == "ui"));
+    let required = ui
+        || s["size"] == "large"
         || s["adaptive"]["effective"]["size"] == "large"
         || s["adaptive"]["risk"] == "high";
     if !required && s["documents"].is_null() && directory(root, &identity(id)?, false)?.is_none() {
@@ -566,7 +570,7 @@ pub(crate) fn approve(root: &Path, s: &mut Value) -> Result<Option<Value>> {
         }
         return Ok(None);
     }
-    let accepted = validate_change(root, id, stage == "requirements", false)?;
+    let accepted = validate_change(root, id, stage == "requirements", ui)?;
     if stage != "requirements"
         && let Some(hashes) = s["documents"]["hashes"].as_object()
     {
@@ -839,6 +843,59 @@ mod tests {
                 .to_string()
                 .contains("Unsafe or oversized document")
         );
+        Ok(())
+    }
+    #[test]
+    fn reads_only_unique_scenario_titles_from_proposals() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let active = root.path().join("changes/demo");
+        assert!(scenarios(root.path(), "demo")?.is_empty());
+        fs::create_dir_all(&active)?;
+        let proposal = active.join("proposal.md");
+        fs::write(
+            active.join("design.md"),
+            "### Scenario: Ignore this design example",
+        )?;
+        fs::write(
+            &proposal,
+            "<!--\r\n### Scenario: Hidden\r\n~~~\r\n-->\r\n    ### Scenario: Sample\r\n````md\r\n```\r\n### Scenario: Nested\r\n````\r\n~~~md\r\n### Scenario: Other fenced example\r\n~~~\r\n### Scenario: Retry once ###\r\n#### Scenario: Reject blanks",
+        )?;
+        assert_eq!(
+            scenarios(root.path(), "demo")?,
+            ["Reject blanks", "Retry once"]
+        );
+        assert!(scenarios(root.path(), "other")?.is_empty());
+        fs::write(&proposal, "### Scenario: Retry\n#### Scenario: Retry")?;
+        assert!(
+            scenarios(root.path(), "demo")
+                .unwrap_err()
+                .to_string()
+                .contains("distinct")
+        );
+        fs::write(&proposal, "### Scenario:  ")?;
+        assert!(
+            scenarios(root.path(), "demo")
+                .unwrap_err()
+                .to_string()
+                .contains("title")
+        );
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn proposal_scenarios_require_local_paths() -> Result<()> {
+        use std::os::unix::fs::symlink;
+        let root = tempfile::tempdir()?;
+        let active = root.path().join("changes/demo");
+        fs::create_dir_all(&active)?;
+        let outside = root.path().join("example.md");
+        fs::write(&outside, "### Scenario: External")?;
+        symlink(outside, active.join("proposal.md"))?;
+        symlink(active, root.path().join("changes/other"))?;
+        for id in ["demo", "other", "../demo"] {
+            assert!(scenarios(root.path(), id).is_err(), "{id}");
+        }
         Ok(())
     }
 }

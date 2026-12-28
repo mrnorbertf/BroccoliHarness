@@ -409,17 +409,23 @@ mod tests {
             Ok(())
         };
         script(bin.join("node"), "v24.18.0")?;
-        script(bin.join("pnpm"), "11.25.0")?;
-        script(cargo.join("cargo"), "cargo 1.98.0")?;
+        script(bin.join("pnpm"), "11.24.0")?;
+        script(cargo.join("cargo"), "cargo 1.97.0")?;
         let path = Some(bin.as_os_str().into());
         let mut environment = Environment {
             path: path.clone(),
             cargo_bin: cargo.clone(),
         };
         let outcome = check(root, &mut environment)?;
-        assert_eq!(outcome.problems.len(), 1);
-        assert!(outcome.problems[0].starts_with("rustc is missing"));
+        assert_eq!(outcome.problems.len(), 3);
+        assert!(
+            outcome.problems[0].contains("11.24.0") && outcome.problems[0].contains("npm install")
+        );
+        assert!(outcome.problems[1].contains("1.97.0") && outcome.problems[1].contains("rustup"));
+        assert!(outcome.problems[2].starts_with("rustc is missing"));
         assert_eq!(environment.path, path);
+        script(bin.join("pnpm"), "11.25.0")?;
+        script(cargo.join("cargo"), "cargo 1.98.0")?;
         script(cargo.join("rustc"), "rustc 1.98.0")?;
         let outcome = check(root, &mut environment)?;
         assert!(outcome.problems.is_empty(), "{:?}", outcome.problems);

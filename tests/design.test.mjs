@@ -1,3 +1,4 @@
+import { native } from "./native.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
@@ -20,8 +21,8 @@ function fixture(t) {
 	t.after(() => rmSync(cwd, { recursive: true, force: true }));
 	function cli(args, input = "", status = 0) {
 		const result = spawnSync(
-			process.execPath,
-			[resolve("scripts/broccoli.mjs"), ...args],
+			native,
+			["generator", ...args],
 			{
 				cwd,
 				input,

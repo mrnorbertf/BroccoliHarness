@@ -1,10 +1,10 @@
+import { native } from "./native.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { parse } from "yaml";
 
@@ -28,8 +28,7 @@ function generate(t, ids) {
 		assert.equal(result.status, expected, result.stdout + result.stderr);
 		return result.stdout + result.stderr;
 	}
-	const generator = fileURLToPath(new URL("../scripts/broccoli.mjs", import.meta.url));
-	invoke(temp, process.execPath, [generator, "create", "project"]);
+	invoke(temp, native, ["generator", "create", "project"]);
 	mkdirSync(join(project, "node_modules"));
 	for (const dep of ["yaml", "smol-toml"])
 		symlinkSync(new URL("../node_modules/" + dep, import.meta.url), join(project, "node_modules", dep), "dir");
@@ -55,9 +54,9 @@ function generate(t, ids) {
 		const tree = join(project, ".work/trees", id);
 		const participants = new Set(["lead"]);
 		const state = () => parse(read(join(project, ".work", id + ".yaml")));
-		const cli = (action, ...args) => [".agents/scripts/workflow.mjs", action, id, ...args];
-		const run = (...args) => invoke(project, process.execPath, cli(...args));
-		const reject = (reason, ...args) => assert.match(invoke(project, process.execPath, cli(...args), 1), reason);
+		const cli = (action, ...args) => ["workflow", action, id, ...args];
+		const run = (...args) => invoke(project, native, cli(...args));
+		const reject = (reason, ...args) => assert.match(invoke(project, native, cli(...args), 1), reason);
 		run("start", "feature", goal, "--scope", "web", "--mode", ...(review ? ["auto", "--roles", "reviewer"] : ["solo"]));
 		if (interrupt) {
 			const dir = join(tree, "changes", id);

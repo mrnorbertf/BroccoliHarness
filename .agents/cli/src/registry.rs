@@ -517,6 +517,185 @@ pub fn skills(args: &[String]) -> Result<()> {
     Ok(())
 }
 
+#[cfg(all(test, harness_checkout))]
+mod checkout_tests {
+    use super::*;
+
+    #[test]
+    fn validates_shipped_role_sources_and_skill_snapshots() -> Result<()> {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let counts = check_roles(&root, true)?;
+        assert_eq!((counts.roles, counts.sources, counts.links), (9, 23, 27));
+        let roles = yaml(&read(&root, ".agents/role-sources.yaml")?)?;
+        let roles_using_api_reviewer: Vec<_> = roles["roles"]
+            .as_object()
+            .context("Expected roles")?
+            .iter()
+            .filter_map(|(role, entry)| entry["parents"].get("api-reviewer").map(|_| role.as_str()))
+            .collect();
+        assert_eq!(roles_using_api_reviewer, ["reviewer", "contract"]);
+        assert_eq!(check_skills(&root, true)?, 23);
+        Ok(())
+    }
+
+    fn generated_project() -> Result<(tempfile::TempDir, std::path::PathBuf)> {
+        let fixture = tempfile::tempdir()?;
+        let root = fixture.path().join("pilot");
+        let out = root.to_str().context("Expected UTF-8 project path")?;
+        assert!(crate::generator::native(
+            &["pilot".into(), "--out".into(), out.into()],
+            false
+        )?);
+        Ok((fixture, root))
+    }
+
+    fn copy_snapshots(root: &Path, category: &str) -> Result<()> {
+        let relative = format!("vendor/{category}");
+        let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(&relative);
+        let target = root.join(&relative);
+        fs::create_dir_all(&target)?;
+        for entry in fs::read_dir(source)? {
+            let entry = entry?;
+            fs::copy(entry.path(), target.join(entry.file_name()))?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn generated_roles_validate_models_permissions_provenance_and_licenses() -> Result<()> {
+        let (_fixture, root) = generated_project()?;
+        assert!(!root.join("vendor/roles").exists());
+        assert_eq!(check_roles(&root, false)?.roles, 9);
+        let role = ".codex/agents/contract.toml";
+        let body = read(&root, role)?;
+        fs::write(
+            root.join(role),
+            body.replace("read-only", "workspace-write"),
+        )?;
+        assert!(
+            check_roles(&root, false)
+                .err()
+                .context("accepts writable contract role")?
+                .to_string()
+                .contains("contract: modified sandbox_mode")
+        );
+        fs::write(
+            root.join(role),
+            body.replace("github.com", "invalid.example"),
+        )?;
+        assert!(
+            check_roles(&root, false)
+                .err()
+                .context("accepts incorrect source")?
+                .to_string()
+                .contains("contract: parent link api-reviewer")
+        );
+        fs::write(root.join(role), body)?;
+        let registry_file = ".agents/role-sources.yaml";
+        let bytes = read(&root, registry_file)?;
+        let mut config = yaml(&bytes)?;
+        config["roles"]["contract"]["parents"]
+            .as_object_mut()
+            .context("Expected parents")?
+            .remove("api-reviewer");
+        fs::write(root.join(registry_file), config.to_string())?;
+        assert!(
+            check_roles(&root, false)
+                .err()
+                .context("accepts missing parent")?
+                .to_string()
+                .contains("contract")
+        );
+        fs::write(root.join(registry_file), bytes)?;
+
+        let explorer = ".codex/agents/explorer.toml";
+        let body = read(&root, explorer)?;
+        let inherited = body
+            .lines()
+            .filter(|line| !line.starts_with("model"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        fs::write(root.join(explorer), &inherited)?;
+        check_roles(&root, false)?;
+        for settings in [
+            "model = \"gpt-6-luna\"",
+            "model_reasoning_effort = \"high\"",
+            "model = \"  \"\nmodel_reasoning_effort = \"high\"",
+            "model = \"gpt-6-luna\"\nmodel_reasoning_effort = \"hgh\"",
+        ] {
+            fs::write(root.join(explorer), format!("{settings}\n{inherited}"))?;
+            let error = check_roles(&root, false)
+                .err()
+                .context("accepts malformed model")?
+                .to_string();
+            assert!(error.contains("explorer: check model"), "{error}");
+        }
+        fs::write(root.join(explorer), body)?;
+
+        copy_snapshots(&root, "roles")?;
+        fs::write(root.join("vendor/roles/api-reviewer.orig"), "changed")?;
+        let error = check_roles(&root, true)
+            .err()
+            .context("accepts altered original role")?
+            .to_string();
+        assert!(error.contains("api-reviewer"), "{error}");
+        fs::write(root.join(".agents/licenses/EveryInc.md"), "changed")?;
+        let error = check_roles(&root, false)
+            .err()
+            .context("accepts altered role license")?
+            .to_string();
+        assert!(error.contains("license"), "{error}");
+        Ok(())
+    }
+
+    #[test]
+    fn generated_skills_reject_broken_or_missing_parents_and_corrupt_originals() -> Result<()> {
+        let (_fixture, root) = generated_project()?;
+        let skill = ".agents/skills/broccoli-rust-patterns/SKILL.md";
+        let body = read(&root, skill)?;
+        fs::write(
+            root.join(skill),
+            body.replace("github.com/affaan-m/ECC/", "github.com/invalid/invalid/"),
+        )?;
+        assert!(
+            check_skills(&root, false)
+                .unwrap_err()
+                .to_string()
+                .contains("broccoli-rust-patterns: parent link")
+        );
+        fs::write(root.join(skill), body)?;
+        let registry_file = ".agents/skill-sources.yaml";
+        let bytes = read(&root, registry_file)?;
+        let mut config = yaml(&bytes)?;
+        config["skills"]
+            .as_object_mut()
+            .context("Expected skills")?
+            .remove("broccoli-rust-patterns");
+        fs::write(root.join(registry_file), config.to_string())?;
+        let error = check_skills(&root, false).unwrap_err().to_string();
+        assert!(
+            error.contains("broccoli-rust-patterns") && error.contains("skill-sources.yaml"),
+            "{error}"
+        );
+        fs::write(root.join(registry_file), bytes)?;
+        copy_snapshots(&root, "skills")?;
+        fs::write(
+            root.join("vendor/skills/broccoli-rust-testing.md.orig"),
+            "corrupt",
+        )?;
+        assert!(
+            check_skills(&root, true)
+                .unwrap_err()
+                .to_string()
+                .contains("broccoli-rust-testing")
+        );
+        assert_eq!(check_skills(&root, false)?, 23);
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

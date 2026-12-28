@@ -401,6 +401,30 @@ mod tests {
     }
 
     #[test]
+    fn requires_graphify_and_leaves_legacy_profile_bytes_unchanged() -> Result<()> {
+        let minimal = json!({"product":"my-project","platforms":{"web":true},"infrastructure":{"profile":"minimal","deployment":"docker-compose"}});
+        assert_eq!(plan(&minimal)?["graphify"], "required");
+        let mut invalid = minimal;
+        invalid["harness"] = json!({"graphify": false});
+        assert!(
+            plan(&invalid)
+                .unwrap_err()
+                .to_string()
+                .contains("harness.graphify")
+        );
+
+        let dir = tempfile::tempdir()?;
+        let profile = dir.path().join("broccoli.yaml");
+        let input = b"product: pilot\nharness:\n  openspec: true\n  graphify: false\n";
+        fs::write(&profile, input)?;
+        let (config, result) = load(profile.to_str().context("UTF-8 profile path")?)?;
+        assert_eq!(config["harness"], json!({}));
+        assert_eq!(result["graphify"], "required");
+        assert_eq!(fs::read(profile)?, input);
+        Ok(())
+    }
+
+    #[test]
     fn upgrades_legacy_profile_and_checks_package_product() -> Result<()> {
         let mut config = yaml("product: pilot\nharness: { openspec: true, graphify: false }\n")?;
         upgrade_legacy(&mut config);
@@ -416,5 +440,98 @@ mod tests {
             &result
         ));
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod catalog_tests {
+    use super::*;
+
+    #[cfg(harness_checkout)]
+    #[test]
+    fn checkout_examples_resolve_declared_modules() -> Result<()> {
+        let root = crate::generator::root()?;
+        let example = |name: &str| load(root.join("examples").join(name).to_str().unwrap());
+        assert_eq!(example("minimal.yaml")?.1["modules"], json!([]));
+        let pilot = example("reading-list.yaml")?.1;
+        assert_eq!(pilot["compute"], "local_first");
+        assert!(
+            pilot["implied"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("rbac"))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn complete_graph_orders_every_prerequisite_once() -> Result<()> {
+        let catalog = yaml(MODULES)?;
+        let flags = |key: &str| {
+            catalog[key]
+                .as_object()
+                .unwrap()
+                .keys()
+                .map(|key| (key.clone(), Value::Bool(true)))
+                .collect::<Object>()
+        };
+        let mut ai = flags("ai");
+        for feature in SPECIAL_FEATURES {
+            ai.remove(feature);
+        }
+        ai.extend([
+            ("enabled".into(), json!(true)),
+            ("bots".into(), json!(["telegram"])),
+            ("mcp".into(), json!({"client":true,"server":true})),
+        ]);
+        let result = plan(&json!({"product":"all","modules":flags("modules"),"ai":ai}))?;
+        let modules = result["modules"].as_array().unwrap();
+        let graph = ["modules", "ai"]
+            .into_iter()
+            .flat_map(|key| catalog[key].as_object().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(modules.len(), graph.len());
+        let index = |name: &str| {
+            modules
+                .iter()
+                .position(|item| item == name)
+                .unwrap_or_else(|| panic!("missing {name}"))
+        };
+        for (name, needs) in graph {
+            let position = index(name);
+            for dep in needs.as_array().unwrap() {
+                assert!(
+                    index(dep.as_str().unwrap()) < position,
+                    "{name} requires {dep}"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn malformed_profile_options_are_rejected() {
+        for input in [
+            json!({"ai":{"enabled":false,"agents":true}}),
+            json!({"ai":{"enabled":true,"compute":"upload"}}),
+            json!({"modules":{"auth":"false"}}),
+            json!({"modules":{"billing":true,"auth":false}}),
+            json!({"platforms":{"web":false}}),
+            json!({"harness":{"icm":false}}),
+            json!({"ai":{"enabled":true,"bots":["unknown"]}}),
+            json!({"infrastructure":{"profile":"other"}}),
+            json!({"module":{}}),
+            json!({"product":"../escape"}),
+            json!({"product":"foo\nbar"}),
+            json!({"product":1}),
+            json!({"ai":null}),
+        ] {
+            let mut config = json!({"product":"demo"});
+            config
+                .as_object_mut()
+                .unwrap()
+                .extend(input.as_object().unwrap().clone());
+            assert!(plan(&config).is_err(), "{config}");
+        }
     }
 }

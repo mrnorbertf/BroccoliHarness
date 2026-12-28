@@ -552,7 +552,10 @@ pub fn legacy_issue(state: &Value) -> Result<Option<String>> {
 }
 
 pub fn debt() -> Result<Value> {
-    let root = Path::new(".");
+    debt_at(Path::new("."))
+}
+
+fn debt_at(root: &Path) -> Result<Value> {
     let plan = legacy_rows(root)?;
     let mut debt = Vec::new();
     for entry in legacy_inventory(root)? {
@@ -1328,5 +1331,149 @@ mod tests {
                 format!("ROADMAP.md — {message}")
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod rust_test_runtime {
+    use super::{FILE, run_at};
+    use std::fs;
+    use tempfile::tempdir;
+
+    const ROADMAP: &str = "# Roadmap\n\n## Now\n\n## Next\n\n- `ship` (after demo) Publish result\n- `demo` Show example\n\n## Later\n\n- `later` Next version\n\n## Ideas\n\n- `idea` Try it\n\n## Done\n";
+
+    #[test]
+    fn eligible_goals_and_legacy_dependencies() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        let file = root.join(FILE);
+        for roadmap in [
+            ROADMAP.to_owned(),
+            ROADMAP.replace("after demo", "\u{43f}\u{43e}\u{441}\u{43b}\u{435} demo"),
+        ] {
+            fs::write(&file, &roadmap).unwrap();
+            assert_eq!(
+                run_at(root, "next").unwrap(),
+                "Next up · demo — Show example\n"
+            );
+            assert_eq!(fs::read(&file).unwrap(), roadmap.as_bytes());
+        }
+
+        let empty_next = ROADMAP
+            .replace("## Next", "## Next\n\n## Later")
+            .replace("## Later\n\n- `later`", "- `later`");
+        fs::write(&file, &empty_next).unwrap();
+        assert_eq!(
+            run_at(root, "next").unwrap(),
+            "No available goals in Next\n"
+        );
+        assert_eq!(fs::read(&file).unwrap(), empty_next.as_bytes());
+    }
+
+    #[test]
+    fn invalid_roadmaps_fail_without_writes() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        let file = root.join(FILE);
+        for (roadmap, message) in [
+            (ROADMAP.replace("`later`", "`demo`"), "duplicate demo"),
+            (
+                ROADMAP.replace("after demo", "after missing"),
+                "missing dependency missing",
+            ),
+            (
+                ROADMAP.replace("Show example", "(after ship) Show example"),
+                "dependency cycle at ship",
+            ),
+            (ROADMAP.replace("## Done", "## Ideas"), "expected order"),
+            (
+                ROADMAP.replace("after demo", "after "),
+                "invalid dependencies",
+            ),
+        ] {
+            fs::write(&file, &roadmap).unwrap();
+            let error = run_at(root, "check").unwrap_err().to_string();
+            assert!(
+                error.starts_with(FILE) && error.contains(message),
+                "{error}"
+            );
+            assert_eq!(fs::read(&file).unwrap(), roadmap.as_bytes());
+        }
+    }
+}
+
+#[cfg(test)]
+mod legacy_acceptance {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn frozen_debt_never_grants_approval() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let root = directory.path();
+        fs::create_dir(root.join(".work"))?;
+        let plan = "# Demo\n## Now\n## Next\n- `child` (after old) Child\n## Later\n## Ideas\n## Done\n- `old` Old\n";
+        let state = json!({"version":1,"change":"old","status":"done","stage":"deliver","history":[],"roadmap":true});
+        let checkpoint = root.join(".work/old.yaml");
+        let roadmap = root.join(FILE);
+        let check = || run_at(root, "check").unwrap_err().to_string();
+        fs::write(&roadmap, plan)?;
+        fs::write(&checkpoint, state.to_string())?;
+        assert!(check().contains("acceptance invalid"));
+        capture_legacy_at(root)?;
+        assert!(
+            capture_legacy_at(root)
+                .unwrap_err()
+                .to_string()
+                .contains("already captured")
+        );
+        assert_eq!(array(&debt_at(root)?).len(), 1);
+        run_at(root, "check")?;
+        assert!(run_at(root, "status")?.contains("Child · waiting for old"));
+        assert!(acceptance_issue(&state).is_some());
+
+        fs::remove_file(&checkpoint)?;
+        assert!(check().contains("missing historical checkpoint"));
+        assert!(run_at(root, "status")?.contains("Child · waiting for old"));
+        fs::write(&checkpoint, state.to_string())?;
+        fs::write(&roadmap, plan.replace("Old", "Edited"))?;
+        assert!(check().contains("acceptance invalid"));
+        fs::write(&roadmap, format!("{plan}- `new` False claim\n"))?;
+        let mut new = state.clone();
+        new["change"] = json!("new");
+        new["acceptanceVersion"] = json!(1);
+        fs::write(root.join(".work/new.yaml"), new.to_string())?;
+        assert!(check().contains("new acceptance invalid"));
+
+        fs::write(&roadmap, plan)?;
+        let mut changed = state.clone();
+        changed["revision"] = json!("new");
+        fs::write(&checkpoint, changed.to_string())?;
+        assert!(check().contains("old acceptance invalid"));
+        Ok(())
+    }
+
+    #[test]
+    fn adopted_history_follows_the_managed_roadmap() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let root = directory.path();
+        fs::create_dir(root.join(".work"))?;
+        fs::create_dir(root.join(".broccoli"))?;
+        fs::write(
+            root.join(".broccoli/install.json"),
+            r#"{"roadmap":".broccoli/ROADMAP.md"}"#,
+        )?;
+        fs::write(root.join(FILE), "Project")?;
+        let roadmap = root.join(".broccoli/ROADMAP.md");
+        fs::write(&roadmap, "## Done\n- `demo` Original")?;
+        fs::write(
+            root.join(".work/demo.yaml"),
+            r#"{"version":1,"change":"demo","status":"done","history":[]}"#,
+        )?;
+        capture_legacy_at(root)?;
+        assert_eq!(array(&debt_at(root)?).len(), 1);
+        fs::write(&roadmap, "## Done\n- `demo` Edited")?;
+        assert_eq!(debt_at(root)?, json!([]));
+        Ok(())
     }
 }

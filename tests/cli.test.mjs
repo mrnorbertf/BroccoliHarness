@@ -1,3 +1,4 @@
+import { native as releaseCLI } from "./native.mjs";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -57,10 +58,8 @@ function fixture(root, files) {
 function packedCLI(root, native) {
 	const out = join(root, "release");
 	const npmPrefix = join(root, "tool");
-	if (native) {
-		run(source, "cargo", ["build", "--locked", "--manifest-path", ".agents/cli/Cargo.toml", "--target-dir", "target/broccoli-cli"]);
-		run(source, join(source, "target/broccoli-cli/debug/broccoli"), ["pack:cli", "--out", out]);
-	} else run(source, process.execPath, ["scripts/pack-cli.mjs", "--out", out]);
+	if (native) run(source, releaseCLI, ["pack:cli", "--out", out]);
+	else run(source, process.execPath, ["scripts/pack-cli.mjs", "--out", out]);
 	const packages = readdirSync(out).filter(file => file.endsWith(".tgz"));
 	assert.equal(packages.length, 1, "Expected one installable package");
 	mkdirSync(npmPrefix);

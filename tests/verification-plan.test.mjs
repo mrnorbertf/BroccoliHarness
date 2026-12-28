@@ -4,23 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { changedPaths, implementationBaseline, planFor, selectChecks } from "../.agents/scripts/verification-plan.mjs";
-
-test("only known low-risk groups are eligible for focused acceptance", () => {
-	const plan = (...files) => selectChecks("product", files);
-	assert.deepEqual(plan("README.md", "docs/intro.md").groups, ["docs"]);
-	assert.deepEqual(plan("apps/web/src/style.css").groups, ["web", "browser"]);
-	assert.deepEqual(plan("apps/backend/src/domain/cart.rs").groups, ["rust"]);
-	assert.deepEqual(plan("apps/web/src/main.tsx", "apps/backend/src/domain/cart.rs").groups,
-		["web", "rust", "browser"]);
-	for (const name of ["Cargo.lock", "openapi.json", "apps/backend/src/main.rs", "something",
-		"apps/backend/src/domain/auth.rs", "apps/web/src/permissions.ts", "package.json",
-		"apps/backend/src/domain/migrations/a.rs", ".agents/scripts/workflow.mjs"])
-		assert.equal(plan("README.md", name).level, "full", name);
-	assert.equal(plan().level, "full");
-	assert.equal(selectChecks("harness", ["templates/product/README.md"]).level, "full");
-	assert.deepEqual(selectChecks("harness", ["workspace/service.mjs"]).groups, ["workspace"]);
-});
+import { changedPaths, implementationBaseline, planFor } from "../.agents/scripts/verification-plan.mjs";
 
 test("diff includes task commits, both sides of moves, staged, working and new files", t => {
 	const cwd = mkdtempSync(join(tmpdir(), "check-plan-"));

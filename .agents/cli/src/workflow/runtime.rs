@@ -757,6 +757,24 @@ pub(super) fn run(args: &[String]) -> Result<()> {
 }
 
 #[cfg(test)]
+mod stage_runtime {
+    use super::*;
+
+    #[test]
+    fn keep_independent_review() -> Result<()> {
+        let policy: V = serde_json::from_str(include_str!("../../../strategies.json"))?;
+        let medium_risk = json!({"route":"feature", "risk":"medium"});
+        assert_eq!(
+            select_strategy(&policy, &medium_risk, None)?["strategy"],
+            "double"
+        );
+        let low_risk = json!({"route":"feature", "risk":"low"});
+        assert!(select_strategy(&policy, &low_risk, Some("plain")).is_err());
+        Ok(())
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

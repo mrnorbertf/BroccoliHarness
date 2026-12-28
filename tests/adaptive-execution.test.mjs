@@ -1,3 +1,4 @@
+import { native } from "./native.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -12,8 +13,8 @@ function fixture(t, ...options) {
 	t.after(() => rmSync(cwd, { recursive: true, force: true }));
 	for (const dir of [".agents", ".codex/agents", "ROADMAP.md"]) cpSync(dir, join(cwd, dir), { recursive: true });
 	symlinkSync(resolve("node_modules"), join(cwd, "node_modules"), "dir");
-	const run = (action, ...args) => execFileSync(process.execPath,
-		[".agents/scripts/workflow.mjs", action, "demo", ...args], { cwd, encoding: "utf8" });
+	const run = (action, ...args) => execFileSync(native,
+		["workflow", action, "demo", ...args], { cwd, encoding: "utf8" });
 	run("start", "adaptive", "Fix concurrent writes", "--worktree", "off", ...options);
 	const checkpoint = join(cwd, ".work/demo.yaml");
 	return { run, checkpoint, state: () => parse(readFileSync(checkpoint, "utf8")) };

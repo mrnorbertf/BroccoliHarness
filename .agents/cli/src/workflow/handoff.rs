@@ -219,6 +219,46 @@ pub(super) fn show(
 mod tests {
     use super::*;
     #[test]
+    fn qa_projects_current_matches_lead_observations_and_bounded_gaps() -> Result<()> {
+        let revision = "candidate";
+        let mut state = json!({
+            "stage": "verify", "status": "active", "change": "demo", "history": []
+        });
+        assert_eq!(qa(&state, attempt(&state), revision)["rows"], json!([]));
+        state["scenarios"] = json!((0..40).map(|i| format!("Case {i}")).collect::<Vec<_>>());
+        preview(
+            &mut state,
+            revision,
+            &json!([{"name":"Case 1", "test":"[demo] Case 1", "suite":"Web checks",
+                "status":"passed", "observation":"private", "result":"APPROVED"}]),
+        );
+        observe(&mut state, revision, &["Case 0".into(), "Visible".into()])?;
+        let previous = state.clone();
+        assert!(
+            observe(
+                &mut state,
+                revision,
+                &["Case 2".into(), ".work/private".into()]
+            )
+            .is_err()
+        );
+        assert_eq!(state, previous);
+
+        let view = qa(&state, attempt(&state), revision);
+        assert_eq!(view["omitted"], 8);
+        assert_eq!(view["rows"][0]["source"], "lead");
+        assert_eq!(view["rows"][1]["source"], "focused");
+        assert_eq!(view["rows"][2]["source"], "gap");
+        assert!(!view.to_string().contains("private"));
+        assert!(!view.to_string().contains("APPROVED"));
+
+        state["history"] = json!([{"action": "back"}]);
+        let view = qa(&state, attempt(&state), revision);
+        assert!(list(&view["rows"]).iter().all(|row| row["source"] == "gap"));
+        Ok(())
+    }
+
+    #[test]
     fn omit_sensitive_criteria_and_stale_claims() {
         let state = json!({"change":"test","scenarios":["public","password","/private"],"qa":{"change":"test","attempt":1,"revision":"old","matches":[{"criterion":"public","check":"test"}]}});
         let result = qa(&state, 1, "new");

@@ -1,3 +1,4 @@
+import { native } from "./native.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -6,9 +7,6 @@ import { delimiter, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-const generator = fileURLToPath(new URL("../scripts/broccoli.mjs", import.meta.url));
-const workflow = fileURLToPath(new URL("../.agents/scripts/workflow.mjs", import.meta.url));
-const roadmap = fileURLToPath(new URL("../.agents/scripts/roadmap.mjs", import.meta.url));
 
 function invoke(cwd, command, args) {
 	const result = spawnSync(command, args, { cwd, encoding: "utf8" });
@@ -26,7 +24,7 @@ function fixture(t) {
 	const temp = mkdtempSync(join(tmpdir(), "broccoli-task-worktree-"));
 	const root = join(temp, "project");
 	t.after(() => rmSync(temp, { recursive: true, force: true }));
-	checked(temp, process.execPath, [generator, "create", "project"]);
+	checked(temp, native, ["generator", "create", "project"]);
 	writeFileSync(join(root, "package.json"), JSON.stringify({
 		private: true,
 		scripts: { "check:ci": "node ci.mjs" },
@@ -52,8 +50,8 @@ strictEqual(existsSync("other.txt"), false);
 	return {
 		root,
 		tree: (id) => join(root, ".work", "trees", id),
-		run: (...args) => checked(root, process.execPath, [workflow, ...args]),
-		tryRun: (...args) => invoke(root, process.execPath, [workflow, ...args]),
+		run: (...args) => checked(root, native, ["workflow", ...args]),
+		tryRun: (...args) => invoke(root, native, ["workflow", ...args]),
 		git,
 	};
 }
@@ -69,7 +67,7 @@ function complete(f, id, { checkStale = false, commit = true } = {}) {
 	if (checkStale) {
 		const stub = join(f.root, ".work", "pnpm");
 		writeFileSync(stub, '#!/bin/sh\n[ "$1" = "--version" ] && echo "10.0.0" || touch ran\n', { mode: 0o755 });
-		const failed = spawnSync(process.execPath, [workflow, "verify", id, "Check environment"], {
+		const failed = spawnSync(native, ["workflow", "verify", id, "Check environment"], {
 			cwd: f.root, encoding: "utf8", env: { ...process.env, PATH: join(f.root, ".work") + delimiter + process.env.PATH },
 		});
 		assert.equal(failed.status, 1);
@@ -194,8 +192,8 @@ const dependencyRoadmap = `# Roadmap
 `;
 
 function pendingPrerequisite(f) {
-	assert.match(checked(f.root, process.execPath, [roadmap, "next"]), /No available goals in Next/);
-	assert.match(checked(f.root, process.execPath, [roadmap, "status"]), /awaiting integration.*prerequisite/);
+	assert.match(checked(f.root, native, ["roadmap", "next"]), /No available goals in Next/);
+	assert.match(checked(f.root, native, ["roadmap", "status"]), /awaiting integration.*prerequisite/);
 	for (const [id, flags] of [["dependent", []], ["indirect", ["--worktree", "off"]]]) {
 		const original = readFileSync(join(f.root, "ROADMAP.md"), "utf8");
 		const result = f.tryRun("start", id, "bugfix", "Extend task.txt", ...flags);
@@ -215,7 +213,7 @@ test("accepted commit gates direct and indirect dependents until available in HE
 	pendingPrerequisite(f);
 
 	f.run("merge", "prerequisite");
-	assert.match(checked(f.root, process.execPath, [roadmap, "next"]), /Next up · dependent/);
+	assert.match(checked(f.root, native, ["roadmap", "next"]), /Next up · dependent/);
 	f.run("start", "dependent", "bugfix", "Extend task.txt");
 	assert.equal(f.git(f.tree("dependent"), "rev-parse", "HEAD"), tip);
 	assert.equal(readFileSync(join(f.tree("dependent"), "task.txt"), "utf8"), "verified");

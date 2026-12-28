@@ -803,6 +803,182 @@ mod tests {
     }
 
     #[test]
+    fn cards_include_current_contract_without_private_or_peer_context() -> Result<()> {
+        let fixture = tempfile::tempdir()?;
+        let root = fixture.path();
+        for (path, body) in [
+            (".agents/stages/design/CONTEXT.md", "Design the feature"),
+            (".agents/stages/verify/CONTEXT.md", "Verify independently"),
+            (".codex/agents/architect.toml", "name = \"architect\""),
+            (".codex/agents/qa.toml", "name = \"qa\""),
+            (
+                ".agents/skill-sources.yaml",
+                "version: 1\nskills:\n  broccoli-layout: { stages: [design], scopes: [ui] }\n  broccoli-test: { stages: [verify], scopes: [ui] }\n  broccoli-tailwind-design-system: { stages: [design, verify], scopes: [ui] }\n  broccoli-better-accessibility: { stages: [design, verify], scopes: [ui] }\n  broccoli-api: { stages: [design], scopes: [api] }",
+            ),
+            (
+                ".agents/skills/broccoli-tailwind-design-system/SKILL.md",
+                "Full token guidance",
+            ),
+            (
+                ".agents/skills/broccoli-better-accessibility/SKILL.md",
+                "Full keyboard guidance",
+            ),
+            (".agents/skills/broccoli-layout/SKILL.md", "Layout"),
+            (".agents/skills/broccoli-test/SKILL.md", "Testing"),
+            ("changes/home/proposal.md", "Home"),
+            ("changes/home/design.md", "Keyboard"),
+            ("changes/other/proposal.md", "Unrelated"),
+        ] {
+            let target = root.join(path);
+            fs::create_dir_all(target.parent().context("Expected parent")?)?;
+            fs::write(target, body)?;
+        }
+        let mut state = json!({"change":"home","stage":"design","goal":"Build home","scope":["ui"],
+            "scenarios":["Keyboard"],"history":[{"result":"Hidden transcript"}]});
+        let mut handoff = json!({"change":"home","stage":"design","goal":"Build home",
+            "status":"active","stale":false,"attempt":1,"revision":"base","last":"Hidden transcript",
+            "context":{"content":{"lessons":[],"guides":["Unrelated"]}}});
+        let record = json!({"stage":"requirements","summary":"Registration link",
+            "evidence":["Accepted"],"artifacts":[]});
+        let card = build(root, &state, &handoff, &[record], "architect", Some("B"))?;
+        assert_eq!(card["inputs"][0]["summary"], "Registration link");
+        let shared = [
+            ".agents/skills/broccoli-tailwind-design-system/SKILL.md",
+            ".agents/skills/broccoli-better-accessibility/SKILL.md",
+        ];
+        assert_eq!(
+            card["skills"],
+            json!([
+                ".agents/skills/broccoli-layout/SKILL.md",
+                shared[0],
+                shared[1]
+            ])
+        );
+        assert_eq!(card["documents"][0]["path"], "changes/home/proposal.md");
+        assert_eq!(card["documents"][1]["path"], "changes/home/design.md");
+        assert_eq!(list(&card["documents"]).len(), 2);
+        let output = card.to_string();
+        for included in [
+            "Full token guidance",
+            "Full keyboard guidance",
+            "Read-only alternative",
+            "--ds",
+        ] {
+            assert!(output.contains(included), "{included}");
+        }
+        for excluded in ["Hidden transcript", "Unrelated", "other/proposal"] {
+            assert!(!output.contains(excluded), "{excluded}");
+        }
+        let oversized = "x".repeat(65_536);
+        assert!(
+            build(root, &state, &handoff, &[], "architect", Some(&oversized))
+                .unwrap_err()
+                .to_string()
+                .contains("64 KiB")
+        );
+        handoff["stale"] = json!(true);
+        assert!(
+            build(root, &state, &handoff, &[], "architect", None)
+                .unwrap_err()
+                .to_string()
+                .contains("Stale")
+        );
+        handoff["stale"] = json!(false);
+        handoff["stage"] = json!("verify");
+        assert!(
+            build(root, &state, &handoff, &[], "architect", None)
+                .unwrap_err()
+                .to_string()
+                .contains("Stale")
+        );
+        state["stage"] = json!("verify");
+        let records = [
+            json!({"stage":"implement","summary":"Candidate","evidence":["Local tests"],"artifacts":[]}),
+            json!({"stage":"verify","summary":"Peer verdict","evidence":["Peer verdict"],"artifacts":[]}),
+        ];
+        let card = build(root, &state, &handoff, &records, "qa", None)?;
+        assert!(!card.to_string().contains("Peer verdict"));
+        assert_eq!(card["inputs"][0]["summary"], "Candidate");
+        assert_eq!(
+            card["skills"],
+            json!([
+                ".agents/skills/broccoli-test/SKILL.md",
+                shared[0],
+                shared[1]
+            ])
+        );
+        assert_eq!(card["criteria"], json!(["Keyboard"]));
+        Ok(())
+    }
+
+    #[test]
+    fn only_newer_results_replace_artifact_digests() -> Result<()> {
+        let fixture = tempfile::tempdir()?;
+        let root = fixture.path();
+        let paths = [json!("notes.md")];
+        let file = root.join("notes.md");
+        fs::write(&file, "draft")?;
+        let draft = json!({"stage":"requirements","summary":"Draft","evidence":["OK"],
+            "artifacts":snapshot(root, &paths)?});
+        fs::write(&file, "approved")?;
+        assert!(
+            dependencies(root, std::slice::from_ref(&draft), "design")
+                .unwrap_err()
+                .to_string()
+                .contains("Stale artifact")
+        );
+        let approved = snapshot(root, &paths)?;
+        let revised = json!({"stage":"requirements","summary":"Revised","evidence":["OK"],"artifacts":approved});
+        let (artifacts, inputs) = dependencies(root, &[draft, revised.clone()], "design")?;
+        assert_eq!(artifacts, approved);
+        assert_eq!(inputs.len(), 1);
+        assert_eq!(inputs[0]["summary"], "Revised");
+        fs::remove_file(file)?;
+        assert!(
+            dependencies(root, &[revised], "design")
+                .unwrap_err()
+                .to_string()
+                .contains("Missing")
+        );
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn snapshot_rejects_unsafe_or_oversized_paths() -> Result<()> {
+        let fixture = tempfile::tempdir()?;
+        let root = fixture.path();
+        fs::create_dir(root.join("private"))?;
+        fs::create_dir(root.join(".work"))?;
+        fs::write(root.join("private/linked"), "body")?;
+        fs::write(root.join("private/valid"), "ordinary")?;
+        fs::write(root.join("private/blob"), vec![b'x'; 262_145])?;
+        fs::write(root.join(".work/status"), "private")?;
+        fs::write(root.join(".env.local"), "private")?;
+        fs::hard_link(root.join("private/linked"), root.join("alias"))?;
+        std::os::unix::fs::symlink("private", root.join("symlink"))?;
+        for path in [
+            "../out",
+            "/tmp/file",
+            "private/linked",
+            "alias",
+            "symlink/valid",
+            ".work/status",
+            ".env.local",
+            "private/blob",
+        ] {
+            assert!(
+                snapshot(root, &[json!(path)])
+                    .unwrap_err()
+                    .to_string()
+                    .contains("unsafe artifact"),
+                "{path}"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
     fn runner_lock_blocks_second_writer_and_cleans_up_on_drop() -> Result<()> {
         let fixture = tempfile::tempdir()?;
         let runner = Runner::acquire(fixture.path(), "example")?;

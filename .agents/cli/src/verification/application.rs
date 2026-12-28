@@ -334,6 +334,86 @@ mod tests {
     use super::*;
 
     #[test]
+    fn application_proof_requires_successful_startup_smoke_logs_and_recovery() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let cwd = root.path();
+        let state = json!({"change":"save-task"});
+        let mut actor = json!({});
+        let file = cwd.join(PROOF);
+        let valid = json!({
+            "version":1, "revision":"head", "startup":{"status":200,"ready":true},
+            "smoke":{"action":"Reopen the saved title","observed":"One saved title","passed":true},
+            "logs":{"source":"browser and process","errors":0},
+            "recovery":{"failed":0,"data":{"expected":2,"restored":2},"background":{"expected":3,"completed":3}},
+            "integrations":[{"name":"local","mode":"real","passed":true,"observed":"Read back two saved rows"}]
+        });
+        for (field, value, message) in [
+            ("startup", json!({"status":500,"ready":true}), "startup"),
+            ("smoke", json!({"passed":true}), "smoke"),
+            ("logs", json!({"source":"backend","errors":1}), "logs"),
+            ("recovery", json!({"failed":3}), "failed count 3"),
+            (
+                "recovery",
+                json!({"failed":0,"data":{"expected":2,"restored":1}}),
+                "data",
+            ),
+            (
+                "recovery",
+                json!({"failed":0,"data":"not-applicable","background":{"expected":2,"completed":1}}),
+                "background",
+            ),
+        ] {
+            let mut invalid = valid.clone();
+            invalid[field] = value;
+            fs::write(&file, serde_json::to_vec(&invalid)?)?;
+            let error = proof(cwd, &state, &mut actor, "head", Some(cwd))
+                .context("Invalid proof passed")?;
+            assert!(error.contains(message), "{error}");
+        }
+        fs::write(&file, serde_json::to_vec(&valid)?)?;
+        assert!(proof(cwd, &state, &mut actor, "head", Some(cwd)).is_none());
+
+        #[cfg(unix)]
+        {
+            let original = cwd.join("original.json");
+            fs::rename(&file, &original)?;
+            std::os::unix::fs::symlink(original, &file)?;
+            assert!(
+                proof(cwd, &state, &mut actor, "head", Some(cwd))
+                    .is_some_and(|error| error.contains("Missing application proof"))
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn only_runnable_product_work_requires_application_proof() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let cwd = root.path();
+        let state = json!({"change":"save-task"});
+        let package = json!({"scripts":{"start":"node server.mjs"}});
+        let docs =
+            super::super::focused_plan("product", &state, vec!["docs/notes.md".to_owned()], false);
+        let source = super::super::focused_plan(
+            "product",
+            &state,
+            vec!["apps/web/src/app.tsx".to_owned()],
+            false,
+        );
+        assert!(!required(cwd, &state, &docs, &Value::Null, &package)?);
+        assert!(!required(cwd, &state, &source, &Value::Null, &Value::Null)?);
+        assert!(required(cwd, &state, &source, &Value::Null, &package)?);
+        fs::create_dir(cwd.join(".broccoli"))?;
+        fs::write(cwd.join(PROFILE), "{}")?;
+        assert!(required(cwd, &state, &source, &Value::Null, &Value::Null)?);
+        assert!(
+            proof(cwd, &state, &mut json!({}), "head", Some(cwd))
+                .is_some_and(|error| error.contains("profile"))
+        );
+        Ok(())
+    }
+
+    #[test]
     fn uses_fresh_proof_and_preserves_baseline_and_declared_requirements() -> Result<()> {
         let root = tempfile::tempdir()?;
         let cwd = root.path();
@@ -408,6 +488,48 @@ mod tests {
                 |error| error.contains("Required real integration baseline unavailable")
             )
         );
+        for (recovery, part) in [
+            (json!({"failed":0}), "data"),
+            (
+                json!({"failed":0,"data":{"expected":1,"restored":1}}),
+                "background",
+            ),
+        ] {
+            let mut incomplete = data.clone();
+            incomplete["recovery"] = recovery;
+            fs::write(&file, serde_json::to_vec(&incomplete)?)?;
+            assert!(
+                proof(cwd, &state, &mut actor, sha, Some(evidence.path()))
+                    .is_some_and(|error| error.contains(part))
+            );
+        }
+        for mode in ["stub", "unverified"] {
+            data["integrations"][0] =
+                json!({"name":"baseline","mode":mode,"reason":"No credentials"});
+            fs::write(&file, serde_json::to_vec(&data)?)?;
+            let error = proof(cwd, &state, &mut actor, sha, Some(evidence.path()))
+                .context("Required integration passed without real evidence")?;
+            assert!(error.contains("baseline") && error.contains("No credentials"));
+            assert_eq!(actor["application"]["status"], "blocked");
+        }
+        data["integrations"][0] =
+            json!({"name":"baseline","mode":"real","passed":true,"observed":"Read saved result"});
+        let declared = data["integrations"].as_array_mut().unwrap().pop().unwrap();
+        fs::write(&file, serde_json::to_vec(&data)?)?;
+        assert!(
+            proof(cwd, &state, &mut actor, sha, Some(evidence.path()))
+                .is_some_and(|error| error.contains("declared"))
+        );
+        data["integrations"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"name":"declared","mode":"real","passed":true}));
+        fs::write(&file, serde_json::to_vec(&data)?)?;
+        assert!(
+            proof(cwd, &state, &mut actor, sha, Some(evidence.path()))
+                .is_some_and(|error| error.contains("declared"))
+        );
+        data["integrations"][2] = declared;
         data["recovery"]["background"] = json!("not-applicable");
         fs::write(&file, serde_json::to_vec(&data)?)?;
         assert_eq!(

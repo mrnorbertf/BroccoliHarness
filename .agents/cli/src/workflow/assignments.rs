@@ -259,9 +259,60 @@ mod tests {
         let state = reviewed();
         fs::write(&journal, format!("{}\n{}\n", event("stop"), event("spawn"))).unwrap();
         assert!(check_at(root, &state, "rev", None).is_err());
+        for (field, value) in [
+            ("context", json!("other")),
+            ("agent", json!("invented")),
+            ("attempt", json!(2)),
+            ("role", json!("qa")),
+        ] {
+            let mut launch = event("spawn");
+            launch[field] = value;
+            fs::write(&journal, format!("{launch}\n{}\n", event("stop"))).unwrap();
+            assert!(
+                check_at(root, &state, "rev", None)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("reviewer")
+            );
+        }
         fs::write(&journal, format!("{}\n{}\n", event("spawn"), event("stop"))).unwrap();
         assert!(check_at(root, &state, "rev", None).is_ok());
         assert!(check_at(root, &state, "other", None).is_err());
+    }
+
+    #[test]
+    fn adaptive_reviewer_must_be_independent_and_have_a_paired_client_result() -> Result<()> {
+        let directory = tempdir()?;
+        let root = directory.path();
+        let mut state = reviewed();
+        state["history"].as_array_mut().unwrap().insert(
+            0,
+            json!({
+                "action":"work", "role":"implementer", "agent":"writer", "eventId":"implementation"
+            }),
+        );
+        for agent in ["lead", "writer"] {
+            state["history"][2]["agent"] = json!(agent);
+            state["history"][3]["agent"] = json!(agent);
+            assert!(
+                check_at(root, &state, "rev", None)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("reviewer")
+            );
+        }
+
+        state["history"][2]["agent"] = json!("reader");
+        state["history"][3]["agent"] = json!("reader");
+        state["history"][2]["eventId"] = V::Null;
+        assert!(
+            check_at(root, &state, "rev", None)
+                .unwrap_err()
+                .to_string()
+                .contains("reviewer")
+        );
+        state["history"][2]["eventId"] = json!("start");
+        check_at(root, &state, "rev", None)
     }
 
     #[test]
@@ -291,5 +342,71 @@ mod tests {
         assert!(check_at(root, &state, "rev", None).is_err());
         state["history"][3]["launchId"] = json!("start");
         assert!(check_at(root, &state, "rev", None).is_ok());
+    }
+
+    #[test]
+    fn reassigned_agent_leaves_another_valid_review_intact() -> Result<()> {
+        let fixture = tempdir()?;
+        let events: Vec<_> = [
+            ("q", "qa"),
+            ("a", "contract"),
+            ("b", "contract"),
+            ("b", "reviewer"),
+        ]
+        .into_iter()
+        .flat_map(|(agent, role)| {
+            ["work", "finish"].map(
+                |action| json!({"agent":agent, "role":role, "action":action, "revision":"current"}),
+            )
+        })
+        .collect();
+        let mut state = json!({"stage":"verify","route":"feature","roles":["contract","reviewer"],
+            "mode":"team","history":events});
+        check_at(fixture.path(), &state, "current", Some("qa"))?;
+        state["history"][2]["revision"] = json!("old");
+        assert!(
+            check_at(fixture.path(), &state, "current", Some("qa"))
+                .unwrap_err()
+                .to_string()
+                .contains("contract")
+        );
+        state["mode"] = json!("auto");
+        state["history"][4]["revision"] = json!("old");
+        assert!(
+            check_at(fixture.path(), &state, "current", None)
+                .unwrap_err()
+                .to_string()
+                .contains("contract")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn team_qa_must_cover_current_candidate_with_or_without_additional_review() -> Result<()> {
+        let fixture = tempdir()?;
+        let events: Vec<_> = ["qa", "contract"]
+            .into_iter()
+            .flat_map(|role| {
+                ["work", "finish"].map(
+                    |action| json!({"agent":role, "role":role, "action":action, "revision":"B"}),
+                )
+            })
+            .collect();
+        for roles in [V::Null, json!(["contract"])] {
+            let mut state = json!({"route":"bugfix","stage":"verify","mode":"team",
+                "roles":roles,"history":events});
+            for index in 0..2 {
+                state["history"][index]["revision"] = json!("A");
+                assert!(
+                    check_at(fixture.path(), &state, "B", Some("qa"))
+                        .unwrap_err()
+                        .to_string()
+                        .contains("qa")
+                );
+                state["history"][index]["revision"] = json!("B");
+            }
+            check_at(fixture.path(), &state, "B", Some("qa"))?;
+        }
+        Ok(())
     }
 }

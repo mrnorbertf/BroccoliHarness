@@ -1,3 +1,4 @@
+import { native } from "./native.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -20,6 +21,8 @@ const args = process.argv.slice(2);
 require("node:fs").appendFileSync(process.env.TRACE, JSON.stringify({
 	tool: ${JSON.stringify(tool)}, args, timingFile: process.env.BROCCOLI_CHECK_TIMINGS_FILE,
 }) + "\\n");
+if (args.includes(".agents/cli/Cargo.toml") && !process.env.EMPTY_NATIVE)
+	console.log("test rust_test_runtime::fixture ... ok");
 if (args.includes("workspace:test") && process.env.HARNESS_READY) {
 	const deadline = Date.now() + 5000;
 	while (!require("node:fs").existsSync(process.env.HARNESS_READY)) {
@@ -39,7 +42,9 @@ if (args.includes(process.env.FAIL)) process.exitCode = 1;
 	const records = path => readFileSync(path, "utf8").trimEnd().split("\n").map(JSON.parse);
 	return {
 		cwd,
-		run: (args, input = {}, nodeArgs = []) => spawnSync(process.execPath, [...nodeArgs, runner, ...args], {
+		run: (args, input = {}, nodeArgs = []) => spawnSync(
+			nodeArgs.length ? process.execPath : native,
+			nodeArgs.length ? [...nodeArgs, runner, ...args] : ["check-runner", ...args], {
 			cwd,
 			env: {
 				...process.env,
@@ -91,8 +96,32 @@ test("harness full checks include Workspace and the generated browser path", t =
 	result = f.run(["harness", "ci"]);
 	assert.equal(result.status, 0, result.stderr);
 	assert.match(result.stdout, /Generated fixture ran/);
-	assert.deepEqual(f.commands().sort(), ["pnpm artifacts:validate", "pnpm workspace:build", "pnpm workspace:test"]);
+	assert.deepEqual(f.commands().sort(), ["cargo test --locked --manifest-path .agents/cli/Cargo.toml --target-dir target/broccoli-cli -- --format pretty", "pnpm artifacts:validate", "pnpm workspace:build", "pnpm workspace:test"]);
 	assert.ok(f.timings().some(step => step.name === "Generated project and browser" && step.status === "passed"));
+});
+
+test("[rust-test-runtime] CLI and native failures surface in CI", t => {
+	const f = fixture(t);
+	mkdirSync(join(f.cwd, "tests"));
+	writeFileSync(join(f.cwd, "tests", "fixture.test.mjs"), "console.log('ok');\n");
+	for (const env of [{ EMPTY_NATIVE: "1" }, { FAIL: ".agents/cli/Cargo.toml" }]) {
+		const result = f.run(["harness", "check"], env);
+		assert.equal(result.status, 1, result.stderr);
+		assert.equal(f.timings().filter(step => step.name === "Rust tests").at(-1)?.status, "failed");
+	}
+});
+
+test("invalid scenario IDs cannot disable the rollback runner's native test requirement", t => {
+	const f = fixture(t);
+	mkdirSync(join(f.cwd, "tests"));
+	writeFileSync(join(f.cwd, "tests", "fixture.test.mjs"), "console.log('ok');\n");
+	for (const id of ["bad id", Array(33).fill("fixture-task").join(",")]) {
+		const result = f.run(["harness", "check"], {
+			EMPTY_NATIVE: "1", BROCCOLI_SCENARIO_ID: id,
+		}, ["--no-warnings"]);
+		assert.equal(result.status, 1, result.stdout + result.stderr);
+		assert.match(result.stderr, /Native test command did not report a passing test/);
+	}
 });
 
 test("focused browser stops after a failing build and records the failure", t => {
@@ -189,7 +218,7 @@ test("[execution-cost] Prioritize failed CI lanes without serializing independen
 	assert.equal(result.status, 0, result.stdout + result.stderr);
 	assert.deepEqual(f.launches().slice(0, 2), ["artifacts:validate", "workspace:test"]);
 	assert.deepEqual(f.timings().map(step => step.name).sort(),
-		["Artifacts", "Harness tests", "Workspace build", "Workspace tests"]);
+		["Artifacts", "Harness tests", "Rust tests", "Workspace build", "Workspace tests"]);
 });
 
 test("[execution-cost] Run every required final CI check", t => {

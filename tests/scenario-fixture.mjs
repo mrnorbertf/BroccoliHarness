@@ -1,3 +1,4 @@
+import { native } from "./native.mjs";
 import { requiredFullChecks } from "../.agents/scripts/check-inventory.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -6,7 +7,6 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const generator = fileURLToPath(new URL("../scripts/broccoli.mjs", import.meta.url));
 const dependencies = fileURLToPath(new URL("../node_modules", import.meta.url));
 
 export function fixture(t, compact = false) {
@@ -24,7 +24,7 @@ export function fixture(t, compact = false) {
 		assert.equal(result.status, expected, output);
 		return output;
 	}
-	invoke(temp, process.execPath, [generator, "create", "project"]);
+	invoke(temp, native, ["generator", "create", "project"]);
 	// This fixture verifies scenario matching in a library with a synthetic
 	// reporter. It has no application launch or service dependencies.
 	const manifest = join(project, "package.json");
@@ -35,12 +35,39 @@ export function fixture(t, compact = false) {
 	mkdirSync(join(project, "node_modules"));
 	for (const dependency of ["yaml", "smol-toml"])
 		symlinkSync(join(dependencies, dependency), join(project, "node_modules", dependency), "dir");
-	for (const executable of ["cargo", "rustc", "pnpm"]) {
-		const version = executable === "pnpm" ? "11.25.0" : "1.98.0";
-		writeFileSync(join(bin, executable),
-			'#!/bin/sh\ncase "$1" in --version) echo ' + version + ';; install) [ "$2" = --frozen-lockfile ];; check:ci) exec node .agents/scripts/check-runner.mjs full;; *) exit 2;; esac\n',
-			{ mode: 0o755 });
-	}
+	const tools = {
+		cargo: 'case "$1" in --version) echo "1.98.0";; build) exit 0;; *) exit 2;; esac',
+		rustc: '[ "$1" = --version ] && echo "1.98.0"',
+		pnpm: `case "$1" in
+		--version) echo "11.25.0";;
+		install) [ "$2" = --frozen-lockfile ];;
+		check:ci) exec node .agents/scripts/check-runner.mjs full;;
+		artifacts:validate|plan) exit 0;;
+		roadmap|workflow) [ "$2" = check ];;
+		--filter)
+			[ "$2" = web ] || exit 2
+			case "$3" in
+				check) exec node focused-web.mjs "$@";;
+				build) exit 0;;
+				*) exit 2;;
+			esac;;
+		exec) [ "$2" = playwright ] && [ "$3" = test ];;
+		*) exit 2;;
+		esac`,
+	};
+	for (const [tool, script] of Object.entries(tools))
+		writeFileSync(join(bin, tool), "#!/bin/sh\n" + script + "\n", { mode: 0o755 });
+	writeFileSync(join(project, "focused-web.mjs"), `
+		import { readFileSync } from "node:fs";
+		import { pathToFileURL } from "node:url";
+		const reporterPath = process.argv.find(arg => arg.startsWith("--reporter=/"));
+		if (reporterPath) {
+			const { default: Reporter } = await import(pathToFileURL(reporterPath.slice("--reporter=".length)));
+			const reporter = new Reporter();
+			for (const name of JSON.parse(readFileSync("apps/web/src/scenario-fixture.test.ts")))
+				reporter.onTestCaseResult({ name, options: {}, result: () => ({ state: "passed" }) });
+		}
+	`);
 	writeFileSync(join(project, ".agents/scripts/check-runner.mjs"), [
 		'import { appendFileSync, readFileSync } from "node:fs";',
 		'if (!import.meta.main) throw new Error("Custom check runner is CLI-only");',
@@ -59,9 +86,9 @@ export function fixture(t, compact = false) {
 	git("add", ".");
 	git("commit", "-m", "Generated baseline");
 	const run = (action, ...args) =>
-		invoke(project, process.execPath, [".agents/scripts/workflow.mjs", action, "demo", ...args]);
+		invoke(project, native, ["workflow", action, "demo", ...args]);
 	const reject = (action, ...args) =>
-		invoke(project, process.execPath, [".agents/scripts/workflow.mjs", action, "demo", ...args], 1);
+		invoke(project, native, ["workflow", action, "demo", ...args], 1);
 	const start = (...flags) => run("start", "feature", "Handle both cases", "--scope", "web", "--mode", "solo", ...flags);
 	if (!compact) start();
 	const tree = join(project, ".work", "trees", "demo");

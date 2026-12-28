@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, symlinkSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, symlinkSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -43,58 +43,6 @@ function fixture(t) {
 	};
 	return { cwd, git, put, run, revision };
 }
-
-test("isolated CI sees the candidate and leaves the source index and files alone", (t) => {
-	const { cwd, git, put, run, revision } = fixture(t);
-	put("data.txt", "staged");
-	git(["add", "data.txt"]);
-	put("data.txt", "unstaged");
-	put("private.txt", "ignored");
-	put("new.txt", "untracked");
-	rmSync(join(cwd, "remove.txt"));
-	put("ci.cjs", `
-		const assert = require("node:assert/strict");
-		const fs = require("node:fs");
-		assert.notEqual(process.cwd(), ${JSON.stringify(cwd)});
-		assert.equal(fs.readFileSync("data.txt", "utf8"), "unstaged");
-		assert.equal(fs.readFileSync("new.txt", "utf8"), "untracked");
-		assert.equal(fs.existsSync("remove.txt"), false);
-		assert.equal(fs.existsSync("private.txt"), false);
-		assert.equal(require("node:child_process").execFileSync("git", ["show", ":data.txt"], { encoding: "utf8" }), "staged");
-	`);
-	const before = revision();
-	const worktrees = git(["worktree", "list", "--porcelain"]);
-	assert.deepEqual(run(), { isolated: true, status: 0, kind: "passed" });
-	assert.equal(revision(), before);
-	assert.equal(git(["worktree", "list", "--porcelain"]), worktrees);
-});
-
-test("failed and changed CI both remove the temporary worktree", (t) => {
-	const { cwd, git, put, run } = fixture(t);
-	const worktrees = git(["worktree", "list", "--porcelain"]);
-	put("ci.cjs", "process.exit(7)");
-	assert.deepEqual(run(), { isolated: true, status: 7, kind: "failed" });
-	assert.equal(git(["worktree", "list", "--porcelain"]), worktrees);
-	put("ci.cjs", 'require("node:fs").writeFileSync("drift.txt", "changed")');
-	assert.deepEqual(run(), { isolated: true, status: 0, kind: "changed" });
-	assert.equal(existsSync(join(cwd, "drift.txt")), false);
-	assert.equal(git(["worktree", "list", "--porcelain"]), worktrees);
-});
-
-test("isolated checks retain their captured inputs when the source changes", (t) => {
-	const { cwd, put, run, revision, git } = fixture(t);
-	const worktrees = git(["worktree", "list", "--porcelain"]);
-	put("ci.cjs", `
-		const assert = require("node:assert/strict");
-		const fs = require("node:fs");
-		fs.writeFileSync(${JSON.stringify(join(cwd, "data.txt"))}, "new source");
-		assert.equal(fs.readFileSync("data.txt", "utf8"), "original");
-	`);
-	const before = revision();
-	assert.deepEqual(run(), { isolated: true, status: 0, kind: "passed" });
-	assert.notEqual(revision(), before);
-	assert.equal(git(["worktree", "list", "--porcelain"]), worktrees);
-});
 
 function product(t) {
 	const f = fixture(t);
@@ -185,7 +133,7 @@ test("standard full CI needs fresh passing results even after replacing the cand
 	git(["add", "package.json"]);
 	git(["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "standard baseline"]);
 	const state = { verificationBase: git(["rev-parse", "HEAD"]).trim() };
-	const names = ["Artifacts", "Harness tests", "Workspace tests", "Workspace build", "Generated project and browser"];
+	const names = ["Artifacts", "Rust tests", "Harness tests", "Workspace tests", "Workspace build", "Generated project and browser"];
 	const bin = mkdtempSync(join(tmpdir(), "broccoli-test-results-"));
 	t.after(() => rmSync(bin, { recursive: true, force: true }));
 	writeFileSync(join(bin, "pnpm"), `#!${process.execPath}
@@ -199,6 +147,7 @@ for (const row of rows) require("node:fs").appendFileSync(process.env.BROCCOLI_C
 		env: { ...process.env, PATH: bin + ":" + process.env.PATH, ROWS: JSON.stringify(rows) },
 	});
 	const complete = names.map(name => ({ name }));
+	assert.equal(check(complete.filter(row => row.name !== "Rust tests")).kind, "failed");
 	assert.equal(check([], {}).kind, "failed");
 	assert.equal(check(complete).kind, "passed");
 	put("README.md", "Documentation");

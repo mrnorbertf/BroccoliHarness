@@ -1,12 +1,11 @@
+import { native } from "./native.mjs";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { changedPaths, inheritedPaths, planFor } from "../.agents/scripts/verification-plan.mjs";
-import { failureContext } from "../.agents/scripts/verification.mjs";
-import { runChecks } from "../.agents/scripts/check-runner.mjs";
 
 function temporary(t) {
 	const cwd = mkdtempSync(join(tmpdir(), "adaptive-verification-"));
@@ -59,21 +58,14 @@ test("[adaptive-workflows] Separate inherited changes from task risk", t => {
 	assert.match(planFor(state, cwd).reason, /Merged/);
 });
 
-test("Only compare a failed step with isolated evidence on the exact base", () => {
-	const base = "a".repeat(40);
-	const steps = [{ name: "Rust format", status: "failed" }];
-	const event = { action: "verify", revision: base, isolated: true, verification: { level: "full", steps } };
-	const explain = () => failureContext({ verificationBase: base, history: [event] }, "full", steps);
-	assert.match(explain(), /Same check failed/);
-	event.revision += "+dirty.123";
-	assert.match(explain(), /unconfirmed/);
-});
-
-test("A cheap failure prevents focused builds and browser execution", async t => {
+test("A cheap failure prevents focused builds and browser execution", t => {
 	const cwd = temporary(t);
+	const timings = join(cwd, "timings.jsonl");
 	writeFileSync(join(cwd, "pnpm"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
-	const steps = [];
-	assert.equal(await runChecks({ cwd, project: "product", groups: ["web", "browser"],
-		env: { PATH: cwd }, onStep: step => steps.push(step.name) }), false);
-	assert.deepEqual(steps.sort(), ["Product profile", "Workflow rules"]);
+	const result = spawnSync(native, ["check-runner", "product", "focused", "web", "browser"], {
+		cwd, env: { PATH: cwd, BROCCOLI_CHECK_TIMINGS_FILE: timings }, encoding: "utf8",
+	});
+	assert.equal(result.status, 1, result.stderr);
+	const names = readFileSync(timings, "utf8").trim().split("\n").map(line => JSON.parse(line).name);
+	assert.deepEqual(names.sort(), ["Product profile", "Workflow rules"]);
 });

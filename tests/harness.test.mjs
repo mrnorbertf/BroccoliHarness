@@ -1,3 +1,4 @@
+import { native } from "./native.mjs";
 import { titleFixture } from "./title-fixture.mjs";
 import { design, observations, review } from "./ui-fixture.mjs";
 import assert from "node:assert/strict";
@@ -18,12 +19,12 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { parse } from "yaml";
-import { loadProfile, plan } from "../.agents/scripts/profile.mjs";
+import { loadProfile } from "../.agents/scripts/profile.mjs";
 
 const read = (path) => readFileSync(path, "utf8");
-const cli = resolve("scripts/broccoli.mjs");
-const runner = resolve(".agents/scripts/workflow.mjs");
-const feedback = resolve(".agents/scripts/feedback.mjs");
+const cli = "generator";
+const runner = "workflow";
+const feedback = "feedback";
 const feedbackLog = (cwd) => join(cwd, ".work/feedback.jsonl");
 const feedbackRecords = (cwd) =>
 	read(feedbackLog(cwd)).trim().split("\n").map((line) => JSON.parse(line));
@@ -33,67 +34,13 @@ const scratch = (t) => {
 	return dir;
 };
 function execute(cwd, file, args, success = true) {
-	const result = spawnSync(process.execPath, [file, ...args], {
+	const result = spawnSync(native, [file, ...args], {
 		cwd,
 		encoding: "utf8",
 	});
 	assert.equal(result.status, success ? 0 : 1, result.stderr + result.stdout);
 	return result;
 }
-
-test("profile resolves the complete ordered graph without duplicates", () => {
-	assert.deepEqual(loadProfile("examples/minimal.yaml").result.modules, []);
-	const pilot = loadProfile("examples/reading-list.yaml").result;
-	assert.equal(pilot.compute, "local_first");
-	assert.ok(pilot.implied.includes("rbac"));
-	const catalog = parse(read(".agents/modules.yaml"));
-	const graph = { ...catalog.modules, ...catalog.ai };
-	const flags = (obj) =>
-		Object.fromEntries(Object.keys(obj).map((k) => [k, true]));
-	const ai = flags(catalog.ai);
-	for (const key of ["telegram", "mcp_client", "mcp_server"]) delete ai[key];
-	const { modules } = plan({
-		product: "all",
-		modules: flags(catalog.modules),
-		ai: {
-			enabled: true,
-			...ai,
-			bots: ["telegram"],
-			mcp: { client: true, server: true },
-		},
-	});
-	assert.equal(modules.length, Object.keys(graph).length);
-	for (const [name, needs] of Object.entries(graph)) {
-		assert.ok(modules.includes(name));
-		for (const dep of needs)
-			assert.ok(modules.indexOf(dep) < modules.indexOf(name));
-	}
-});
-
-test("profiles reject conflicting dependencies and malformed options", () => {
-	const config = {
-		product: "pilot",
-		modules: { storage: false },
-		ai: { enabled: true, rag: true },
-	};
-	assert.throws(() => plan(config), /rag → content_ingestion → storage/);
-	for (const input of [
-		{ ai: { enabled: false, agents: true } },
-		{ ai: { enabled: true, compute: "upload" } },
-		{ modules: { auth: "false" } },
-		{ modules: { billing: true, auth: false } },
-		{ platforms: { web: false } },
-		{ harness: { icm: false } },
-		{ ai: { enabled: true, bots: ["unknown"] } },
-		{ infrastructure: { profile: "other" } },
-		{ module: {} },
-		{ product: "../escape" },
-		{ product: "foo\nbar" },
-		{ product: 1 },
-		{ ai: null },
-	])
-		assert.throws(() => plan({ product: "demo", ...input }));
-});
 
 test("invalid inputs and existing destinations are never overwritten", (t) => {
 	const cwd = scratch(t);

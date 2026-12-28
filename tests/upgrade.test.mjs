@@ -1,3 +1,4 @@
+import { native } from "./native.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -11,7 +12,7 @@ import test from "node:test";
 const cli = resolve("scripts/broccoli.mjs");
 const hash = source => createHash("sha256").update(source).digest("hex");
 function run(cwd, args, expected = 0) {
-	const { status, stderr, stdout } = spawnSync(process.execPath, [cli, ...args], { cwd, encoding: "utf8" });
+	const { status, stderr, stdout } = spawnSync(native, ["generator", ...args], { cwd, encoding: "utf8" });
 	assert.equal(status, expected, stderr + stdout);
 	return stderr + stdout;
 }
@@ -158,7 +159,7 @@ test("Promoting a project lesson preserves the core inventory", t => {
 	const {path, put, upgrade, read} = pilot(t);
 	upgrade();
 	put("docs/results.md","Verified coverage");
-	const result = spawnSync(process.execPath,[resolve(".agents/scripts/feedback.mjs"),"promote","api","skill","Validate timing before delivery.","--reviewed","docs/results.md#L1"],{cwd:path(".")});
+	const result = spawnSync(native,["feedback","promote","api","skill","Validate timing before delivery.","--reviewed","docs/results.md#L1"],{cwd:path(".")});
 	assert.equal(result.status,0,String(result.stderr));
 	assert.match(read(".broccoli/knowledge/project.md"), /Validate timing/);
 	assert.match(upgrade(["--dry-run"]), /0 changes/);

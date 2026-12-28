@@ -1,8 +1,8 @@
+import { native } from "./native.mjs";
 import { titleFixture } from "./title-fixture.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
-	cpSync,
 	existsSync,
 	mkdtempSync,
 	readFileSync,
@@ -10,27 +10,25 @@ import {
 	writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
 import { parse as parseToml } from "smol-toml";
-import { parse, stringify } from "yaml";
-import { checkRoles, roleSources } from "../.agents/scripts/roles.mjs";
-import { checkAssignments } from "../.agents/scripts/role-plan.mjs";
+import { parse } from "yaml";
 
 function product(t) {
 	const dir = mkdtempSync(join(tmpdir(), "broccoli-roles-"));
 	t.after(() => rmSync(dir, { recursive: true, force: true }));
 	const cwd = join(dir, "pilot");
 	const create = spawnSync(
-		process.execPath,
-		["scripts/broccoli.mjs", "create", "pilot", "--out", cwd],
+		native,
+		["generator", "create", "pilot", "--out", cwd],
 		{ encoding: "utf8" },
 	);
 	assert.equal(create.status, 0, create.stderr);
 	function execute(script, expected, args) {
 		const result = spawnSync(
-			process.execPath,
-			[resolve(".agents/scripts/" + script + ".mjs"), ...args],
+			native,
+			[script, ...args],
 			{ cwd, encoding: "utf8" },
 		);
 		assert.equal(result.status, expected, result.stderr + result.stdout);
@@ -47,30 +45,6 @@ function product(t) {
 	return { cwd, execute, run, fail, read, write, finish };
 }
 
-test("nine adapted roles ship with sources, permissions and notices, originals stay in harness", (t) => {
-	assert.deepEqual(checkRoles({ originals: true }), {
-		roles: 9,
-		sources: 23,
-		links: 27,
-	});
-	assert.deepEqual(roleSources["api-reviewer"].roles, ["reviewer", "contract"]);
-	const { cwd, execute, read, write, fail } = product(t);
-	assert.ok(!existsSync(join(cwd, "vendor/roles")));
-	assert.match(execute("roles", 0, []), /roles: 9/);
-	const file = ".codex/agents/contract.toml",
-		body = read(file);
-	write(file, body.replace("read-only", "workspace-write"));
-	assert.match(fail("check"), /contract.*sandbox_mode/);
-	write(file, body.replace("github.com", "invalid.example"));
-	assert.match(fail("check"), /contract.*api-reviewer/);
-	write(file, body);
-	const path = ".agents/role-sources.yaml";
-	const registry = parse(read(path));
-	delete registry.roles.contract.parents["api-reviewer"];
-	write(path, stringify(registry));
-	assert.match(fail("check"), /contract/);
-});
-
 test("generated roles match the documented model and effort for every assignment", (t) => {
 	const { read } = product(t);
 	const guide = read("docs/agent-models.md");
@@ -81,32 +55,6 @@ test("generated roles match the documented model and effort for every assignment
 		assert.equal(read(file), readFileSync(file, "utf8"));
 		assert.ok(guide.includes(`| ${role} | \`${model}\` | \`${effort}\` |`), role);
 	}
-});
-
-test("products can inherit settings but reject incomplete or malformed pairs", (t) => {
-	const { read, write, execute } = product(t);
-	const file = ".codex/agents/explorer.toml";
-	const inherited = read(file).replace(/^model(?:_reasoning_effort)? = .*\n/gm, "");
-	write(file, inherited);
-	execute("roles", 0, []);
-	for (const settings of [
-		'model = "gpt-6-luna"',
-		'model_reasoning_effort = "high"',
-		'model = "  "\nmodel_reasoning_effort = "high"',
-		'model = "gpt-6-luna"\nmodel_reasoning_effort = "hgh"',
-	]) {
-		write(file, settings + "\n" + inherited);
-		assert.match(execute("roles", 1, []), /explorer.*model/);
-	}
-});
-
-test("a corrupted role snapshot or license cannot pass offline validation", (t) => {
-	const { cwd, execute, write, fail } = product(t);
-	cpSync("vendor/roles", join(cwd, "vendor/roles"), { recursive: true });
-	write("vendor/roles/api-reviewer.orig", "changed");
-	assert.match(execute("roles", 1, ["--originals"]), /api-reviewer/);
-	write(".agents/licenses/EveryInc.md", "changed");
-	assert.match(fail("check"), /license/);
 });
 
 test("workflow selects specialist roles by scope and preserves primary owners", (t) => {
@@ -207,46 +155,6 @@ test("Team needs both primary and additional agents on research and on resume", 
 	finish("architect", "d");
 	run("pass", "demo", "compared");
 	assert.match(run("pass", "demo", "recommendations"), /done/);
-});
-
-test("an agent reassignment leaves another valid review intact, a change during review invalidates it", () => {
-	const state = {
-		stage: "verify",
-		route: "feature",
-		roles: ["contract", "reviewer"],
-		mode: "team",
-		history: [],
-	};
-	for (const [agent, role] of [
-		["q", "qa"],
-		["a", "contract"],
-		["b", "contract"],
-		["b", "reviewer"],
-	]) {
-		for (const action of ["work", "finish"])
-			state.history.push({ agent, role, action, revision: "current" });
-	}
-	assert.doesNotThrow(() => checkAssignments(state, "current"));
-	state.history[2].revision = "old";
-	assert.throws(() => checkAssignments(state, "current"), /contract/);
-	state.mode = "auto";
-	state.history[4].revision = "old";
-	assert.throws(() => checkAssignments(state, "current"), /contract/);
-});
-
-test("Team QA must cover the current candidate with or without additional reviews", () => {
-	for (const roles of [undefined, ["contract"]]) {
-		const state = { route: "bugfix", stage: "verify", mode: "team", roles, history: [] };
-		for (const role of ["qa", "contract"])
-			for (const action of ["work", "finish"])
-				state.history.push({ agent: role, role, action, revision: "B" });
-		for (const event of state.history.slice(0, 2)) {
-			event.revision = "A";
-			assert.throws(() => checkAssignments(state, "B"), /qa/);
-			event.revision = "B";
-		}
-		assert.doesNotThrow(() => checkAssignments(state, "B"));
-	}
 });
 
 test("reclassify preserves the bugfix history and resets assignments at feature discovery", (t) => {

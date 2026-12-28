@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { observe, preview, qaHandoff, recover } from "../.agents/scripts/qa.mjs";
+import { qaHandoff, recover } from "../.agents/scripts/qa.mjs";
 import { fixture } from "./scenario-fixture.mjs";
 
 test("[qa-evidence-recovery] QA handoff reports current criterion evidence and gaps", t => {
@@ -56,22 +56,6 @@ test("[qa-evidence-recovery] Missing evidence reopens verification on the same t
 	review();
 	run("verify", "Checked", "--full");
 	assert.match(run("pass", "Delivered"), /done deliver/);
-});
-
-test("QA projects only current matches, lead observations and bounded gaps", () => {
-	const state = { stage: "verify", status: "active", change: "demo", history: [] };
-	assert.deepEqual(qaHandoff(state, "a").rows, []);
-	state.scenarios = Array.from({ length: 40 }, (_, index) => "Case " + index);
-	preview(state, "a", [{ name: "Case 1", test: "[demo] Case 1", suite: "Web checks",
-		status: "passed", observation: "private", result: "APPROVED" }]);
-	observe(state, "a", ["Case 0", "Visible"]);
-	assert.throws(() => observe(state, "a", ["Case 2", ".work/private"]));
-	const view = qaHandoff(state, "a");
-	assert.equal(view.omitted, 8);
-	assert.deepEqual(view.rows.slice(0, 3).map(row => row.source), ["lead", "focused", "gap"]);
-	assert.doesNotMatch(JSON.stringify(view), /private|APPROVED/);
-	state.history.push({ action: "back" });
-	assert.ok(qaHandoff(state, "a").rows.every(row => row.source === "gap"));
 });
 
 test("Defect recovery requires a changed candidate and fresh verification after another return", t => {

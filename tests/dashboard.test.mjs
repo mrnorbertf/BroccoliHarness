@@ -1,3 +1,4 @@
+import { native } from "./native.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -25,8 +26,8 @@ test("project hooks and local server isolate tasks and omit private payloads", a
 		process.chdir(root);
 		rmSync(temp, { recursive: true, force: true });
 	});
-	execFileSync(process.execPath, [
-		"scripts/broccoli.mjs",
+	execFileSync(native, [
+		"generator",
 		"create",
 		"demo",
 		"--out",
@@ -37,8 +38,8 @@ test("project hooks and local server isolate tasks and omit private payloads", a
 	const config = JSON.parse(readFileSync(".codex/hooks.json", "utf8"));
 	const run = (...args) =>
 		execFileSync(
-			process.execPath,
-			[resolve(".agents/scripts/workflow.mjs"), ...args],
+			native,
+			["workflow", ...args],
 			{ env: { ...process.env, CODEX_THREAD_ID: "private-session" } },
 		);
 	function emit(hook_event_name, extra = {}) {
@@ -240,7 +241,7 @@ test("recorded verification keeps timings separate from implementation and accep
 		process.chdir(root);
 		rmSync(temp, { recursive: true, force: true });
 	});
-	execFileSync(process.execPath, ["scripts/broccoli.mjs", "create", "demo", "--out", join(temp, "demo")]);
+	execFileSync(native, ["generator", "create", "demo", "--out", join(temp, "demo")]);
 	process.chdir(join(temp, "demo"));
 	const timing = {
 		level: "focused", reason: "Documentation changed", durationMs: 200,

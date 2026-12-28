@@ -6,6 +6,8 @@ See [stage cards and Codex execution](workflow-architecture.md) and [npm adoptio
 
 Package commands including workflow, roadmap, plan and artifacts use Rust by default. The first invocation builds the locked workspace in `.agents/cli` with Cargo. Run `pnpm native:build` to prebuild the release binary. Use `pnpm native:test` for Rust tests. The generator ships the workspace with the workflow engine.
 
+In BroccoliHarness, both `pnpm check` and `pnpm check:ci` run the locked CLI tests alongside the Node and Workspace suites. The Rust tests step requires a successful Cargo exit and at least one passing test. Selecting the JavaScript runner keeps this requirement. Generated products use their own backend and web checks.
+
 ```sh
 pnpm native:build
 BROCCOLI_NATIVE_ONLY=1 pnpm workflow status my-task

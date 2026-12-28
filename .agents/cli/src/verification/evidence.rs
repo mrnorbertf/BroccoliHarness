@@ -332,4 +332,62 @@ mod tests {
             "reused"
         );
     }
+    #[test]
+    fn matches_harness_native_evidence_to_its_exact_scenario_title() {
+        let steps = [json!({
+            "name":"Rust tests",
+            "status":"passed",
+            "passedTests":["roadmap::rust_test_runtime::selects_eligible_goals"]
+        })];
+        let names = ["Selects eligible goals", "Rejects invalid links"].map(str::to_owned);
+        let rows = scenarios("rust-test-runtime", &names, &steps, &[]);
+        assert_eq!(rows[0]["status"], "passed");
+        assert_eq!(rows[0]["suite"], "Rust tests");
+        assert_eq!(rows[1]["status"], "missing");
+        assert_eq!(
+            scenarios("unrelated", &names, &steps, &[])[0]["status"],
+            "missing"
+        );
+    }
+
+    #[test]
+    fn untitled_scenario_requires_evidence_for_the_exact_task() {
+        for (title, status) in [
+            ("[demo-extra] Free text", "missing"),
+            ("[demo] Free text", "passed"),
+        ] {
+            let steps = [json!({"name":"Web checks","status":"passed","passedTests":[title]})];
+            assert_eq!(scenarios("demo", &[], &steps, &[])[0]["status"], status);
+        }
+    }
+
+    #[test]
+    fn manual_observations_require_exact_unique_names_and_preserve_test_status() -> Result<()> {
+        let names = ["One", "Two"].map(str::to_owned);
+        let manual = manual_exceptions(&["Two=Checked on device".to_owned()], &names)?;
+        let rows = scenarios("demo", &names, &[], &manual);
+        assert_eq!(rows[0]["status"], "missing");
+        assert_eq!(rows[1]["status"], "manual");
+        let passing = [json!({"name":"Web checks","status":"passed","passedTests":["[demo] Two"]})];
+        let rows = scenarios("demo", &names, &passing, &manual);
+        assert_eq!(rows[1]["status"], "passed");
+        assert_eq!(rows[1]["observation"], "Checked on device");
+        let overlapping = ["Filter", "Filter=active"].map(str::to_owned);
+        let manual = manual_exceptions(&["Filter=active=Selected".to_owned()], &overlapping)?;
+        assert_eq!(manual[0].name.as_deref(), Some("Filter=active"));
+        assert_eq!(manual[0].observation, "Selected");
+        for invalid in [
+            &["Unknown=observed"][..],
+            &["One= "],
+            &["One=a", "One=b"],
+            &["ok"],
+        ] {
+            let invalid = invalid
+                .iter()
+                .map(|value| (*value).to_owned())
+                .collect::<Vec<_>>();
+            assert!(manual_exceptions(&invalid, &names).is_err());
+        }
+        Ok(())
+    }
 }

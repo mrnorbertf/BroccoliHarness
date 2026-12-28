@@ -1,3 +1,4 @@
+import { native as binary } from "./native.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
@@ -7,7 +8,6 @@ import test from "node:test";
 import { parse } from "yaml";
 
 const target = resolve("target/broccoli-cli");
-const binary = join(target,"debug","broccoli");
 const env = {...process.env, BROCCOLI_NATIVE_ONLY:"1"};
 delete env.BROCCOLI_STAGE_WORKER;
 delete env.BROCCOLI_EXPECT;
@@ -16,9 +16,6 @@ const ok = result => {
   assert.equal(result.status, 0, result.error?.message ?? result.stderr);
   return result.stdout;
 };
-test.before(()=>{
-  ok(spawnSync("cargo",["build","--manifest-path",".agents/cli/Cargo.toml","--target-dir",target,"--locked"],{encoding:"utf8"}));
-});
 function fixture(t) {
   const cwd = mkdtempSync(join(tmpdir(), "broccoli-native-"));
   t.after(()=>rmSync(cwd,{recursive:true,force:true}));
@@ -193,20 +190,6 @@ test("[rust-cli] Pin workflow extensions and reject changed stage guides", t => 
   put("stages/playback/CONTEXT.md","[qa](../../../.codex/agents/qa.toml) changed.");
   assert.match(workflow("pass","studio","Review").stderr,/extension changed/);
   assert.equal(readFileSync(path,"utf8"),before);
-});
-
-test("[rust-cli] Share batch checks and preserve failed expectations", () => {
-  const result = spawnSync(process.execPath, ["--test","tests/acceptance-proof.test.mjs"], {
-    env: {...env, BROCCOLI_TEST_BINARY:binary, NODE_TEST_CONTEXT:undefined},
-    encoding:"utf8", timeout:120000,
-  });
-  assert.equal(result.status,0,result.error?.message ?? result.stdout + result.stderr);
-});
-
-test("[rust-cli] Run locked Rust unit tests", () => {
-  const result = spawnSync("cargo",["test","--locked","--offline","--manifest-path",".agents/cli/Cargo.toml","--target-dir",target],
-    {encoding:"utf8",env});
-  assert.equal(result.status,0,result.error?.message ?? result.stdout + result.stderr);
 });
 
 test("[rust-cli] Keep the launcher and the template inventory in sync", () => {

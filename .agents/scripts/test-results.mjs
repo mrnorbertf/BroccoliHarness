@@ -32,10 +32,12 @@ export default async function* nodeReporter(events) {
 
 export function testResults(step, cwd, env, id) {
 	const kind = step.testRunner;
-	const ids = (id ?? "").split(",");
+	let ids = (id ?? "").split(",", 33);
 	const native = kind === "adopted-js" || kind === "pytest" || step.requireCargoTests;
-	if (!kind || (!native && !id) || ids.length > 32 ||
-		(id && !ids.every(key => /^[a-z][a-z0-9-]{0,62}$/.test(key)))) return;
+	if (ids.length > 32 || !ids.every(key => /^[a-z][a-z0-9-]{0,62}$/.test(key))) ids = [];
+	// Invalid scenario metadata disables attribution only. Native runners
+	// still have to report at least one passing test.
+	if (!kind || (!native && !ids.length)) return;
 	if (kind === "workspace" && JSON.parse(readFileSync(join(cwd, "package.json"), "utf8")).scripts?.["workspace:test"]
 		!== "node --test workspace/tests/*.test.mjs") return;
 	const dir = mkdtempSync(join(tmpdir(), "broccoli-test-results-"));

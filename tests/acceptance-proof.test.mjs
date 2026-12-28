@@ -1,3 +1,4 @@
+import { native } from "./native.mjs";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -6,16 +7,16 @@ import { join, resolve } from "node:path";
 import test from "node:test";
 import { parse } from "yaml";
 
-const native = process.env.BROCCOLI_TEST_BINARY;
-function fixture(t, ids) {
+function fixture(t, ids, legacy) {
 	const cwd = mkdtempSync(join(tmpdir(), "acceptance-proof-"));
 	t.after(() => rmSync(cwd, { force: true, recursive: true }));
 	const project = join(cwd, "project");
 	function run(status, ...args) {
 		const gen = args[0] === "create";
-		const entry = native ? (gen ? "generator" : "workflow") :
-			(gen ? resolve("scripts/broccoli.mjs") : ".agents/scripts/workflow.mjs");
-		const result = spawnSync(native || process.execPath, [entry, ...args],
+		const command = legacy
+			? [process.execPath, [gen ? resolve("scripts/broccoli.mjs") : ".agents/scripts/workflow.mjs", ...args]]
+			: [native, [gen ? "generator" : "workflow", ...args]];
+		const result = spawnSync(...command,
 			{ cwd: gen ? cwd : project, encoding: "utf8" });
 		const output = result.stdout + result.stderr;
 		assert.equal(result.status, status, output);
@@ -47,9 +48,9 @@ if(failed) process.exitCode = 1;`);
 	return { project, run, state, put, read };
 }
 
-test("[acceptance-proof] Separate acceptance on shared CI", t => {
+function shared(t, legacy) {
 	const ids = ["miss", "green", "also"];
-	const { run, state, put, read } = fixture(t, ids);
+	const { run, state, put, read } = fixture(t, ids, legacy);
 	put("outcomes.json", JSON.stringify(["[green] Save","[also] Save"]));
 	const batch = JSON.stringify(ids.map(id => ({ id, note: "Save and reopen" })));
 	assert.match(run(1, "batch", batch), /Missing passing tests/);
@@ -62,10 +63,10 @@ test("[acceptance-proof] Separate acceptance on shared CI", t => {
 		assert.equal(state(id).status, "done");
 	}
 	assert.match(read("ROADMAP.md"), /## Now\s+- .miss./);
-});
+}
 
-test("[acceptance-proof] Preserve failed expectations", t => {
-	const { project, run, state, put } = fixture(t, ["trial"]);
+function preserve(t, legacy) {
+	const { project, run, state, put } = fixture(t, ["trial"], legacy);
 	put("outcomes.json", '["[trial] Save"]');
 	put("save.test.js", "assert.equal(actual, 1)");
 	put(".work/fail", "");
@@ -84,4 +85,12 @@ test("[acceptance-proof] Preserve failed expectations", t => {
 	assert.deepEqual(event.expectationChange.original.failures, ["Cases"]);
 	assert.match(event.expectationChange.original.detail, /Expected one saved item/);
 	assert.equal(event.verification.level, "full");
-});
+}
+
+for (const [title, scenario] of [
+	["Separate acceptance on shared CI", shared],
+	["Preserve failed expectations", preserve],
+]) {
+	test("[acceptance-proof] " + title, t => scenario(t, false));
+	test("JavaScript rollback: " + title, t => scenario(t, true));
+}

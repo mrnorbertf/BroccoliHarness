@@ -439,12 +439,6 @@ pub(super) fn transition(
     if !start {
         pinned(&state, &root)?;
     }
-    if passing {
-        ensure!(
-            (stage == "verify") == (action == "verify"),
-            "For verify use workflow verify, for other stages use pass"
-        );
-    }
     let mut sha = if closed {
         state["revision"]
             .as_str()
@@ -482,6 +476,19 @@ pub(super) fn transition(
     }
     let reg = yaml(".agents/skill-sources.yaml")?;
     let mut row = json!({"at":chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis,true),"stage":stage,"action":action});
+    // A committed event can be retried after it has already advanced the stage.
+    if let Some(ref mut e) = event
+        && !assignment::client_event(&mut row, e, &state, &sha)?
+    {
+        println!("Already recorded");
+        return Ok(true);
+    }
+    if passing {
+        ensure!(
+            (stage == "verify") == (action == "verify"),
+            "For verify use workflow verify, for other stages use pass"
+        );
+    }
     if action == "verify" && !state["failedExpectations"].is_null() {
         let digest = crate::verification::expectation_digest(&root)?;
         if state["failedExpectations"]["digest"] != digest {
@@ -535,12 +542,6 @@ pub(super) fn transition(
         }
         state["recovery"] = json!({"kind":&flag[2..],"criterion":criterion,"revision":sha});
         row["recovery"] = state["recovery"].clone();
-    }
-    if let Some(ref mut e) = event
-        && !assignment::client_event(&mut row, e, &state, &sha)?
-    {
-        println!("Already recorded");
-        return Ok(true);
     }
     if passing {
         adaptive::check(&state, &root)?;
@@ -631,6 +632,18 @@ pub(super) fn transition(
             validate(&state, &next)?;
         }
         "pass" | "verify" => {
+            if action == "verify" && !state["recovery"].is_null() {
+                ensure!(
+                    force,
+                    "Recovery requires workflow verify ID Evidence --full"
+                );
+                ensure!(
+                    !list(&state["history"]).iter().any(|event| {
+                        event["recovery"]["kind"] == "defect" && event["revision"] == sha
+                    }),
+                    "Fix the verified defect before verification"
+                );
+            }
             assignments::check(&state, &sha)?;
             if matches!(stage.as_str(), "requirements" | "design" | "implement")
                 && state["scenarios"].is_array()
@@ -669,7 +682,6 @@ pub(super) fn transition(
                         .context("Invalid checkpoint")?
                         .remove("batchIds");
                 }
-                force |= !state["recovery"].is_null();
                 let (ok, detail, outcome) = crate::verification::verify(
                     &mut state,
                     &mut row,

@@ -1715,6 +1715,111 @@ mod tests {
     }
 
     #[test]
+    fn focuses_known_groups_and_requires_full_ci_for_shared_inputs() {
+        let plan = |project, files: &[&str]| {
+            focused_plan(
+                project,
+                &json!({}),
+                files.iter().map(|file| (*file).to_owned()).collect(),
+                false,
+            )
+        };
+        for (files, groups) in [
+            (&["README.md", "docs/intro.md"][..], &["docs"][..]),
+            (&["apps/web/src/style.css"][..], &["web", "browser"][..]),
+            (&["apps/backend/src/domain/cart.rs"][..], &["rust"][..]),
+            (
+                &["apps/web/src/main.tsx", "apps/backend/src/domain/cart.rs"][..],
+                &["web", "rust", "browser"][..],
+            ),
+        ] {
+            assert_eq!(plan("product", files).groups, groups);
+        }
+        for file in [
+            "Cargo.lock",
+            "openapi.json",
+            "apps/backend/src/main.rs",
+            "something",
+            "apps/backend/src/domain/auth.rs",
+            "apps/web/src/permissions.ts",
+            "package.json",
+            "apps/backend/src/domain/migrations/a.rs",
+            ".agents/scripts/workflow.mjs",
+        ] {
+            assert_eq!(
+                plan("product", &["README.md", file]).level,
+                "full",
+                "{file}"
+            );
+        }
+        assert_eq!(plan("product", &[]).level, "full");
+        assert_eq!(
+            plan("harness", &["templates/product/README.md"]).level,
+            "full"
+        );
+        assert_eq!(
+            plan("harness", &["workspace/service.mjs"]).groups,
+            ["workspace"]
+        );
+    }
+
+    #[test]
+    fn diff_includes_commits_moves_index_worktree_and_new_paths() -> Result<()> {
+        let root = fixture()?;
+        let cwd = root.path();
+        let base = git_text(cwd, &["rev-parse", "HEAD"])?.trim().to_owned();
+        let state = json!({"change":"documents","verificationBase":base});
+        required_git(cwd, &["mv", "pnpm-lock.yaml", "moved.yaml"])?;
+        required_git(
+            cwd,
+            &[
+                "-c",
+                "user.name=Fixture",
+                "-c",
+                "user.email=fixture@example.test",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-qm",
+                "move",
+            ],
+        )?;
+        fs::write(cwd.join("staged"), "fixture")?;
+        required_git(cwd, &["add", "staged"])?;
+        fs::write(cwd.join("new file"), "fixture")?;
+        fs::remove_file(cwd.join("README.md"))?;
+        assert_eq!(
+            files_at(cwd, &state)?.context("Missing comparison")?,
+            [
+                "README.md",
+                "moved.yaml",
+                "new file",
+                "pnpm-lock.yaml",
+                "staged"
+            ]
+        );
+        assert!(files_at(cwd, &json!({"verificationBase":"missing"}))?.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn compares_failures_only_with_isolated_evidence_on_the_exact_base() {
+        let base = "a".repeat(40);
+        let mut state = json!({"verificationBase":base,"history":[{
+            "action":"verify","revision":base,"isolated":true,
+            "verification":{"level":"full","steps":[{"name":"Rust format","status":"failed"}]}
+        }]});
+        let failures = ["Rust format".to_owned()];
+        assert!(failure_context(&state, "full", &failures).contains("Same check failed"));
+        assert!(failure_context(&state, "focused", &failures).contains("unconfirmed"));
+        state["history"][0]["isolated"] = json!(false);
+        assert!(failure_context(&state, "full", &failures).contains("unconfirmed"));
+        state["history"][0]["isolated"] = json!(true);
+        state["history"][0]["revision"] = json!(format!("{base}+dirty.123"));
+        assert!(failure_context(&state, "full", &failures).contains("unconfirmed"));
+    }
+
+    #[test]
     fn selects_focused_and_full_without_weakening_application_gates() -> Result<()> {
         let root = fixture()?;
         let base = git_text(root.path(), &["rev-parse", "HEAD"])?
@@ -1757,6 +1862,23 @@ mod tests {
     }
 
     #[test]
+    fn report_rows_require_fresh_full_results_and_recognized_focused_reuse() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let file = root.path().join("timings");
+        let original = json!({"name":"Artifacts","status":"reused","durationMs":2,"sourceEvidence":"run-fixture"});
+        fs::write(&file, b"{\"name\":\"Artifacts\",\"status\":\"reused\"}\n")?;
+        assert!(timing_rows(&file, true, std::slice::from_ref(&original)).is_err());
+        assert!(timing_rows(&file, false, &[]).is_err());
+        assert_eq!(
+            timing_rows(&file, false, std::slice::from_ref(&original))?,
+            [original]
+        );
+        fs::write(&file, b"{\"name\":\"Artifacts\",\"status\":\"passed\"}\n")?;
+        assert!(timing_rows(&file, true, &[]).is_err());
+        Ok(())
+    }
+
+    #[test]
     #[cfg(unix)]
     fn freezes_and_copies_candidate_but_rejects_incomplete_gates_and_revision_drift() -> Result<()>
     {
@@ -1776,6 +1898,13 @@ fi
 [ "$(git show :README.md)" = "index changes" ] || exit 9
 [ -f new.txt ] || exit 10
 [ "$BROCCOLI_EVIDENCE_VERSION" = 2 ] || exit 11
+if [ "$VERIFY_FIXTURE" = source-changed ]; then
+  printf 'source changed' > "$VERIFY_SOURCE_FILE"
+  [ "$(cat new.txt)" = "candidate only" ] || exit 12
+fi
+if [ "$VERIFY_FIXTURE" = failed ]; then
+  exit 7
+fi
 if [ "$VERIFY_FIXTURE" = drift ]; then
   printf 'mutated' > new.txt
 fi
@@ -1783,7 +1912,10 @@ if [ "$VERIFY_FIXTURE" = missing ]; then
   printf '%s\n' '{"name":"Artifacts","status":"passed","durationMs":1}' > "$BROCCOLI_CHECK_TIMINGS_FILE"
   exit 0
 fi
-for name in "Artifacts" "Markdown" "Harness tests" "Workspace tests" "Workspace build" "Generated project and browser"; do
+for name in "Artifacts" "Markdown" "Harness tests" "Rust tests" "Workspace tests" "Workspace build" "Generated project and browser"; do
+  if [ "$VERIFY_FIXTURE" = missing-native ] && [ "$name" = "Rust tests" ]; then
+    continue
+  fi
   printf '{"name":"%s","status":"passed","durationMs":1}\n' "$name"
 done > "$BROCCOLI_CHECK_TIMINGS_FILE"
 "#,
@@ -1805,6 +1937,10 @@ done > "$BROCCOLI_CHECK_TIMINGS_FILE"
             )),
         )?;
         env.insert("PATH".into(), path);
+        env.insert(
+            "VERIFY_SOURCE_FILE".into(),
+            source.join("new.txt").into_os_string(),
+        );
         let plan = focused_plan(
             "harness",
             &json!({}),
@@ -1814,18 +1950,32 @@ done > "$BROCCOLI_CHECK_TIMINGS_FILE"
         assert_eq!(plan.level, "full");
         for (attempt, want) in [
             ("pass", "passed"),
+            ("failed", "failed"),
             ("missing", "failed"),
+            ("missing-native", "failed"),
             ("drift", "changed"),
+            ("source-changed", "passed"),
         ] {
             env.insert("VERIFY_FIXTURE".into(), attempt.into());
             let mut steps = Vec::new();
             let result = isolated(&source, &expected, &plan, &env, &mut steps, &[], None);
             assert_eq!(result.kind, want, "{}", result.detail);
+            if attempt == "missing-native" {
+                assert_eq!(result.detail, "Missing passing CI results for Rust tests");
+            }
             assert_eq!(steps[0]["name"], "Frozen install");
-            assert_eq!(
-                fs::read_to_string(source.join("new.txt"))?,
-                "candidate only"
-            );
+            if attempt == "source-changed" {
+                assert_eq!(
+                    fs::read_to_string(source.join("new.txt"))?,
+                    "source changed"
+                );
+                fs::write(source.join("new.txt"), "candidate only")?;
+            } else {
+                assert_eq!(
+                    fs::read_to_string(source.join("new.txt"))?,
+                    "candidate only"
+                );
+            }
             assert_eq!(crate::revision::revision(&source)?, expected);
             assert_eq!(
                 git_text(&source, &["worktree", "list", "--porcelain"])?
