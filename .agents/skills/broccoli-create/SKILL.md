@@ -7,6 +7,8 @@ description: Create a Broccoli product from a brief or YAML, adapt DESIGN.md, an
 
 Work from BroccoliHarness. Read the [quickstart](../../../README.md), [profile](../../../examples/reading-list.yaml), and [design examples](../../../docs/design.md). Check the slug, directory, first scenario, sensitive data, and target clients. Include optional services only when needed.
 
+Apply the [Rust-first standard](../../../docs/architecture.md#rust-first-standard) to backend, CLI, tooling and quality gates. Review the generated project profile for covered paths and documented exceptions. Full starters run the policy in Cargo tests. Empty projects need a separate review when adding a backend.
+
 ## Before generation
 
 1. Identify the user, first action, and device from the brief and profile. Ask only for missing details that affect the choice. Honor a selected site, provided guide, brand rules, or request to skip design.

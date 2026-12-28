@@ -25,3 +25,9 @@ Start with a modular monolith. Use PostgreSQL for state, FTS and optional pgvect
 Compute Router filters out options prohibited by policy, then considers RAM, acceleration, available models, battery, temperature, recording size, cost and deadline. `local_only` excludes server execution. `local_first` defers the job or uses an authorized fallback on constrained devices. `server_first` and `server_only` require permission and stop if server access is forbidden and the local path is unavailable. `adaptive` selects from authorized options. LLM inference selection is independent of media permissions.
 
 The TranscriptionProvider contract supports whisper.cpp locally, faster-whisper on a measured server profile and an external adapter. Load models on demand and unload them after inactivity. Compare quality, time, peak memory and battery on one corpus. Verify that uploads require consent and offline retries produce no duplicates.
+
+## ADR 005. Rust-first projects
+
+Use Rust for new backends, CLI programs, internal tools and quality gates. A common toolchain lets teams reuse compiled code and test logic in process. Measure build and execution costs before claiming a speedup. Retain client and browser tooling where it exercises the actual runtime.
+
+Full starters check known source paths in the existing Cargo test suite. File-specific reasons make deviations reviewable. Owners review the rationale and scripts outside the scanner's scope. Revisit the policy when a required SDK lacks Rust support, a project changes layout or measured costs outweigh the benefit. Existing projects adopt it through an explicit assessment and an approved migration plan.

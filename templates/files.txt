@@ -206,6 +206,7 @@ README.md
 ROADMAP.md
 apps/backend/Cargo.toml
 apps/backend/src/main.rs
+apps/backend/tests/rust_first.rs
 apps/web/LICENSE-shadcn.md
 apps/web/biome.json
 apps/web/components.json

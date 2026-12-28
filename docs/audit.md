@@ -2,6 +2,21 @@
 
 Use a disposable checkout to compare the existing workflow with a proposed change. Record the baseline and candidate revisions in a private work log. Share only synthetic inputs and results that the team has cleared for publication.
 
+## Rust adoption assessment
+
+Compare a disposable checkout with a fresh starter. Work read-only and keep the inventory outside the checkout. Review backend services, CLI programs, internal tools and quality gates, including commands embedded in package scripts and CI. Check the generated project profile for the paths the Rust test covers. Keep web, browser and platform-specific code in the assessment as compatibility boundaries.
+
+Record one row per component. This example illustrates decisions for a mixed stack with no timing data.
+
+| Component | Language | Owner | Disposition and rationale | Coverage | CI elapsed time |
+| --- | --- | --- | --- | --- | --- |
+| Backend | Rust | API team | Keep the existing service | Router tests | Unknown |
+| CLI | Go | Developer tools | Assess a port after capturing exit codes | Smoke tests | Unknown |
+| Device adapter | Python | Devices | Request an exception for the vendor SDK | Fixture replay | Unknown |
+| Schema gate | JavaScript | Build team | Benchmark a Rust implementation with the same inputs | Valid and invalid schemas | Unknown |
+
+Use comparable runner and cache conditions for baseline and candidate. Record elapsed time, CPU cost where available, failure behavior and coverage gaps. Mark missing evidence unknown. Recommend a migration only with an owner, parity checks and a rollback plan. Preserve local gates, dependencies and exceptions. Compare Git status before and after assessment. Apply changes only in a separately authorized task.
+
 ## Example scenarios
 
 | Sample application | Exercise | Check |

@@ -7,6 +7,8 @@ description: Adopt or upgrade BroccoliHarness in a repository with its own rules
 
 Map existing AGENTS, CLAUDE, .agents, .codex, worktrees, CI, specs, and handoffs. Use the [adoption checklist](../../../docs/audit.md) to compare workflows and verify the current SHA.
 
+Complete the [Rust adoption assessment](../../../docs/audit.md#rust-adoption-assessment) before proposing changes to backend, CLI, tooling or quality gates. Preserve existing stacks and checks until the owner approves a migration.
+
 Generate a temporary reference with the same CLI. Compare only the relevant instructions, routes, roles, and scripts. On upgrades, compare the old reference, local copy, and new reference. Keep owners, manual checks, and exceptions. Never overwrite a project directory with the template.
 
 For application agents, compare the [standard](../../../docs/product-agents.md), [interaction guide](../../../docs/product-agent-experience.md), profile, broccoli-ai and scope selector together. Preserve existing grants and disabled features. Verify `pnpm workflow skills implement ai,mcp` prints broccoli-ai once. Older runners can use the local skill directly until upgraded.

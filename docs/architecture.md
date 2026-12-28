@@ -2,6 +2,12 @@
 
 BroccoliHarness defines the development process. Broccoli Platform defines shared technical choices for products. BroccoliHarness 0.9.1 provides a working Web → HTTP → Rust slice and checks its contract. The rest of the catalog describes the target architecture. See the [ADRs](decisions.md) for decisions and when to revisit them.
 
+## Rust-first standard
+
+Use Rust for new product backend services, CLIs, internal tooling and quality gates. Keep web code, browser automation and platform-specific clients in their supported toolchains. Keep package scripts thin and implement check logic in Rust. The project owner must review and document any exception. See [ADR 005](decisions.md#adr-005-rust-first-projects).
+
+Both full starter variants run a Rust integration test in the existing locked Cargo workspace suite. The generated project profile lists covered paths and extensions and explains per-file exceptions in `docs/rust-exceptions.tsv`. Review new roots, inline commands and unrecognized languages separately. Empty projects have no generated backend. For existing products, inventory the stack and measure coverage and cost before proposing a migration.
+
 ## Repository boundaries
 
 | Owner | Contents | Updates |
