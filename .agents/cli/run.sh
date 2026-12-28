@@ -4,15 +4,26 @@ set -eu
 binary=./target/broccoli-cli/release/broccoli
 command=$1
 shift
-if [ -x "$binary" ] && [ "${BROCCOLI_USE_JS:-}" != 1 ]; then
+if [ "${BROCCOLI_USE_JS:-}" != 1 ]; then
+    if ! command -v cargo >/dev/null 2>&1; then
+        cargo_bin=${CARGO_HOME:-${HOME:-}/.cargo}/bin
+        if [ -x "$cargo_bin/cargo" ]; then export PATH="$cargo_bin:$PATH"; fi
+    fi
     fresh=1
     for input in .agents/cli/Cargo.* .agents/cli/src/*.rs .agents/cli/src/*/*.rs .agents/cli/src/*/*/*.rs .agents/design.yaml .agents/modules.yaml .agents/scripts/test-results.mjs; do
         if [ "$input" -nt "$binary" ]; then fresh=0; break; fi
     done
-    if [ "$fresh" = 1 ]; then exec "$binary" "$command" "$@"; fi
+    if [ ! -x "$binary" ] || [ "$fresh" != 1 ]; then
+        if [ ! -f .agents/cli/Cargo.toml ] || ! command -v cargo >/dev/null 2>&1; then
+            echo "Rust CLI unavailable. Install Cargo and run pnpm native:build from the project root, or set BROCCOLI_USE_JS=1." >&2
+            exit 1
+        fi
+        cargo build --quiet --release --locked --manifest-path .agents/cli/Cargo.toml --target-dir target/broccoli-cli
+    fi
+    exec "$binary" "$command" "$@"
 fi
 if [ -n "${BROCCOLI_NATIVE_ONLY:-}" ]; then
-    echo "Build the native CLI with pnpm native:build first." >&2
+    echo "BROCCOLI_USE_JS conflicts with BROCCOLI_NATIVE_ONLY." >&2
     exit 1
 fi
 case "$command" in

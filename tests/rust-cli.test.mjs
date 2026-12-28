@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -219,4 +219,33 @@ test("[rust-cli] Keep the launcher and the template inventory in sync", () => {
     {cwd:target,env,encoding:"utf8"});
   assert.equal(missing.status,1);
   assert.match(missing.stderr,/native:build/);
+});
+
+test("[rust-default] Build on first use and rebuild stale inputs", t => {
+  const cwd = mkdtempSync(join(tmpdir(), "broccoli-launch-"));
+  t.after(() => rmSync(cwd, {recursive:true,force:true}));
+  mkdirSync(join(cwd,".agents/cli/src"), {recursive:true});
+  mkdirSync(join(cwd,".agents/scripts"));
+  writeFileSync(join(cwd,".agents/cli/Cargo.toml"), "");
+  writeFileSync(join(cwd,".agents/scripts/roadmap.mjs"), 'console.log("js")');
+  const stub = join(cwd,"cargo");
+  writeFileSync(stub, `#!/bin/sh
+set -eu
+echo "$@" >> builds
+mkdir -p target/broccoli-cli/release
+printf '%s\\n' '#!/bin/sh' 'echo "native $1 $2"' > target/broccoli-cli/release/broccoli
+chmod +x target/broccoli-cli/release/broccoli
+`, {mode:0o755});
+  const launch = (flags={}) => spawnSync("sh",[resolve(".agents/cli/run.sh"),"roadmap","check"],{
+    cwd,encoding:"utf8",env:{...process.env,PATH:cwd+":"+process.env.PATH,
+      BROCCOLI_USE_JS:"",BROCCOLI_NATIVE_ONLY:"",...flags}
+  });
+  assert.equal(ok(launch()).trim(),"native roadmap check");
+  assert.equal(ok(launch()).trim(),"native roadmap check");
+  assert.equal(readFileSync(join(cwd,"builds"),"utf8").trim().split("\n").length,1);
+  utimesSync(join(cwd,"target/broccoli-cli/release/broccoli"),1,1);
+  writeFileSync(join(cwd,".agents/cli/src/main.rs"),"changed");
+  writeFileSync(stub,"#!/bin/sh\nexit 42\n");
+  assert.equal(launch().status,42);
+  assert.equal(ok(launch({BROCCOLI_USE_JS:"1"})).trim(),"js");
 });

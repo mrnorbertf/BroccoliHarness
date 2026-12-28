@@ -33,7 +33,7 @@ The command downloads the [GitHub release](https://github.com/mrnorbertf/Broccol
 
 Use Node 24.18+, pnpm 11.25.0 and Rust 1.98.0 with Cargo, rustfmt and Clippy on your PATH. Install the pinned Graphify tool with uv for local artifact checks and ensure its executable is on PATH. If the wizard already completed setup, open the generated directory and skip to the two terminals below.
 
-In a checkout or generated starter, run `pnpm native:build` once to use the [Rust CLI](docs/harness.md#native-cli). Existing package commands use the release binary when available. Run `pnpm native:test` to exercise the locked Rust workspace.
+Checkouts and generated starters use the [Rust CLI](docs/harness.md#native-cli) by default. The first CLI command builds the release binary automatically. Run `pnpm native:build` to build ahead of time. Run `pnpm native:test` to exercise the locked Rust workspace.
 
 To create the same starter from a terminal, run these commands in a directory where `garden` does not yet exist.
 

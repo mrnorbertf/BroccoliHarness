@@ -4,7 +4,7 @@ See [stage cards and Codex execution](workflow-architecture.md) and [npm adoptio
 
 ## Native CLI
 
-Run `pnpm native:build` with a Rust 2024 toolchain to build the locked workspace in `.agents/cli`. The package scripts for workflow, roadmap, plan and artifacts then select the local release binary. Use `pnpm native:test` for Rust tests. The generator ships the workspace with the workflow engine.
+Package commands including workflow, roadmap, plan and artifacts use Rust by default. The first invocation builds the locked workspace in `.agents/cli` with Cargo. Run `pnpm native:build` to prebuild the release binary. Use `pnpm native:test` for Rust tests. The generator ships the workspace with the workflow engine.
 
 ```sh
 pnpm native:build
@@ -13,9 +13,9 @@ pnpm native roadmap check
 BROCCOLI_USE_JS=1 pnpm roadmap check
 ```
 
-The launcher uses the existing Node scripts when the binary is absent or older than its inputs. Rebuild after upgrading. Set `BROCCOLI_USE_JS=1` on a package script to roll back. Both implementations share the v1 checkpoints and roadmap. A failed write is never retried by the other implementation.
+The launcher rebuilds missing or stale binaries before dispatch. A failed build stops the command. Cargo is discovered on PATH or in the Cargo home bin directory. Set `BROCCOLI_USE_JS=1` on a package script to roll back. Both implementations share the v1 checkpoints and roadmap. A failed write is never retried by the other implementation.
 
-The Rust binary processes commands directly. Set `BROCCOLI_NATIVE_ONLY=1` to reject a missing or stale executable in the launcher. External tools such as Graphify, Git, Vite, npm and project tests still run when their command requires them. Direct Node entrypoints remain available to existing consumers.
+The Rust binary processes commands directly. Set `BROCCOLI_NATIVE_ONLY=1` to prohibit JavaScript rollback. External tools such as Graphify, Git, Vite, npm and project tests still run when their command requires them. Direct Node entrypoints remain available to existing consumers.
 
 `pnpm native pack:cli --out dist` packages the host executable and the compatibility runtime. The npm launcher selects the executable on a matching OS and architecture with Node execve support. Other hosts use the JavaScript installer.
 
