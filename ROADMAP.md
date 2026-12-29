@@ -36,6 +36,13 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 - `rust-test-runtime` P0. Migrate Harness tests to in-process Rust, retain process-level CLI coverage and enforce native tests in CI. Compare runtime and process counts. · pnpm check:ci ✓ 2026-12-28
 - `rust-default` Build the Rust CLI automatically on first use and after source changes. Keep explicit JavaScript rollback. · pnpm check:ci ✓ 2026-12-28
 - `rust-cli` Migrate the entire BroccoliHarness CLI to Rust with equivalent command behavior, workflow state and generated project compatibility. · pnpm check:ci ✓ 2026-12-28
+- `legacy-acceptance` Migrate historical workflow acceptance with debt monitor and resume. · pnpm check:ci ✓ 2026-12-28
+- `interactive-install` Launch component and skill selection interactively and publish the verified CLI. · pnpm check:ci ✓ 2026-12-27
+- `shadcn-default` Default generated React interfaces to shadcn/ui with guidance for AI agents. · pnpm check:ci ✓ 2026-12-27
+- `modular-install` Choose workflow engine, reference starter and recommended skills independently across installation and updates. · pnpm check:ci ✓ 2026-12-27
+- `one-command` Install and manage Broccoli with a packed CLI in existing and new projects without losing local work. · pnpm check:ci ✓ 2026-12-27
+- `design-routing` Route six additional design skills and Visualize through generated UI workflows with verified application. · pnpm check:ci ✓ 2026-12-27
+- `acceptance-proof` Require verified application outcomes, reviewed UI journeys and consistent status per task on a shared candidate. · pnpm check:ci ✓ 2026-12-27
 - `linked-artifacts` Replace OpenSpec with proposal, design and UX documents linked and verified by Graphify. · pnpm check:ci ✓ 2026-12-27
 - `extension-layer` Ship 0.7.0 project extensions and repeatable upgrades preserving mandatory checks and local edits. · pnpm check:ci ✓ 2026-12-27
 - `monitor-command` Show one portable start command in generated and adopted project monitors. · pnpm check:ci ✓ 2026-12-27
@@ -61,6 +68,7 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 - `solo-overhead` (after pilot-workflow) P1. Let the lead select a route and execution mode after inspection. Fold routine planning into small Solo changes, drop self-assignments and measure three levels of work without losing acceptance or recovery. · pnpm check:ci ✓ 2026-12-20
 - `pilot-workflow` (after verification-performance, agent-negative-evals) P1. Compare the same solo tasks with plain Codex and Broccoli from cold start and after interruption. Record independent acceptance, rework, time, cost, context and recovery failures. Mark unavailable measurements. · pnpm check:ci ✓ 2026-12-20
 - `agent-negative-evals` (after scenario-evidence) P0. Replay incomplete work, weakened tests, invented review, lost context and stale evidence against a generated project. Score false acceptance and valid delivery with independent assertions in CI. · pnpm check:ci ✓ 2026-12-20
+- `workspace-pipeline` Follow active Workspace tasks from launch through acceptance. Keep waiting work visible, explain failed checks and show the next safe action on desktop and mobile. · pnpm check:ci ✓ 2026-12-20
 - `scenario-evidence` (after acceptance-integrity) P0. Link each required behavior to a runnable check and its result on the candidate. Reject missing, stale or unrelated evidence and report any explicit manual exceptions. Keep notes and documentation lightweight. · pnpm check:ci ✓ 2026-12-20
 - `acceptance-integrity` P0. Block documentation-only delivery of a declared application change and stop dependent work from starting without its accepted prerequisite in the base. Prove both failures and positive controls in automated tests. · pnpm check:ci ✓ 2026-12-20
 - `release-0-4-2` Publish [BroccoliHarness 0.4.2](CHANGELOG.md) on GitHub with the Workspace discussion fix, risk-based verification from `225b93f`, a source archive, CycloneDX inventory and checksums. · pnpm check:ci ✓ 2026-12-20
