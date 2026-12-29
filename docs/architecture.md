@@ -77,7 +77,7 @@ Run `pnpm exec lingui extract --clean` from `apps/web` after editing copy. Revie
 
 1. Run `lingui check sync --clean` to catch stale catalogs.
 2. Run `lingui check missing --mode catalog` for each shipped target locale with `--locale`. This catches untranslated entries before fallback. Run `lingui compile --strict` to check the resolved build.
-3. Test switching with an open error, an unsupported locale, failed and out-of-order loads, and unknown error codes. Check accessible names and long translations at narrow widths. For Russian, verify 1 книга, 2 книги, 5 книг, 11 книг and 21 книга.
+3. Test switching with an open error, an unsupported locale, failed and out-of-order loads, and unknown error codes. Check accessible names and long translations at narrow widths. For Russian, verify the plural categories for 1 and 21 (one), 2 (few), and 5 and 11 (many).
 
 ## Product AI
 

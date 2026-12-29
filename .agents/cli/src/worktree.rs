@@ -446,37 +446,39 @@ mod tests {
         assert!(!path.exists());
     }
 
-    #[test]
-    fn integrated_legacy_task_archives_evidence_without_authorizing_a_merge() {
-        let (_directory, root) = repository();
-        let mut state =
-            json!({"change":"old","route":"feature","status":"done","scope":["ui"],"history":[]});
-        create_at(&root, &mut state).unwrap().unwrap().commit();
-        let path = revision::task_dir_at(&root, &state, true).unwrap();
-        for name in [".work", "graphify-out"] {
-            fs::create_dir(path.join(name)).unwrap();
-            fs::write(path.join(name).join("report"), name).unwrap();
+    mod merged_cleanup {
+        use super::*;
+        #[test]
+        fn retire_a_merged_task() {
+            let (_directory, root) = repository();
+            let mut state = json!({"change":"old","route":"feature","status":"done","scope":["ui"],"history":[]});
+            create_at(&root, &mut state).unwrap().unwrap().commit();
+            let path = revision::task_dir_at(&root, &state, true).unwrap();
+            for name in [".work", "graphify-out"] {
+                fs::create_dir(path.join(name)).unwrap();
+                fs::write(path.join(name).join("report"), name).unwrap();
+            }
+            assert!(merge_at(&root, &state, |_, _, _, _| panic!()).is_err());
+            fs::write(path.join(".env"), "private").unwrap();
+            cleanup_at(&root, &state).unwrap();
+            assert!(path.join(".work/report").exists());
+            fs::remove_file(path.join(".env")).unwrap();
+            cleanup_at(&root, &state).unwrap();
+            assert!(!path.exists());
+            let archive = fs::read_dir(root.join(".work/archives"))
+                .unwrap()
+                .next()
+                .unwrap()
+                .unwrap()
+                .path();
+            for name in [".work", "graphify-out"] {
+                assert_eq!(
+                    fs::read_to_string(archive.join(name).join("report")).unwrap(),
+                    name
+                );
+            }
+            cleanup_at(&root, &state).unwrap();
         }
-        assert!(merge_at(&root, &state, |_, _, _, _| panic!()).is_err());
-        fs::write(path.join(".env"), "private").unwrap();
-        cleanup_at(&root, &state).unwrap();
-        assert!(path.join(".work/report").exists());
-        fs::remove_file(path.join(".env")).unwrap();
-        cleanup_at(&root, &state).unwrap();
-        assert!(!path.exists());
-        let archive = fs::read_dir(root.join(".work/archives"))
-            .unwrap()
-            .next()
-            .unwrap()
-            .unwrap()
-            .path();
-        for name in [".work", "graphify-out"] {
-            assert_eq!(
-                fs::read_to_string(archive.join(name).join("report")).unwrap(),
-                name
-            );
-        }
-        cleanup_at(&root, &state).unwrap();
     }
 
     #[test]
