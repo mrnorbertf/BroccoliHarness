@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, renameSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { completionIssue } from "./roadmap.mjs";
 import { ensure, loadTask, taskIds } from "./tasks.mjs";
@@ -67,14 +67,31 @@ export function taskDirectory(state, quiet = false) {
 	return path;
 }
 
-function clean(path) {
+function clean(path, evidence) {
 	// Assume-unchanged and skip-worktree entries can hide local edits from Git status.
 	if (git(path, "ls-files", "-v", "-z").split("\0").some(entry => /^[a-zS] /.test(entry))) return false;
 	if (git(path, "status", "--porcelain", "--untracked-files=all")) return false;
 	// Git worktree remove also deletes ignored files. Preserve private data and local evidence.
 	const ignored = git(path, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z");
-	return ignored.split("\0").every(name => !name ||
-		/(^|\/)(node_modules|target|dist|test-results|playwright-report)\/$/.test(name));
+	for (const name of ignored.split("\0")) {
+		if (!name || /(^|\/)(node_modules|target|dist|test-results|playwright-report)\/$/.test(name)) continue;
+		if (!evidence || ![".work/", "graphify-out/"].includes(name)) return false;
+		const dir = join(path, name.slice(0, -1));
+		if (!lstatSync(dir).isDirectory() || existsSync(join(dir, "trees"))) return false;
+		evidence.push(name.slice(0, -1));
+	}
+	return true;
+}
+
+function archive(path, id, evidence) {
+	if (!evidence.length) return;
+	const parent = resolve(".work/archives");
+	mkdirSync(parent, { recursive: true });
+	ensure(lstatSync(parent).isDirectory(), "Expected a local archive directory");
+	const dest = join(parent, id + "-" + randomUUID());
+	mkdirSync(dest);
+	console.log("Task evidence archive:", dest);
+	for (const name of evidence) renameSync(join(path, name), join(dest, name));
 }
 
 export function cleanupTree(state, merge = false, verifyFull) {
@@ -83,13 +100,14 @@ export function cleanupTree(state, merge = false, verifyFull) {
 		ensure(!merge, "No managed worktree to merge");
 		return;
 	}
-	const issue = completionIssue(state);
+	const issue = merge && completionIssue(state);
 	ensure(!issue, "Cannot merge or clean up " + state.change + " — " + issue);
 	const path = ownedPath(state);
 	const { base } = state.worktree;
 	ensure(base.startsWith("refs/heads/"), "Expected a local base branch");
 	const tip = git(path, "rev-parse", "HEAD");
-	if (!clean(path)) {
+	const evidence = [];
+	if (!clean(path, evidence)) {
 		ensure(!merge, "Save local changes before merging");
 		return console.log("Kept worktree with local files:", path);
 	}
@@ -101,13 +119,16 @@ export function cleanupTree(state, merge = false, verifyFull) {
 		if (last.verification?.level === "focused") {
 			ensure(verifyFull && verifyFull(path, tip), "Full CI must pass before merging");
 			ensure(git(".", "symbolic-ref", "HEAD") === base &&
-				git(ownedPath(state), "rev-parse", "HEAD") === tip && clean(path),
+				git(ownedPath(state), "rev-parse", "HEAD") === tip && clean(path, []),
 				"Base branch or task changed during integration checks");
 		}
 		git(".", "merge", "--ff-only", "--no-overwrite-ignore", tip);
+		// A post-merge hook may already have retired the tree. Refresh evidence after CI.
+		return cleanupTree(state);
 	}
 	if (probe(".", "merge-base", "--is-ancestor", tip, base) === null)
 		return console.log("Kept worktree pending merge:", path);
+	archive(path, state.change, evidence);
 	ensure(git(ownedPath(state), "rev-parse", "HEAD") === tip && clean(path), "Task changed. Retry cleanup");
 	git(".", "worktree", "remove", path);
 	console.log("Removed merged worktree:", path);

@@ -311,9 +311,20 @@ Use `pnpm preflight` or `node .agents/scripts/preflight.mjs` before installing d
 
 At verify, a committed Git root gets a second, disposable worktree. Verification mirrors staged, unstaged, deleted and non-ignored untracked files, installs dependencies from the frozen lockfile and runs the selected checks. Keep secrets out of tracked and untracked inputs. Ignored local files stay behind. Unsupported submodules, index conflicts and links outside the tree block isolation. A changed candidate requires another verification. Disposable trees are removed on success and failure. Without a committed Git root, verification runs in place.
 
-Delivery never commits, merges or pushes automatically. When authorized, commit the final candidate before verification and use `pnpm workflow merge ID` after delivery for a local fast-forward on the original base branch. This checks the verified commit and removes the clean task worktree. For an external merge, update the local base and run `pnpm workflow cleanup ID`. Delivery, status for a completed ID and the next workflow start also check for merged tasks. `pnpm workflow cleanup` checks all managed tasks. No Git hook is installed.
+Delivery never commits, merges or pushes automatically. When authorized, commit the final candidate before verification and use `pnpm workflow merge ID` after delivery for a local fast-forward on the original base branch. This checks the verified commit and removes the clean task worktree. For an external merge, update the local base and run `pnpm workflow cleanup ID`. Delivery, status for a completed ID and the next workflow start also check for merged tasks. `pnpm workflow cleanup` checks all managed tasks. For automatic cleanup after external merges on local `main`, the repository owner can add the following to an executable `post-merge` hook in the active hooks directory. Preserve existing hooks. The installer leaves Git configuration unchanged.
 
-Cleanup requires a completed task, matching worktree and branch, a clean checkout and a tip reachable from the recorded base. It keeps the branch and report. It preserves ignored private files such as `.env` and local evidence. Dependency and build directories such as `node_modules` and `target` are disposable. A squash merge may require manual review because Git cannot prove ancestry. Resolve the reported issue and retry cleanup. Never force removal of a worktree with unsaved data.
+```sh
+if [ "$1" = 0 ] && [ "$(git symbolic-ref -q HEAD)" = refs/heads/main ] && [ -f .agents/scripts/task-worktree.mjs ]; then
+    (
+        unset $(git rev-parse --local-env-vars)
+        node --input-type=module -e 'import { sweepTrees } from "./.agents/scripts/task-worktree.mjs"; sweepTrees()'
+    ) || echo "Retry pnpm workflow cleanup" >&2
+fi
+```
+
+Remote merges take effect here once the local base advances. After a rebase or a reset, run cleanup explicitly.
+
+Cleanup requires a completed task, matching worktree and branch, a clean checkout and a tip reachable from the recorded base. It keeps the branch and report. Only merge requires current acceptance evidence. After integration, cleanup moves ignored root `.work/` and `graphify-out/` directories into a unique `.work/archives/ID-UUID/` in the initiating checkout. Inspect the printed archive path if an interrupted move needs recovery. Other private files and nested task trees block removal. It preserves ignored private files such as `.env` and local evidence. Dependency and build directories such as `node_modules` and `target` are disposable. A squash merge may require manual review because Git cannot prove ancestry. Resolve the reported issue and retry cleanup. Never force removal of a worktree with unsaved data.
 
 ## Workflow reports
 

@@ -57,15 +57,20 @@ fn initialize_directory(path: &Path, message: &str) -> Result<()> {
 }
 
 fn clean(path: &Path) -> Result<bool> {
+    Ok(matches!(inspect(path)?, Some(files) if files.is_empty()))
+}
+
+// None means local changes. Only ignored, whole directories may be archived.
+fn inspect(path: &Path) -> Result<Option<Vec<PathBuf>>> {
     let listing = git(path, &["ls-files", "-v", "-z"])?;
     if listing.split('\0').any(|entry| {
         let bytes = entry.as_bytes();
         bytes.get(1) == Some(&b' ') && (bytes[0].is_ascii_lowercase() || bytes[0] == b'S')
     }) {
-        return Ok(false);
+        return Ok(None);
     }
     if !git(path, &["status", "--porcelain", "--untracked-files=all"])?.is_empty() {
-        return Ok(false);
+        return Ok(None);
     }
     // Removing a worktree also removes ignored files. Only discard known build output.
     const BUILD: &[&str] = &[
@@ -86,13 +91,41 @@ fn clean(path: &Path) -> Result<bool> {
             "-z",
         ],
     )?;
-    Ok(ignored.split_terminator('\0').all(|name| {
-        name.is_empty()
-            || name
-                .strip_suffix('/')
-                .and_then(|directory| directory.rsplit('/').next())
-                .is_some_and(|directory| BUILD.contains(&directory))
-    }))
+    let mut evidence = Vec::new();
+    for name in ignored.split_terminator('\0') {
+        if matches!(name, ".work/" | "graphify-out/") {
+            let dir = path.join(name.trim_end_matches('/'));
+            if !fs::symlink_metadata(&dir)?.is_dir() || dir.join("trees").try_exists()? {
+                return Ok(None);
+            }
+            evidence.push(dir);
+        } else if !name
+            .strip_suffix('/')
+            .and_then(|d| d.rsplit('/').next())
+            .is_some_and(|d| BUILD.contains(&d))
+        {
+            return Ok(None);
+        }
+    }
+    Ok(Some(evidence))
+}
+
+fn archive(root: &Path, id: &str, evidence: &[PathBuf]) -> Result<()> {
+    if evidence.is_empty() {
+        return Ok(());
+    }
+    let parent = root.join(".work/archives");
+    initialize_directory(&parent, "Expected a local archive directory")?;
+    let dest = parent.join(format!("{id}-{}", uuid::Uuid::new_v4()));
+    fs::create_dir(&dest)?;
+    println!("Task evidence archive: {}", dest.display());
+    for dir in evidence {
+        fs::rename(
+            dir,
+            dest.join(dir.file_name().context("Invalid evidence directory")?),
+        )?;
+    }
+    Ok(())
 }
 
 pub struct Guard {
@@ -212,23 +245,21 @@ fn cleanup_at(root: &Path, state: &Value) -> Result<()> {
     if !root.join(".work/trees").join(id).exists() {
         return Ok(());
     }
-    if let Some(issue) = roadmap::completion_issue_at(root, state)? {
-        anyhow::bail!("Cannot merge or clean up {id} — {issue}");
-    }
     let path = revision::task_dir_at(root, state, true)?;
     let base = state["worktree"]["base"]
         .as_str()
         .filter(|base| base.starts_with("refs/heads/"))
         .context("Expected a local base branch")?;
     let tip = git(&path, &["rev-parse", "HEAD"])?;
-    if !clean(&path)? {
+    let Some(evidence) = inspect(&path)? else {
         println!("Kept worktree with local files: {}", path.display());
         return Ok(());
-    }
+    };
     if git(root, &["merge-base", "--is-ancestor", &tip, base]).is_err() {
         println!("Kept worktree pending merge: {}", path.display());
         return Ok(());
     }
+    archive(root, id, &evidence)?;
     let checked = revision::task_dir_at(root, state, true)?;
     ensure!(
         git(&checked, &["rev-parse", "HEAD"])? == tip && clean(&path)?,
@@ -267,7 +298,10 @@ fn merge_at(
         .filter(|v| v.starts_with("refs/heads/"))
         .context("Expected a local base branch")?;
     let tip = git(&path, &["rev-parse", "HEAD"])?;
-    ensure!(clean(&path)?, "Save local changes before merging");
+    ensure!(
+        inspect(&path)?.is_some(),
+        "Save local changes before merging"
+    );
     ensure!(
         git(root, &["symbolic-ref", "HEAD"])? == base,
         "Switch to the original base branch"
@@ -291,7 +325,7 @@ fn merge_at(
         ensure!(
             git(root, &["symbolic-ref", "HEAD"])? == base
                 && git(&checked, &["rev-parse", "HEAD"])? == tip
-                && clean(&path)?,
+                && inspect(&path)?.is_some(),
             "Base branch or task changed during integration checks"
         );
     }
@@ -328,7 +362,7 @@ mod tests {
         let dir = tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
         git(&root, &["init", "-q"]).unwrap();
-        fs::write(root.join(".gitignore"), ".work/\n.env\n").unwrap();
+        fs::write(root.join(".gitignore"), ".work/\n.env\ngraphify-out/\n").unwrap();
         fs::write(root.join("input"), "initial\n").unwrap();
         git(&root, &["add", ".gitignore", "input"]).unwrap();
         commit(&root);
@@ -410,6 +444,39 @@ mod tests {
         assert!(merge_at(&root, &state, |_, _, _, _| panic!("Already fully verified")).unwrap());
         assert_eq!(git(&root, &["rev-parse", "HEAD"]).unwrap(), tip);
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn integrated_legacy_task_archives_evidence_without_authorizing_a_merge() {
+        let (_directory, root) = repository();
+        let mut state =
+            json!({"change":"old","route":"feature","status":"done","scope":["ui"],"history":[]});
+        create_at(&root, &mut state).unwrap().unwrap().commit();
+        let path = revision::task_dir_at(&root, &state, true).unwrap();
+        for name in [".work", "graphify-out"] {
+            fs::create_dir(path.join(name)).unwrap();
+            fs::write(path.join(name).join("report"), name).unwrap();
+        }
+        assert!(merge_at(&root, &state, |_, _, _, _| panic!()).is_err());
+        fs::write(path.join(".env"), "private").unwrap();
+        cleanup_at(&root, &state).unwrap();
+        assert!(path.join(".work/report").exists());
+        fs::remove_file(path.join(".env")).unwrap();
+        cleanup_at(&root, &state).unwrap();
+        assert!(!path.exists());
+        let archive = fs::read_dir(root.join(".work/archives"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        for name in [".work", "graphify-out"] {
+            assert_eq!(
+                fs::read_to_string(archive.join(name).join("report")).unwrap(),
+                name
+            );
+        }
+        cleanup_at(&root, &state).unwrap();
     }
 
     #[test]
