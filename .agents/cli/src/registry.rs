@@ -730,6 +730,53 @@ mod tests {
     }
 }
 
+fn write_github_authorization(
+    mut options: impl std::io::Write,
+    token: &std::ffi::OsStr,
+) -> Result<()> {
+    let token = token.to_str().context("Invalid GH_TOKEN")?;
+    ensure!(
+        token
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"_-.".contains(&byte)),
+        "Invalid GH_TOKEN"
+    );
+    writeln!(options, "header = \"Authorization: Bearer {token}\"")?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod release_0_9_3 {
+    use super::write_github_authorization;
+    use std::ffi::OsStr;
+
+    #[test]
+    fn accept_dotted_tokens() -> anyhow::Result<()> {
+        for token in ["ghs_123_fixture.header.signature", "ghp_legacy-fixture"] {
+            let mut config = Vec::new();
+            write_github_authorization(&mut config, OsStr::new(token))?;
+            assert_eq!(
+                config,
+                format!("header = \"Authorization: Bearer {token}\"\n").as_bytes()
+            );
+        }
+
+        for token in [
+            "fixture\nline",
+            "fixture\rline",
+            "fixture\"quote",
+            "fixture\\slash",
+            "fixture space",
+        ] {
+            let mut config = Vec::new();
+            let error = write_github_authorization(&mut config, OsStr::new(token)).unwrap_err();
+            assert_eq!(error.to_string(), "Invalid GH_TOKEN");
+            assert!(config.is_empty());
+        }
+        Ok(())
+    }
+}
+
 fn github(path: &str) -> Result<Value> {
     use std::io::{Seek, Write};
     use std::process::{Command, Stdio};
@@ -745,14 +792,7 @@ fn github(path: &str) -> Result<Value> {
     let mut options = tempfile::tempfile()?;
     options.write_all(b"header = \"Accept: application/vnd.github+json\"\n")?;
     if let Some(token) = env::var_os("GH_TOKEN").filter(|token| !token.is_empty()) {
-        let token = token.to_str().context("Invalid GH_TOKEN")?;
-        ensure!(
-            token
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b"_-".contains(&byte)),
-            "Invalid GH_TOKEN"
-        );
-        writeln!(options, "header = \"Authorization: Bearer {token}\"")?;
+        write_github_authorization(&mut options, &token)?;
     }
     options.rewind()?;
     let result = Command::new("curl")

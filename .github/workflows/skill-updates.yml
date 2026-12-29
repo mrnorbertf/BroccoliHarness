@@ -21,7 +21,10 @@ jobs:
         with:
           node-version: 24.18.0
       - run: npm install --global pnpm@11.25.0
+      - run: rustup toolchain install 1.98.0 --profile minimal
+      - run: echo "RUSTUP_TOOLCHAIN=1.98.0" >> "$GITHUB_ENV"
       - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm native:build
       - run: pnpm ${{ matrix.source }}:check
       - run: pnpm ${{ matrix.source }}:updates
         env:

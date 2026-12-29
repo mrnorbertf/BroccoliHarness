@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.3
+
+- Archive ignored task reports before removing merged worktrees. Keep private files and uncommitted changes in place.
+- Accept dotted GitHub installation tokens in upstream comparisons and build the CLI with Rust 1.98.0 before checking sources.
+- Document Lingui catalog management, language switching and fallback behavior in generated projects.
+
 ## 0.9.2
 
 - Run the locked Rust CLI by default in Harness and generated projects. Install Rust and Cargo before the first local build.
