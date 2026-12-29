@@ -29,6 +29,7 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Done
 
+- `release-0-9-3` Restore upstream comparisons and publish verified 0.9.3 archives with worktree cleanup and localization guidance. · pnpm check:ci ✓ 2026-12-29
 - `merged-cleanup` Archive task evidence after integration, retain useful work from eight completed trees and remove the recovered checkouts. · pnpm check:ci ✓ 2026-12-29
 - `rust-workspace` P1. Port the Workspace backend and all remaining Harness and Workspace tests to Rust, preserve access and recovery contracts and compare full CI. · pnpm check:ci ✓ 2026-12-28
 - `quality-gate-performance` P0. Profile quality gates, set elapsed time and CPU budgets and detect regressions without dropping coverage. · pnpm check:ci ✓ 2026-12-28
