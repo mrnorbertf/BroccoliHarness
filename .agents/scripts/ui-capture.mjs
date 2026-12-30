@@ -26,14 +26,16 @@ async function journey(browser, url, recipe, design, width, dir, approved) {
 			const {selector,text,steps=[]} = state==="reopened" ? {...recipe.success,steps:[{reload:true}]} : recipe[state];
 			current = { state, selector, text, steps };
 			let focused = false, focusSnapshot;
+			async function observeFocus() {
+				if (focused || !await page.evaluate(()=>document.activeElement !== document.body && document.activeElement?.matches(":focus-visible"))) return;
+				focusSnapshot = (await page.locator(":focus").first().ariaSnapshot()).split("\n")[0].slice(0, 256);
+				focused = Boolean(focusSnapshot);
+			}
 			for (const op of steps) {
 				if (op.reload) await page.reload();
 				else if (op.press) {
 					await page.keyboard.press(op.press);
-					if (!focused && await page.evaluate(()=>document.activeElement !== document.body && document.activeElement?.matches(":focus-visible"))) {
-						focusSnapshot = (await page.locator(":focus").first().ariaSnapshot()).split("\n")[0].slice(0, 256);
-						focused = Boolean(focusSnapshot);
-					}
+					if (op !== steps.at(-1)) await observeFocus();
 				} else if (op.click) await page.locator(op.click).click();
 				else if (op.fill!==undefined) await page.locator(op.selector).fill(op.fill);
 				else if (op.abort) await page.route(op.abort, route=>route.abort(),{times:1});
@@ -47,6 +49,8 @@ async function journey(browser, url, recipe, design, width, dir, approved) {
 					"Assert the action's visible effect outside its control");
 			const actual = (await target.innerText()).trim();
 			ensure(actual===text,"Unexpected result on " + design.id + "/" + state);
+			// A final activation can temporarily disable its control while the request runs.
+			if (steps.at(-1)?.press) await observeFocus();
 			const overflow = await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth);
 			const key = design.id+"-"+state+"-"+width;
 			const file = dir+key+".png";
@@ -112,7 +116,7 @@ export async function capture(chromium, state, url, recipes) {
 		// At most two live contexts. Never share cookies across widths or surfaces.
 		for (const design of designs) {
 			const {id} = design;
-			const record = {change,revision,design:digest(design),browser:browser.version(),url,path:recipes[id].path};
+			const record = {change,revision,design:digest(design),browser:browser.version(),url,path:recipes[id].path,narrow:null,wide:null};
 			await captureWidths(async width=>{
 				record[width] = await journey(browser,url,recipes[id],design,width,dir,approved);
 			}, limit);
