@@ -469,6 +469,7 @@ case "$1" in
   check:ci)
     printf '%s %s\n' "$(git rev-parse HEAD)" "$BROCCOLI_SCENARIO_ID" >> "$FIXTURE_DIR/full-checks.log"
     if [ -f "$FIXTURE_DIR/fail-combined" ] && [ -f '{FIRST_FILE}' ] && [ -f '{SECOND_FILE}' ]; then
+      printf '%s\n' '{{"name":"Combined fixture","durationMs":1,"status":"failed"}}' >> "$BROCCOLI_CHECK_TIMINGS_FILE"
       exit 1
     fi
     if [ -f "$FIXTURE_DIR/move-tip" ]; then
@@ -570,6 +571,10 @@ esac
     #[test]
     fn share_one_full_run() {
         let fixture = Fixture::new();
+        git(
+            &fixture.root,
+            &["config", "branch.main.mergeoptions", "--squash"],
+        );
         let first = fixture.deliver(FIRST, FIRST_FILE);
         let second = fixture.deliver(SECOND, SECOND_FILE);
         assert!(fixture.trace().is_empty());
@@ -618,6 +623,18 @@ esac
             );
         }
         fixture.assert_preserved([(FIRST, &first), (SECOND, &second)]);
+        let checkpoint = state(&fixture.root, FIRST);
+        let series = checkpoint["history"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .rfind(|row| row["action"] == "series")
+            .unwrap();
+        assert_eq!(series["status"], "blocked");
+        assert!(series["failedExpectations"].is_object());
+        for id in [FIRST, SECOND] {
+            assert!(state(&fixture.root, id).get("failedExpectations").is_none());
+        }
 
         fs::remove_file(fixture.temp.path().join("fail-combined")).unwrap();
         fixture.workflow(&["series", FIRST, SECOND], 0);

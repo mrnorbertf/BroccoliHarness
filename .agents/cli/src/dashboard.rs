@@ -166,7 +166,10 @@ fn duration(value: &Value) -> Option<u64> {
 fn verification_timing(event: &Value) -> Option<Value> {
     static SOURCE: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"^run-[a-zA-Z0-9_-]+$").expect("static expression"));
-    if !matches!(event["action"].as_str(), Some("verify" | "integration")) {
+    if !matches!(
+        event["action"].as_str(),
+        Some("verify" | "integration" | "series")
+    ) {
         return None;
     }
     let timing = &event["verification"];

@@ -540,13 +540,13 @@ pub(crate) fn integration(state: &V, cwd: &Path, sha: &str, accepted: &V) -> Res
 }
 
 pub(crate) fn integration_run(
-    state: &V,
+    original: &V,
     cwd: &Path,
     sha: &str,
     accepted: &V,
     batch: Option<&crate::verification::Batch>,
 ) -> Result<bool> {
-    let mut state = state.clone();
+    let mut state = original.clone();
     let id = state["change"]
         .as_str()
         .context("Invalid checkpoint")?
@@ -586,6 +586,8 @@ pub(crate) fn integration_run(
             !passed || row["evidence"].is_string() || row["sharedFrom"].is_string(),
             "Missing series evidence"
         );
+        // Keep combined failures and retry metadata local to the history entry.
+        state.clone_from(original);
         // Single-task integration events are required to match the individual tip.
         row["action"] = json!("series");
         row["series"] = json!({"ids":batch.ids,"key":batch.key});

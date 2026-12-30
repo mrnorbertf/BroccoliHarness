@@ -437,9 +437,27 @@ fn merge_at(
             "Base branch or task changed during integration checks"
         );
     }
-    git(root, &["merge", "--ff-only", "--no-overwrite-ignore", &tip])?;
+    fast_forward(root, &tip)?;
     cleanup_at(root, state)?;
     Ok(true)
+}
+
+fn fast_forward(root: &Path, sha: &str) -> Result<()> {
+    git(
+        root,
+        &[
+            "merge",
+            "--ff-only",
+            "--no-squash",
+            "--no-overwrite-ignore",
+            sha,
+        ],
+    )?;
+    ensure!(
+        git(root, &["rev-parse", "HEAD"])? == sha,
+        "HEAD differs from the verified commit. Inspect the base before cleanup"
+    );
+    Ok(())
 }
 
 pub(crate) fn series(ids: &[String]) -> Result<()> {
@@ -548,10 +566,7 @@ pub(crate) fn series(ids: &[String]) -> Result<()> {
             && git(&root, &["symbolic-ref", "HEAD"])? == members[0].base,
         "Base changed during series verification"
     );
-    git(
-        &root,
-        &["merge", "--ff-only", "--no-overwrite-ignore", &sha],
-    )?;
+    fast_forward(&root, &sha)?;
     println!("Integrated series at {sha}");
     let mut pending = Vec::new();
     for (id, state) in ids.iter().zip(&states) {

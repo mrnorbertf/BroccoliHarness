@@ -136,7 +136,7 @@ function addTask(row, history) {
 		references(row.references, event.result);
 		references(row.references, event.ds);
 
-		const attempt = ["verify", "integration"].includes(event.action);
+		const attempt = ["verify", "integration", "series"].includes(event.action);
 		if (attempt) {
 			evidence.attempts++;
 			if (event.status === "blocked") evidence.blockedAttempts++;
