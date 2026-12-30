@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, renameSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, unlinkSync, renameSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { completionIssue } from "./roadmap.mjs";
 import { ensure, loadTask, taskIds } from "./tasks.mjs";
@@ -94,11 +94,46 @@ function archive(path, id, evidence) {
 	for (const name of evidence) renameSync(join(path, name), join(dest, name));
 }
 
+const receipt = id => resolve(".work", "cleanup-" + id + ".pending");
+const retirement = (state, tip) => [state.worktree.token, branch(state), state.worktree.base, tip];
+
+function retireBranch(state) {
+	const file = receipt(state.change);
+	if (!existsSync(file)) return;
+	ensure(lstatSync(file).isFile(), "Invalid cleanup receipt");
+	const saved = JSON.parse(readFileSync(file, "utf8"));
+	const [token, local, base, tip] = saved;
+	ensure(token && tip && JSON.stringify(saved) === JSON.stringify(retirement(state, tip)), "Cleanup ownership changed");
+	const name = "refs/heads/" + local;
+	ensure(base.startsWith("refs/heads/") && base !== name, "Invalid cleanup base");
+	const current = git(".", "for-each-ref", "--format=%(objectname):%(symref):%(worktreepath)", name);
+	if (current === tip + "::" && probe(".", "merge-base", "--is-ancestor", tip, base) !== null) {
+		git(".", "update-ref", "--no-deref", "-d", name, tip);
+		const trees = probe(".", "worktree", "list", "--porcelain", "-z");
+		if (trees === null || trees.split("\0").includes("branch " + name)) {
+			git(".", "update-ref", "--no-deref", name, tip, "");
+			console.log("Restored local branch after checkout check:", name);
+		} else console.log("Removed merged local branch:", name);
+	} else if (current) console.log("Kept local branch (changed, checked out or not merged):", name);
+	unlinkSync(file);
+}
+
+function diskUsage(path) {
+	try {
+		const kb = execFileSync("du", ["-sk", path], { encoding: "utf8", stdio: "pipe" });
+		return Number.parseInt(kb, 10) * 1024 + " bytes";
+	} catch { return "unknown"; }
+}
+
 export function cleanupTree(state, merge = false, verifyFull) {
 	if (merge) ensure(state.worktree && state.status === "done", "Complete the managed task before merging");
-	if (!state.worktree || state.status !== "done" || !existsSync(location(state))) {
+	if (!state.worktree || state.status !== "done") {
 		ensure(!merge, "No managed worktree to merge");
 		return;
+	}
+	if (!existsSync(location(state))) {
+		ensure(!merge, "No managed worktree to merge");
+		return retireBranch(state);
 	}
 	const issue = merge && completionIssue(state);
 	ensure(!issue, "Cannot merge or clean up " + state.change + " — " + issue);
@@ -129,14 +164,25 @@ export function cleanupTree(state, merge = false, verifyFull) {
 	if (probe(".", "merge-base", "--is-ancestor", tip, base) === null)
 		return console.log("Kept worktree pending merge:", path);
 	archive(path, state.change, evidence);
+	const size = diskUsage(path);
 	ensure(git(ownedPath(state), "rev-parse", "HEAD") === tip && clean(path), "Task changed. Retry cleanup");
+	const file = receipt(state.change);
+	const record = JSON.stringify(retirement(state, tip));
+	const scratch = file + "-" + randomUUID();
+	try {
+		writeFileSync(scratch, record, { flag: "wx", flush: true });
+		renameSync(scratch, file);
+	} finally {
+		if (existsSync(scratch)) unlinkSync(scratch);
+	}
 	git(".", "worktree", "remove", path);
-	console.log("Removed merged worktree:", path);
+	console.log("Removed merged worktree:", path, "(estimated footprint: " + size + ")");
+	retireBranch(state);
 }
 
 export function sweepTrees() {
 	for (const id of taskIds()) {
-		if (!existsSync(location({ change: id }))) continue;
+		if (!existsSync(location({ change: id })) && !existsSync(receipt(id))) continue;
 		try { cleanupTree(loadTask(id)); }
 		catch (error) { console.warn("Kept task worktree:", id, error.message); }
 	}

@@ -237,13 +237,89 @@ pub fn create(state: &mut Value) -> Result<Option<Guard>> {
     create_at(&std::env::current_dir()?, state)
 }
 
+fn receipt(root: &Path, id: &str) -> PathBuf {
+    root.join(".work").join(format!("cleanup-{id}.pending"))
+}
+
+fn retirement(state: &Value, tip: &str) -> Result<Value> {
+    Ok(json!([
+        state["worktree"]["token"],
+        branch(state)?,
+        state["worktree"]["base"],
+        tip
+    ]))
+}
+
+fn retire_branch(root: &Path, state: &Value, pending: &Path) -> Result<()> {
+    if !pending.try_exists()? {
+        return Ok(());
+    }
+    ensure!(
+        pending.symlink_metadata()?.is_file(),
+        "Invalid cleanup receipt"
+    );
+    let saved: Value = serde_json::from_slice(&fs::read(pending)?)?;
+    let tip = saved[3].as_str().context("Missing cleanup tip")?;
+    ensure!(
+        saved == retirement(state, tip)? && saved[0].as_str().is_some_and(|v| !v.is_empty()),
+        "Cleanup ownership changed"
+    );
+    let name = format!("refs/heads/{}", branch(state)?);
+    let base = saved[2].as_str().context("Missing base")?;
+    ensure!(
+        base.starts_with("refs/heads/") && base != name,
+        "Invalid cleanup base"
+    );
+    let current = git(
+        root,
+        &[
+            "for-each-ref",
+            "--format=%(objectname):%(symref):%(worktreepath)",
+            &name,
+        ],
+    )?;
+    if current == format!("{tip}::")
+        && git(root, &["merge-base", "--is-ancestor", tip, base]).is_ok()
+    {
+        git(root, &["update-ref", "--no-deref", "-d", &name, tip])?;
+        // A concurrent checkout can claim the branch between inspection and deletion.
+        let marker = format!("branch {name}");
+        if git(root, &["worktree", "list", "--porcelain", "-z"])
+            .is_ok_and(|list| !list.split('\0').any(|line| line == marker))
+        {
+            println!("Removed merged local branch: {name}");
+        } else {
+            git(root, &["update-ref", "--no-deref", &name, tip, ""])?;
+            println!("Restored local branch after checkout check: {name}");
+        }
+    } else if !current.is_empty() {
+        println!("Kept local branch (changed, checked out or not merged): {name}");
+    }
+    fs::remove_file(pending)?;
+    Ok(())
+}
+
+fn disk_usage(path: &Path) -> String {
+    Command::new("du")
+        .arg("-sk")
+        .arg(path)
+        .output()
+        .ok()
+        .filter(|out| out.status.success())
+        .and_then(|out| String::from_utf8(out.stdout).ok())
+        .and_then(|line| line.split_whitespace().next()?.parse::<u64>().ok())
+        .map(|kb| format!("{} bytes", kb.saturating_mul(1024)))
+        .unwrap_or_else(|| "unknown".into())
+}
+
 fn cleanup_at(root: &Path, state: &Value) -> Result<()> {
     if state["worktree"].is_null() || state["status"] != "done" {
         return Ok(());
     }
     let id = task_id(state)?;
-    if !root.join(".work/trees").join(id).exists() {
-        return Ok(());
+    let pending = receipt(root, id);
+    if !root.join(".work/trees").join(id).try_exists()? {
+        return retire_branch(root, state, &pending);
     }
     let path = revision::task_dir_at(root, state, true)?;
     let base = state["worktree"]["base"]
@@ -260,14 +336,24 @@ fn cleanup_at(root: &Path, state: &Value) -> Result<()> {
         return Ok(());
     }
     archive(root, id, &evidence)?;
+    let size = disk_usage(&path);
     let checked = revision::task_dir_at(root, state, true)?;
     ensure!(
         git(&checked, &["rev-parse", "HEAD"])? == tip && clean(&path)?,
         "Task changed. Retry cleanup"
     );
+    let record = retirement(state, &tip)?;
+    // The live registration authorizes refreshing a stale or interrupted receipt.
+    let mut file = tempfile::NamedTempFile::new_in(root.join(".work"))?;
+    file.write_all(&serde_json::to_vec(&record)?)?;
+    file.as_file().sync_all()?;
+    file.persist(&pending)?;
     git(root, &["worktree", "remove", path_name(&path)?])?;
-    println!("Removed merged worktree: {}", path.display());
-    Ok(())
+    println!(
+        "Removed merged worktree: {} (estimated footprint: {size})",
+        path.display()
+    );
+    retire_branch(root, state, &pending)
 }
 
 pub fn merge(state: &Value) -> Result<bool> {
@@ -341,7 +427,7 @@ pub fn cleanup(state: &Value) -> Result<()> {
 pub fn sweep() -> Result<()> {
     let root = std::env::current_dir()?;
     for id in roadmap::task_ids(&root)? {
-        if !root.join(".work/trees").join(&id).exists() {
+        if !root.join(".work/trees").join(&id).exists() && !receipt(&root, &id).exists() {
             continue;
         }
         let outcome =
@@ -362,7 +448,11 @@ mod tests {
         let dir = tempdir().unwrap();
         let root = dir.path().canonicalize().unwrap();
         git(&root, &["init", "-q"]).unwrap();
-        fs::write(root.join(".gitignore"), ".work/\n.env\ngraphify-out/\n").unwrap();
+        fs::write(
+            root.join(".gitignore"),
+            ".work/\n.env\ngraphify-out/\ntarget/\n",
+        )
+        .unwrap();
         fs::write(root.join("input"), "initial\n").unwrap();
         git(&root, &["add", ".gitignore", "input"]).unwrap();
         commit(&root);
@@ -463,8 +553,15 @@ mod tests {
             cleanup_at(&root, &state).unwrap();
             assert!(path.join(".work/report").exists());
             fs::remove_file(path.join(".env")).unwrap();
+            fs::write(receipt(&root, "old"), "[").unwrap();
+            fs::create_dir(path.join("target")).unwrap();
+            fs::write(path.join("target/build"), [1; 4096]).unwrap();
+            fs::write(root.join("shared"), "cache").unwrap();
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(root.join("shared"), path.join("target/shared")).unwrap();
             cleanup_at(&root, &state).unwrap();
             assert!(!path.exists());
+            assert_eq!(fs::read_to_string(root.join("shared")).unwrap(), "cache");
             let archive = fs::read_dir(root.join(".work/archives"))
                 .unwrap()
                 .next()
@@ -482,7 +579,7 @@ mod tests {
     }
 
     #[test]
-    fn cleanup_waits_for_commit_integration_and_keeps_the_branch() {
+    fn cleanup_waits_for_commit_integration_and_retires_the_branch() {
         let (_directory, root) = repository();
         let mut state = json!({"change":"next","route":"feature"});
         create_at(&root, &mut state).unwrap().unwrap().commit();
@@ -507,6 +604,40 @@ mod tests {
         git(&path, &["update-index", "--no-assume-unchanged", "input"]).unwrap();
         cleanup_at(&root, &state).unwrap();
         assert!(!path.exists());
-        assert!(git(&root, &["show-ref", "--verify", "refs/heads/codex/next"]).is_ok());
+        assert!(git(&root, &["show-ref", "--verify", "refs/heads/codex/next"]).is_err());
+    }
+
+    mod task_resource_cleanup {
+        use super::*;
+        #[test]
+        fn resume_only_the_recorded_tip() {
+            for case in ["unchanged", "advanced", "checked-out", "no-receipt"] {
+                let (_dir, root) = repository();
+                let mut state = json!({"change":"retry","route":"feature","status":"done"});
+                create_at(&root, &mut state).unwrap().unwrap().commit();
+                let path = revision::task_dir_at(&root, &state, true).unwrap();
+                let tip = git(&path, &["rev-parse", "HEAD"]).unwrap();
+                if case != "no-receipt" {
+                    fs::write(
+                        receipt(&root, "retry"),
+                        retirement(&state, &tip).unwrap().to_string(),
+                    )
+                    .unwrap();
+                }
+                git(&root, &["worktree", "remove", path_name(&path).unwrap()]).unwrap();
+                if case == "advanced" {
+                    commit(&root);
+                    git(&root, &["branch", "-f", "codex/retry", "HEAD"]).unwrap();
+                } else if case == "checked-out" {
+                    git(&root, &["checkout", "codex/retry"]).unwrap();
+                }
+                cleanup_at(&root, &state).unwrap();
+                cleanup_at(&root, &state).unwrap();
+                assert_eq!(
+                    git(&root, &["show-ref", "--verify", "refs/heads/codex/retry"]).is_ok(),
+                    case != "unchanged"
+                );
+            }
+        }
     }
 }

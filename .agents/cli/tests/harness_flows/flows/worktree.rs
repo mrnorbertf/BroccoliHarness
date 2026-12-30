@@ -100,10 +100,7 @@ fn named_git_tasks_use_their_own_worktree_through_verify_delivery_and_merge() {
     assert_eq!(git(&f.root, &["rev-parse", "HEAD"]), tip);
     assert_eq!(f.read("task.txt"), "verified");
     assert!(!target.exists());
-    assert_eq!(
-        git(&f.root, &["rev-parse", "refs/heads/codex/example"]),
-        tip
-    );
+    assert_eq!(git(&f.root, &["branch", "--list", "codex/example"]), "");
 }
 
 #[test]
@@ -139,10 +136,8 @@ fn cleanup_retires_a_clean_externally_merged_task_and_keeps_private_files_and_un
     assert!(!target.exists());
     f.run(&["cleanup"]);
     assert!(tree(&f, "unfinished").exists());
-    assert_eq!(
-        git(&f.root, &["rev-parse", "refs/heads/codex/example"]),
-        tip
-    );
+    assert_eq!(git(&f.root, &["branch", "--list", "codex/example"]), "");
+    git(&f.root, &["branch", "codex/example", &tip]);
     git(
         &f.root,
         &["worktree", "add", target.to_str().unwrap(), "codex/example"],
