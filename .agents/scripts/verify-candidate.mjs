@@ -178,6 +178,139 @@ function manifest(cwd) {
 	return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
 }
 
+const jsTestFile = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
+const testImports = /\bfrom\s*["'](vitest|@playwright\/test)["']/g;
+const testCall = /(?<![\w$.])(?:it|test)(?:\.only)?\s*\(\s*(?:(["'`])((?:\\[\s\S]|(?!\1)[^\\\r\n])*)\1\s*,)?/g;
+
+function selectedEvidenceSuites(root, pkg, files, plan, packages) {
+	if (!pkg.packageManager?.startsWith("npm@")) {
+		const includes = group => plan.level === "full" || plan.groups.includes(group);
+		return [
+			...(includes("web") ? [{ runner: "vitest", directory: "apps/web", reported: true }] : []),
+			...(includes("browser") ? [{ runner: "playwright", directory: ".", reported: true }] : []),
+		];
+	}
+	const extension = ".broccoli/checks.json";
+	if (files.has(extension) && Object.hasOwn(pkg, "broccoliChecks")) return [];
+	const profile = files.has(extension) ? manifestAt(root, extension) : pkg.broccoliChecks;
+	const selected = plan.level === "full" ? profile?.ci?.flat?.(Infinity) :
+		plan.groups.flatMap(group => profile?.focused?.[group] ?? []);
+	if (!Array.isArray(selected)) return [];
+	const suites = [];
+	for (const script of selected) {
+		if (typeof script !== "string") continue;
+		const reporter = profile.reporters?.[script];
+		const seen = new Set();
+		function inspect(directory, name) {
+			const key = directory + ":" + name;
+			if (seen.has(key) || seen.size >= 32) return;
+			seen.add(key);
+			const command = packages.get(directory)?.scripts?.[name];
+			if (typeof command !== "string") return;
+			for (const part of command.split(/\s*(?:&&|;)\s*/)) {
+				const direct = /(?:^|[\s/])(vitest|playwright)\s+(?:run|test)\b/.exec(part)?.[1];
+				if (direct) suites.push({ runner: direct, directory, script, reported: reporter === direct });
+				const run = /^npm\s+(?:run(?:-script)?\s+)?([\w:-]+)(?:\s+(?:--workspace[= ]|-w\s+)([\w@./-]+))?\s*$/.exec(part);
+				if (run) {
+					const [, target, workspace] = run;
+					if (!workspace) inspect(directory, target);
+					else for (const [path, workspacePackage] of packages)
+						if (workspacePackage?.name === workspace || path === workspace)
+							inspect(path, target);
+				}
+				const sequence = /^run-[sp]\s+([\w: -]+)$/.exec(part)?.[1];
+				if (sequence) for (const target of sequence.trim().split(/\s+/)) inspect(directory, target);
+			}
+		}
+		const before = suites.length;
+		inspect(".", script);
+		if (suites.length === before && ["vitest", "playwright"].includes(reporter))
+			suites.push({ runner: reporter, directory: ".", script, reported: true });
+	}
+	return suites;
+}
+
+function manifestAt(root, path) {
+	const file = join(root, path);
+	if (lstatSync(file).size > 262144) return;
+	try { return JSON.parse(readFileSync(file, "utf8")); }
+	catch { return undefined; }
+}
+
+function evidencePreflight(root, pkg, inputs, plan, id) {
+	if (!Array.isArray(plan.scenarios) || !/^[a-z][a-z0-9-]{0,62}$/.test(id ?? "") ||
+		plan.project !== "product" || standardProject(pkg) !== "product") return;
+	const files = new Set(inputs);
+	const packages = new Map([[".", pkg]]);
+	if (pkg.packageManager?.startsWith("npm@")) for (const path of files) {
+		if (path.endsWith("/package.json")) packages.set(dirname(path), manifestAt(root, path));
+	}
+	const suites = selectedEvidenceSuites(root, pkg, files, plan, packages);
+	if (!suites.length) return;
+	const prefix = "[" + id + "] ";
+	const declarations = [];
+	let uncertain = false;
+	for (const path of files) {
+		if (!jsTestFile.test(path)) continue;
+		const file = join(root, path);
+		if (lstatSync(file).size > 262144) {
+			uncertain = true;
+			continue;
+		}
+		// Ignore comments while preserving strings and source layout for literal titles.
+		const source = readFileSync(file, "utf8").replace(/(["'`])(?:\\[\s\S]|(?!\1)[^\\])*\1|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g,
+			token => token.startsWith("/") ? " " : token);
+		const generated = source.includes("BROCCOLI_SCENARIO_ID");
+		const attributed = source.includes(prefix.trimEnd());
+		uncertain ||= generated;
+		const imports = new Set([...source.matchAll(testImports)].map(match => match[1]));
+		const runner = imports.size === 1 ? (imports.has("vitest") ? "vitest" : "playwright") : undefined;
+		if (!runner) {
+			uncertain ||= attributed;
+			continue;
+		}
+		let directory = dirname(path);
+		if (pkg.packageManager?.startsWith("npm@")) {
+			while (!packages.has(directory)) directory = dirname(directory);
+		} else directory = runner === "vitest" && path.startsWith("apps/web/") ? "apps/web" : ".";
+		const relevant = suites.filter(suite => suite.runner === runner && suite.directory === directory);
+		const calls = [...source.matchAll(testCall)];
+		if (attributed && (!calls.length || /(?<![\w$.])(?:it|test)\s*\.\s*(?!only\b)\w+/.test(source) ||
+			/\b(?:it|test)\s+as\s+\w/.test(source))) uncertain = true;
+		for (const call of calls) {
+			const [, quote, title] = call;
+			if (title === undefined) uncertain = true;
+			else if (quote === "`" && title.includes("${")) uncertain ||= title.startsWith("${") || attributed;
+			else if (title.includes("\\")) uncertain ||= attributed;
+			else declarations.push({ title, path, runner, relevant });
+		}
+	}
+	if (!declarations.some(test => test.relevant.length)) return;
+	const rust = id.replaceAll("-", "_");
+	const rustModule = new RegExp("\\bmod\\s+" + rust + "\\b");
+	if (inputs.some(path => path.endsWith(".rs") && (path.split("/").includes(rust) ||
+		path.endsWith("/" + rust + ".rs") || path === rust + ".rs" ||
+		lstatSync(join(root, path)).size > 262144 || rustModule.test(readFileSync(join(root, path), "utf8"))))) return;
+	const errors = [];
+	for (const name of plan.scenarios.length ? plan.scenarios : [null]) {
+		const matching = declarations.filter(({ title }) =>
+			name === null ? title.startsWith(prefix) && title.slice(prefix.length).trim() : title === prefix + name);
+		if (!matching.length) {
+			if (!uncertain) errors.push("Missing passing tests — no declaration for " + prefix +
+				(name ?? "<test title>") + ". Check the task ID and exact scenario title");
+			continue;
+		}
+		if (matching.some(test => test.relevant.some(suite => suite.reported))) continue;
+		const unreported = matching.find(test => test.relevant.length);
+		if (unreported) {
+			const scripts = unreported.relevant.map(suite => suite.script);
+			errors.push("Missing " + unreported.runner + " reporter for " + unreported.path +
+				" in selected scripts [" + [...new Set(scripts)].join(", ") + "]. Configure the test script reporter or use --full");
+		}
+	}
+	if (errors.length) throw new Error(errors.join(". "));
+}
+
 function fullContract(cwd, env, base) {
 	const required = new Set();
 	// Candidate edits cannot opt an established standard project out of its gates.
@@ -327,6 +460,14 @@ export function verifyCandidate({ env, revision, sha, plan, steps = [], reuse = 
 		}
 		const pkg = manifest(target);
 		const adopted = adoptionFor(target, checkEnv, state?.verificationBase, state?.adoptionBaseline);
+		if (!adopted) {
+			const started = performance.now();
+			try { evidencePreflight(target, pkg, inputs, plan, checkEnv.BROCCOLI_SCENARIO_ID); }
+			catch (error) {
+				steps.push({ name: "Evidence preflight", durationMs: Math.round(performance.now() - started), status: "failed" });
+				return { isolated: true, status: null, kind: "preflight", detail: error.message };
+			}
+		}
 		if (adopted?.manager === "python") checkEnv.PYTHONDONTWRITEBYTECODE = "1";
 		const npm = pkg.packageManager?.startsWith("npm@");
 		const lock = name => existsSync(join(target, name));

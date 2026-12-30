@@ -1358,6 +1358,11 @@ fn isolated(
                 steps.push(step("Candidate preflight", preflight_start, false));
                 return Ok(Check::new("preflight", None, true, format!("{error:#}")));
             }
+            let evidence_start = Instant::now();
+            if let Err(error) = evidence::preflight(&target, &inputs, plan, &env) {
+                steps.push(step("Evidence preflight", evidence_start, false));
+                return Ok(Check::new("preflight", None, true, format!("{error:#}")));
+            }
             let install = if let Some(profile) = &plan.adoption {
                 if profile["manager"] == "python" {
                     env.insert("PYTHONDONTWRITEBYTECODE".into(), "1".into());
@@ -2163,6 +2168,41 @@ mod tests {
         );
         fs::write(&file, b"{\"name\":\"Artifacts\",\"status\":\"passed\"}\n")?;
         assert!(timing_rows(&file, true, &[]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn evidence_preflight_stops_before_install() -> Result<()> {
+        let root = fixture()?;
+        let source = root.path().canonicalize()?;
+        let mut pkg = manifest(&source)?;
+        pkg["name"] = json!("product");
+        for script in ["check:project", "check:ci:project"] {
+            pkg["scripts"][script] = json!(
+                pkg["scripts"][script]
+                    .as_str()
+                    .unwrap()
+                    .replace("harness", "product")
+            );
+        }
+        fs::write(source.join("package.json"), serde_json::to_vec(&pkg)?)?;
+        fs::write(
+            source.join("view.test.ts"),
+            "import {it} from 'vitest'; it('[other] Inspect', () => {})",
+        )?;
+        let mut plan = focused_plan("product", &json!({}), vec![], false);
+        plan.scenarios = Some(vec![]);
+        let env = Environment::from([
+            ("BROCCOLI_SCENARIO_ID".into(), "audit".into()),
+            ("PATH".into(), "/usr/bin:/bin".into()),
+        ]);
+        let mut steps = Vec::new();
+        let sha = crate::revision::revision(&source)?;
+        let result = isolated(&source, &sha, &plan, &env, &mut steps, &[], None);
+        assert_eq!(result.kind, "preflight", "{}", result.detail);
+        assert!(result.detail.contains("[audit]"), "{}", result.detail);
+        assert_eq!(steps.len(), 1);
+        assert_eq!(steps[0]["name"], "Evidence preflight");
         Ok(())
     }
 
