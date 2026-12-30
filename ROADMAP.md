@@ -10,9 +10,6 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Next
 
-- `focused-series` (after affected-tests) Apply focused verification across related tasks without temporary project selectors. Prove that the combined candidate passes full CI before integration or release and that a regression spanning two individually passing changes blocks integration.
-- `research-ui-rendering` Compare browser-free markup checks, direct headless Chromium screenshots and Playwright with a reused browser and isolated contexts on the same narrow and wide views. Measure startup, memory, pixel differences and missed layout, font, focus and recovery defects. Document which checks can move earlier while retaining required browser evidence.
-- `browser-worker-budget` Compare one and two isolated workers on the same revision under cold and warm conditions. Measure elapsed time, CPU, peak memory, retries and completed scenarios per minute. Keep a serial fallback and reject configurations that leak state or increase flaky failures.
 - `async-state-review` Require reviewers to check whether permissions and state are still current after a wait and before applying an effect. Demonstrate detection of a stale settings read and revoked access with deterministic response ordering, plus a passing control.
 - `verification-feedback` Link each failed attempt to its recovery and classify product, test, environment, timing, evidence, planning and scope issues. Keep uncertain causes explicit. Report elapsed time and retry cost per accepted result without double-counting parallel or reused checks. Turn recurring causes into reviewable regression cases.
 - `repeat-product-outcomes` (after product-outcomes) P1. Balance repetitions across modes and cover more task sizes. Measure accepted outcomes, defects, false rejections and developer interventions alongside cost, elapsed time and effort.
@@ -34,6 +31,9 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Done
 
+- `browser-worker-budget` Compare one and two isolated workers on the same revision under cold and warm conditions. Measure elapsed time, CPU, peak memory, retries and completed scenarios per minute. Keep a serial fallback and reject configurations that leak state or increase flaky failures. · pnpm check:ci ✓ 2026-12-30
+- `research-ui-rendering` Research `measure-ui-rendering` · On the starter, eight sequential views took 1.53 s with fresh Playwright contexts on one browser vs 2.71 s with separate Chromium launches. Move markup checks earlier and retain browser checks for overflow, fonts, focus and recovery. · Findings 2026-12-30
+- `focused-series` (after affected-tests) Apply focused verification across related tasks without temporary project selectors. Prove that the combined candidate passes full CI before integration or release and that a regression spanning two individually passing changes blocks integration. · pnpm check:ci ✓ 2026-12-30
 - `affected-tests` (after verification-plan, modular-checks) Select tests from changed files, transitive consumers and shared contracts. Explain selections and fall back to full CI on uncertain impact. Compare against full runs on representative changes, including deletions and seeded cross-module regressions. Report missed failures and time saved. · pnpm check:ci ✓ 2026-12-30
 - `release-0-9-4` Publish patch 0.9.4 with task cleanup and verification preflights. Check installation, upgrade and artifact digests. · pnpm check:ci ✓ 2026-12-30
 - `modular-checks` Let projects run each module’s unit, contract and browser checks independently with isolated fixtures. Demonstrate that a single-module run skips unrelated builds and that the combined inventory still covers the full suite. · pnpm check:ci ✓ 2026-12-30
