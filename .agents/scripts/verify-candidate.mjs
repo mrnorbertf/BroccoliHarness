@@ -180,7 +180,8 @@ function manifest(cwd) {
 
 const jsTestFile = /\.(?:test|spec)\.[cm]?[jt]sx?$/;
 const testImports = /\bfrom\s*["'](vitest|@playwright\/test)["']/g;
-const testCall = /(?<![\w$.])(?:it|test)(?:\.only)?\s*\(\s*(?:(["'`])((?:\\[\s\S]|(?!\1)[^\\\r\n])*)\1\s*,)?/g;
+const testCall = /(?<![\w$.])(?:it|test)(?:\.only)?\s*\(\s*(?:(["'`])((?:\\[\s\S]|(?!\1)[^\\\r\n])*)\1)?/g;
+const stringsAndComments = /"(?:\\[\s\S]|[^"\\\r\n])*"|'(?:\\[\s\S]|[^'\\\r\n])*'|`(?:\\[\s\S]|[^`\\])*`|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g;
 
 function selectedEvidenceSuites(root, pkg, files, plan, packages) {
 	if (!pkg.packageManager?.startsWith("npm@")) {
@@ -257,9 +258,13 @@ function evidencePreflight(root, pkg, inputs, plan, id) {
 			uncertain = true;
 			continue;
 		}
-		// Ignore comments while preserving strings and source layout for literal titles.
-		const source = readFileSync(file, "utf8").replace(/(["'`])(?:\\[\s\S]|(?!\1)[^\\])*\1|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*/g,
-			token => token.startsWith("/") ? " " : token);
+		// Preserve positions so a quoted fixture cannot be mistaken for a declaration.
+		const strings = [];
+		const source = readFileSync(file, "utf8").replace(stringsAndComments, (token, offset) => {
+			if (token.startsWith("/")) return " ".repeat(token.length);
+			strings.push([offset, offset + token.length]);
+			return token;
+		});
 		const generated = source.includes("BROCCOLI_SCENARIO_ID");
 		const attributed = source.includes(prefix.trimEnd());
 		uncertain ||= generated;
@@ -274,14 +279,21 @@ function evidencePreflight(root, pkg, inputs, plan, id) {
 			while (!packages.has(directory)) directory = dirname(directory);
 		} else directory = runner === "vitest" && path.startsWith("apps/web/") ? "apps/web" : ".";
 		const relevant = suites.filter(suite => suite.runner === runner && suite.directory === directory);
-		const calls = [...source.matchAll(testCall)];
+		let string = 0;
+		const calls = [...source.matchAll(testCall)].filter(call => {
+			while (strings[string]?.[1] <= call.index) string++;
+			return (strings[string]?.[0] ?? Infinity) > call.index;
+		});
 		if (attributed && (!calls.length || /(?<![\w$.])(?:it|test)\s*\.\s*(?!only\b)\w+/.test(source) ||
 			/\b(?:it|test)\s+as\s+\w/.test(source))) uncertain = true;
 		for (const call of calls) {
 			const [, quote, title] = call;
 			if (title === undefined) uncertain = true;
-			else if (quote === "`" && title.includes("${")) uncertain ||= title.startsWith("${") || attributed;
+			else if (quote === "`" && title.includes("${"))
+				uncertain ||= title.startsWith("${") || title.startsWith("[${") || attributed;
 			else if (title.includes("\\")) uncertain ||= attributed;
+			else if (!/^\s*,/.test(source.slice(call.index + call[0].length)))
+				uncertain ||= !/^\[[a-z][a-z0-9-]*\] /.test(title) || title.startsWith(prefix);
 			else declarations.push({ title, path, runner, relevant });
 		}
 	}
@@ -308,7 +320,7 @@ function evidencePreflight(root, pkg, inputs, plan, id) {
 				" in selected scripts [" + [...new Set(scripts)].join(", ") + "]. Configure the test script reporter or use --full");
 		}
 	}
-	if (errors.length) throw new Error(errors.join(". "));
+	if (errors.length) throw new Error([...new Set(errors)].join(". "));
 }
 
 function fullContract(cwd, env, base) {

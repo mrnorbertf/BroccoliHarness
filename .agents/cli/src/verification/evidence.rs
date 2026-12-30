@@ -450,20 +450,14 @@ fn discover(
             uncertain = true;
             continue;
         };
-        let source = regex!(
+        let tokens = regex!(
             r#""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|/\*(?s:.*?)\*/|//[^\r\n]*"#
-        )
-        .replace_all(&source, |c: &regex::Captures<'_>| {
-            if c[0].starts_with('/') {
-                " ".to_owned()
-            } else {
-                c[0].to_owned()
-            }
-        });
+        );
+        let mut spans = tokens.find_iter(&source).peekable();
         let mentions_task = source.contains(&format!("[{id}]"));
         uncertain |= source.contains("BROCCOLI_SCENARIO_ID")
             || (mentions_task
-                && (source.contains(".each(")
+                && (regex!(r"\b(?:test|it)\s*\.\s*\w+").is_match(&source)
                     || regex!(r"\b(?:it|test)\s+as\s+").is_match(&source)));
         let Some(import) =
             regex!(r#"\bfrom\s*['"](vitest|@playwright/test)['"]"#).captures(&source)
@@ -478,6 +472,13 @@ fn discover(
         };
         // Exclude RegExp.test, parameter tables and Playwright skip conditions.
         for call in regex!(r"(?:^|[^.\w])(?:it|test)(?:\.only)?\s*\(\s*").find_iter(&source) {
+            // Test fixtures can contain complete source snippets as strings.
+            while spans.peek().is_some_and(|span| span.end() <= call.end()) {
+                spans.next();
+            }
+            if spans.peek().is_some_and(|span| span.start() < call.end()) {
+                continue;
+            }
             let rest = &source[call.end()..];
             let Some(quote @ ('\'' | '"' | '`')) = rest.chars().next() else {
                 uncertain = true;
@@ -488,7 +489,7 @@ fn discover(
                 continue;
             };
             if !tail.trim_start().starts_with(',') || title.contains('\\') || title.contains("${") {
-                uncertain |= mentions_task || title.starts_with("${");
+                uncertain |= mentions_task || title.starts_with("${") || title.starts_with("[${");
                 continue;
             }
             literal = true;
@@ -691,6 +692,13 @@ mod evidence_preflight {
             );
         }
         check("computedTitle", true).unwrap();
+        check("'smoke', () => {}); it.concurrent('[audit] Inspect'", true).unwrap();
+        check("'smoke', () => {}); it(`[${id}] Inspect`", true).unwrap();
+        check(
+            r#"'smoke', () => {}); const sample = "it('[audit] Inspect', fn)"; it('other'"#,
+            true,
+        )
+        .unwrap_err();
         check("'[other] Inspect', () => {}); it.each([1])('case %s', () => {}); /x/.test(value); test.skip(condition, 'skip'", true).unwrap_err();
     }
 
