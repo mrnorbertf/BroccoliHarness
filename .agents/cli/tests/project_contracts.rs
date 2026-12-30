@@ -49,3 +49,58 @@ mod verification;
 
 #[path = "project_contracts/design.rs"]
 mod shadcn_default;
+
+mod browser_worker_budget {
+    use super::*;
+
+    #[test]
+    fn bound_concurrent_views() {
+        let result = js(
+            r#"
+const {captureWidths}=await import('./.agents/scripts/ui-capture.mjs');
+const peaks=[];
+for(const setting of [undefined,'1','2']){
+ if(setting===undefined)delete process.env.BROCCOLI_UI_WORKERS;
+ else process.env.BROCCOLI_UI_WORKERS=setting;
+ let active=0,peak=0;
+ const done=[];
+ await captureWidths(async width=>{
+   peak=Math.max(peak,++active);
+   await new Promise(resolve=>setImmediate(resolve));
+   --active;done.push(width);
+ });
+ peaks.push([peak,active,done.sort()]);
+}
+return peaks;
+"#,
+            V::Null,
+        );
+        for (index, peak) in [2, 1, 2].iter().enumerate() {
+            assert_eq!(result[index], json!([peak, 0, ["narrow", "wide"]]));
+        }
+    }
+
+    #[test]
+    fn reject_unsafe_runs() {
+        let result = js(
+            r#"
+const {capture,captureWidths}=await import('./.agents/scripts/ui-capture.mjs');
+const assert=await import('node:assert/strict');
+for(const value of ['0','3','1.5','two','']){
+ process.env.BROCCOLI_UI_WORKERS=value;
+ await assert.rejects(capture({}, {}, '', {}),/BROCCOLI_UI_WORKERS/);
+}
+process.env.BROCCOLI_UI_WORKERS='2';
+let settled=false;
+await assert.rejects(captureWidths(async width=>{
+ if(width==='narrow')throw Error('failed width');
+ await new Promise(resolve=>setImmediate(resolve));
+ settled=true;
+}),/failed width/);
+return settled;
+"#,
+            V::Null,
+        );
+        assert_eq!(result, true);
+    }
+}

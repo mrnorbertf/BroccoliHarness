@@ -71,7 +71,25 @@ async function journey(browser, url, recipe, design, width, dir, approved) {
 	} finally { await context.close(); }
 }
 
+function workerLimit() {
+	const setting = process.env.BROCCOLI_UI_WORKERS ?? "2";
+	ensure(setting === "1" || setting === "2", "BROCCOLI_UI_WORKERS must be 1 or 2");
+	return Number(setting);
+}
+
+export async function captureWidths(visit, limit = workerLimit()) {
+	const widths = ["narrow", "wide"];
+	if (limit === 1) {
+		for (const width of widths) await visit(width);
+		return;
+	}
+	// Let every active context close before the browser is retired on failure.
+	const results = await Promise.allSettled(widths.map(async width => visit(width)));
+	for (const result of results) if (result.status === "rejected") throw result.reason;
+}
+
 export async function capture(chromium, state, url, recipes) {
+	const limit = workerLimit();
 	const {change,revision} = state;
 	ensure(/^[a-z][a-z0-9-]{0,62}$/.test(change) && local(url),"Use a local synthetic application");
 	const designs = designFor(state);
@@ -95,10 +113,9 @@ export async function capture(chromium, state, url, recipes) {
 		for (const design of designs) {
 			const {id} = design;
 			const record = {change,revision,design:digest(design),browser:browser.version(),url,path:recipes[id].path};
-			const results = await Promise.allSettled(["narrow","wide"].map(async width=>{
+			await captureWidths(async width=>{
 				record[width] = await journey(browser,url,recipes[id],design,width,dir,approved);
-			}));
-			for (const result of results) if (result.status==="rejected") throw result.reason;
+			}, limit);
 			writeFileSync(dir+id+".json",JSON.stringify(record,null,2),{flag:"wx",mode:0o600});
 			reviews[id] = digest(record);
 		}
