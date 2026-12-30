@@ -10,7 +10,6 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Next
 
-- `environment-preflight` Detect missing tools, insufficient disk space, undeclared local fixtures and build artifacts tied to another checkout before expensive checks. Reproduce a stale Cargo builder across two worktrees and verify recovery without disturbing the other task.
 - `verification-plan` Map each acceptance criterion to a check, fixture and expected evidence before implementation. Reconcile the plan with the final diff and show why checks were added or removed. Keep every agreed criterion covered when scope shrinks.
 - `evidence-preflight` (after verification-plan) Check scenario discovery, task attribution and reporter output before expensive suites. Reproduce missing Vitest titles and an unlinked audit scenario. Reject both early and require fresh passing evidence for acceptance.
 - `modular-checks` Let projects run each module’s unit, contract and browser checks independently with isolated fixtures. Demonstrate that a single-module run skips unrelated builds and that the combined inventory still covers the full suite.
@@ -39,6 +38,7 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Done
 
+- `environment-preflight` Detect missing tools, insufficient disk space, undeclared local fixtures and build artifacts tied to another checkout before expensive checks. Reproduce a stale Cargo builder across two worktrees and verify recovery without disturbing the other task. · pnpm check:ci ✓ 2026-12-30
 - `task-resource-cleanup` (after merged-cleanup) Trace why merged tasks retain worktrees, local branches and build directories. Compare Orca’s task lifecycle. After confirmed local or external integration, reclaim task-owned resources and report bytes freed and reasons for retention. Test interrupted cleanup, safe retries and preservation of evidence, dirty trees, unique commits and shared caches. · pnpm check:ci ✓ 2026-12-30
 - `release-0-9-3` Restore upstream comparisons and publish verified 0.9.3 archives with worktree cleanup and localization guidance. · pnpm check:ci ✓ 2026-12-29
 - `merged-cleanup` Archive task evidence after integration, retain useful work from eight completed trees and remove the recovered checkouts. · pnpm check:ci ✓ 2026-12-29
