@@ -272,6 +272,29 @@ export function moduleScript(step) {
 		return step.args[1];
 }
 
+function registeredModules(pkg, full) {
+	const counts = new Map();
+	for (const step of full.flat(2)) {
+		const script = moduleScript(step);
+		if (script) counts.set(script, (counts.get(script) ?? 0) + 1);
+	}
+	const scripts = new Map();
+	for (const script of Object.keys(pkg.scripts ?? {})) {
+		if (!script.startsWith(moduleScriptPrefix)) continue;
+		const match = moduleScriptName.exec(script);
+		if (!match) throw new Error("Invalid module check script " + script);
+		if (counts.get(script) !== 1)
+			throw new Error("Module check script must appear exactly once in full checks: " + script);
+		scripts.set(script, match.slice(1));
+	}
+	return scripts;
+}
+
+function selectBatches(full, selected) {
+	return full.map(batch => batch.map(lane => lane.filter(step => selected.has(moduleScript(step))))
+		.filter(lane => lane.length)).filter(batch => batch.length);
+}
+
 function moduleBatches(project, [slug, kind, ...extra], cwd, env) {
 	if (project !== "product" || extra.length || (slug !== "--all" && !/^[a-z][a-z0-9-]*$/.test(slug ?? "")) ||
 		(kind !== undefined && !["unit", "contract", "browser"].includes(kind)))
@@ -284,25 +307,76 @@ function moduleBatches(project, [slug, kind, ...extra], cwd, env) {
 		const { check, ci } = fullBatches(project, null, pkg, cwd);
 		full = [...check, ...ci];
 	}
-	const counts = new Map();
-	for (const step of full.flat(2)) {
-		const script = moduleScript(step);
-		if (script) counts.set(script, (counts.get(script) ?? 0) + 1);
-	}
 	const selected = new Set();
-	for (const script of Object.keys(pkg.scripts ?? {})) {
-		if (!script.startsWith(moduleScriptPrefix)) continue;
-		const match = moduleScriptName.exec(script);
-		if (!match) throw new Error("Invalid module check script " + script);
-		if (counts.get(script) !== 1)
-			throw new Error("Module check script must appear exactly once in full checks: " + script);
-		const [, module, checkKind] = match;
+	for (const [script, [module, checkKind]] of registeredModules(pkg, full))
 		if ((slug === "--all" || slug === module) && (kind === undefined || kind === checkKind))
 			selected.add(script);
-	}
 	if (!selected.size) throw new Error("No module checks match " + [slug, kind].filter(Boolean).join(" "));
-	return full.map(batch => batch.map(lane => lane.filter(step => selected.has(moduleScript(step))))
-		.filter(lane => lane.length)).filter(batch => batch.length);
+	return selectBatches(full, selected);
+}
+
+const validImpactPath = path => typeof path === "string" &&
+	path.length > 0 && !/[^A-Za-z0-9._@+/-]/.test(path) &&
+	path.replace(/\/$/, "").split("/").every(part => part !== "" && part !== "." && part !== "..");
+
+const checkInputs = new Set([".gitmodules", "package.json", "Cargo.toml", "Cargo.lock", "pnpm-workspace.yaml",
+	"package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb",
+	"rust-toolchain", "rust-toolchain.toml"]);
+
+function moduleImpact(pkg, full, paths) {
+	const scripts = registeredModules(pkg, full);
+	const slugs = new Set([...scripts.values()].map(([slug]) => slug));
+	const map = object(pkg.broccoliImpact, "broccoliImpact");
+	const entries = Object.entries(map);
+	if (!entries.length || entries.length !== slugs.size || entries.some(([slug]) => !slugs.has(slug)))
+		throw new Error("broccoliImpact must match the registered CI modules");
+	const consumers = new Map([...slugs].map(slug => [slug, []]));
+	for (const [slug, entry] of entries) {
+		object(entry, "broccoliImpact." + slug);
+		if (Object.keys(entry).length !== 2 || !Array.isArray(entry.paths) || !entry.paths.length ||
+			!entry.paths.every(validImpactPath) || !Array.isArray(entry.dependsOn) ||
+			!entry.dependsOn.every(provider => slugs.has(provider)))
+			throw new Error("Invalid broccoliImpact entry " + slug);
+		for (const provider of entry.dependsOn) consumers.get(provider).push(slug);
+	}
+	const selected = new Set();
+	const explanation = [];
+	for (const path of paths) {
+		if (!validImpactPath(path)) throw new Error("Unsupported changed path");
+		if (/^\.(agents|broccoli|github)\//.test(path) || checkInputs.has(path.split("/").at(-1)))
+			throw new Error("Check input changed: " + path);
+		const owners = entries.filter(([, entry]) => entry.paths.some(prefix =>
+			prefix.endsWith("/") ? path.startsWith(prefix) : path === prefix));
+		if (!owners.length) throw new Error("Unowned path: " + path);
+		for (const [slug] of owners) {
+			selected.add(slug);
+			explanation.push("Affected " + slug + " <- " + path);
+		}
+	}
+	// Iterating a Set also visits consumers appended during traversal.
+	for (const provider of selected) for (const consumer of consumers.get(provider)) {
+		if (selected.has(consumer)) continue;
+		selected.add(consumer);
+		explanation.push("Affected " + consumer + " -> " + provider);
+	}
+	const chosen = new Set([...scripts].filter(([, [slug]]) => selected.has(slug)).map(([script]) => script));
+	return { batches: selectBatches(full, chosen), explanation };
+}
+
+export function affectedBatches(cwd, env, comparison) {
+	const pkg = productPackage(cwd);
+	const full = [
+		...(pkg.packageManager?.startsWith("npm@") ? [] : checkBatches("product", "check", [], cwd, env)),
+		...checkBatches("product", "ci", [], cwd, env),
+	];
+	try {
+		if (!comparison) throw new Error("Git comparison unavailable");
+		if (comparison.merged) throw new Error("Git comparison contains a merge");
+		if (!comparison.files.length) throw new Error("No changed paths");
+		return moduleImpact(pkg, full, comparison.files);
+	} catch (error) {
+		return { batches: full, explanation: ["Full CI: " + error.message] };
+	}
 }
 
 export function checkBatches(project, mode, groups, cwd, env) {

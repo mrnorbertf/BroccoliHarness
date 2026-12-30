@@ -224,6 +224,16 @@ esac
     }
 
     fn run(root: &Path, js: bool, args: &[&str], failure: &str, status: i32) -> Vec<String> {
+        capture(root, js, args, failure, status).0
+    }
+
+    fn capture(
+        root: &Path,
+        js: bool,
+        args: &[&str],
+        failure: &str,
+        status: i32,
+    ) -> (Vec<String>, String) {
         let mut cmd = if js {
             let mut node = Command::new("node");
             node.arg(repo().join(".agents/scripts/check-runner.mjs"));
@@ -235,7 +245,7 @@ esac
         };
         put(root, "calls", "");
         put(root, "paths", "");
-        checked(
+        let output = checked(
             cmd.current_dir(root)
                 .arg("product")
                 .args(args)
@@ -252,7 +262,10 @@ esac
         for path in paths.lines() {
             assert!(!Path::new(path).exists(), "Leaked {path}");
         }
-        read(root, "calls").lines().map(String::from).collect()
+        (
+            read(root, "calls").lines().map(String::from).collect(),
+            output,
+        )
     }
 
     #[test]
@@ -317,6 +330,131 @@ esac
             pkg["broccoliChecks"]["ci"] = json!([[[&SUITES[0]]]]);
             put(root, "package.json", &pkg.to_string());
             assert!(run(root, js, &["module", "--all"], "", 1).is_empty());
+        }
+    }
+
+    mod affected_tests {
+        use super::*;
+
+        const STEPS: [&str; 4] = [
+            "test:module:model:unit",
+            "test:module:cart:contract",
+            "test:module:checkout:browser",
+            "test:module:search:unit",
+        ];
+
+        fn project(npm: bool) -> (tempfile::TempDir, String) {
+            let dir = fixture(npm);
+            let root = dir.path();
+            let mut pkg = json_file(root, "package.json");
+            let scripts = pkg["scripts"].as_object_mut().unwrap();
+            scripts.retain(|s, _| !s.starts_with("test:module:"));
+            for step in STEPS {
+                scripts.insert(step.into(), json!("node suite.mjs"));
+            }
+            pkg["broccoliImpact"] = json!({
+                "model":{"paths":["model/"],"dependsOn":[]},
+                "cart":{"paths":["cart/","shared.json"],"dependsOn":["model"]},
+                "checkout":{"paths":["checkout/"],"dependsOn":["cart"]},
+                "search":{"paths":["search/","shared.json"],"dependsOn":[]}
+            });
+            if npm {
+                pkg["broccoliChecks"]["ci"] = json!([[["build"]], [STEPS]]);
+            } else {
+                put(
+                    root,
+                    ".broccoli/checks.json",
+                    &json!({"check": &STEPS[..2],"ci": &STEPS[2..]}).to_string(),
+                );
+            }
+            put(root, "package.json", &pkg.to_string());
+            put(root, ".gitignore", "/calls\n/paths\n");
+            for file in ["model/a", "checkout/a", "shared.json", "search/a"] {
+                put(root, file, "original");
+            }
+            git(root, &["init", "-q"]);
+            git(root, &["add", "."]);
+            git(root, &["commit", "-qm", "base"]);
+            let base = git(root, &["rev-parse", "HEAD"]);
+            (dir, base)
+        }
+
+        #[test]
+        fn select_transitive_consumers() {
+            for js in [false, true] {
+                let (dir, base) = project(true);
+                let root = dir.path();
+                put(root, "model/a", "break downstream");
+                git(root, &["commit", "-qam", "edit"]);
+                let (calls, log) = capture(root, js, &["affected", &base], STEPS[2], 1);
+                assert_eq!(calls, STEPS[..3]);
+                assert!(
+                    log.contains("Affected")
+                        && log.contains("model/a")
+                        && log.contains("checkout")
+                        && log.contains("cart"),
+                    "{log}"
+                );
+                let full = run(root, js, &["ci"], STEPS[2], 1);
+                assert!(full.ends_with(&calls));
+                assert!(full.iter().any(|name| name == "build"));
+            }
+        }
+
+        #[test]
+        fn cover_shared_contracts_and_deletions() {
+            for js in [false, true] {
+                for npm in [false, true] {
+                    let (dir, base) = project(npm);
+                    let root = dir.path();
+                    let args = ["affected", &base];
+                    fs::remove_file(root.join("search/a")).unwrap();
+                    assert_eq!(run(root, js, &args, "", 0), STEPS[3..]);
+                    put(root, "checkout/new", "original");
+                    git(root, &["add", "-A"]);
+                    assert_eq!(run(root, js, &args, "", 0), STEPS[2..]);
+                    put(root, "shared.json", "changed");
+                    assert_eq!(run(root, js, &args, "", 0), STEPS[1..]);
+                    put(root, "model/new", "untracked");
+                    assert_eq!(run(root, js, &args, "", 0), STEPS);
+                }
+            }
+        }
+
+        #[test]
+        fn fall_back_to_full_ci() {
+            for js in [false, true] {
+                let (dir, base) = project(true);
+                let root = dir.path();
+                let mut full = run(root, js, &["ci"], "", 0);
+                full.sort();
+                let fallback = |reference: &str| {
+                    let (mut calls, log) = capture(root, js, &["affected", reference], "", 0);
+                    calls.sort();
+                    assert_eq!(calls, full);
+                    assert!(log.contains("Full CI"), "{log}");
+                };
+                fallback(&base);
+                put(root, "unknown", "unowned");
+                fallback(&base);
+                fs::remove_file(root.join("unknown")).unwrap();
+                put(root, "model/a", "changed");
+                fallback(&"0".repeat(base.len()));
+                let mut pkg = json_file(root, "package.json");
+                pkg["broccoliImpact"]["cart"]["dependsOn"] = json!(["missing"]);
+                put(root, "package.json", &pkg.to_string());
+                git(root, &["commit", "-qm", "bad graph", "package.json"]);
+                fallback(&git(root, &["rev-parse", "HEAD"]));
+                pkg.as_object_mut().unwrap().remove("broccoliImpact");
+                put(root, "package.json", &pkg.to_string());
+                git(root, &["commit", "-qm", "no graph", "package.json"]);
+                fallback(&git(root, &["rev-parse", "HEAD"]));
+                assert!(
+                    run(root, js, &["affected", &base], STEPS[0], 1)
+                        .last()
+                        .is_some_and(|s| s == STEPS[0])
+                );
+            }
         }
     }
 }

@@ -1,5 +1,5 @@
 use anyhow::{Context, Result, bail, ensure};
-use indexmap::IndexSet;
+use indexmap::{IndexMap, IndexSet};
 use regex::Regex;
 use serde_json::{Value, json};
 use std::env;
@@ -507,27 +507,7 @@ fn module_script(step: &Step) -> Option<&str> {
         .filter(|name| name.starts_with("test:module:"))
 }
 
-fn module_checks(root: &Path, pkg: &Value, selectors: &[String]) -> Result<Batches> {
-    ensure!(
-        matches!(selectors.len(), 1 | 2),
-        "Usage: check-runner product module <slug|--all> [unit|contract|browser]"
-    );
-    let target = &selectors[0];
-    let kind = selectors.get(1);
-    let mut missing = IndexSet::new();
-    for name in pkg["scripts"]
-        .as_object()
-        .context("Missing package scripts")?
-        .keys()
-    {
-        if name.starts_with("test:module:") {
-            ensure!(
-                regex!(r"^test:module:[a-z][a-z0-9-]*:(unit|contract|browser)$").is_match(name),
-                "Invalid module script {name}"
-            );
-            missing.insert(name.as_str());
-        }
-    }
+fn product_ci_inventory(root: &Path, pkg: &Value) -> Result<Batches> {
     // npm CI is self-contained. pnpm runs check before ci. Keep their original
     // batch and lane boundaries so reporters and serial ordering stay intact.
     let mut batches = Vec::new();
@@ -538,6 +518,25 @@ fn module_checks(root: &Path, pkg: &Value, selectors: &[String]) -> Result<Batch
         batches.extend(check_inventory(root, "product", "check", &[])?);
     }
     batches.extend(check_inventory(root, "product", "ci", &[])?);
+    Ok(batches)
+}
+
+fn validate_module_inventory<'a>(pkg: &'a Value, batches: &Batches) -> Result<IndexSet<&'a str>> {
+    let mut scripts = IndexSet::new();
+    for name in pkg["scripts"]
+        .as_object()
+        .context("Missing package scripts")?
+        .keys()
+    {
+        if name.starts_with("test:module:") {
+            ensure!(
+                regex!(r"^test:module:[a-z][a-z0-9-]*:(unit|contract|browser)$").is_match(name),
+                "Invalid module script {name}"
+            );
+            scripts.insert(name.as_str());
+        }
+    }
+    let mut missing = scripts.clone();
     for step in batches.iter().flatten().flatten() {
         if let Some(name) = module_script(step) {
             ensure!(
@@ -551,23 +550,199 @@ fn module_checks(root: &Path, pkg: &Value, selectors: &[String]) -> Result<Batch
         "Module scripts missing from full CI: {}",
         missing.into_iter().collect::<Vec<_>>().join(", ")
     );
-    for batch in &mut batches {
+    Ok(scripts.into_iter().filter_map(module_slug).collect())
+}
+
+fn module_slug(script: &str) -> Option<&str> {
+    script
+        .strip_prefix("test:module:")?
+        .split_once(':')
+        .map(|(slug, _)| slug)
+}
+
+fn retain_steps(batches: &mut Batches, keep: impl Fn(&Step) -> bool) {
+    for batch in &mut *batches {
         for lane in &mut *batch {
-            lane.retain(|step| {
-                module_script(step).is_some_and(|name| {
-                    let (slug, suite) = name["test:module:".len()..].split_once(':').unwrap();
-                    (target == "--all" || target == slug) && kind.is_none_or(|k| k == suite)
-                })
-            });
+            lane.retain(&keep);
         }
         batch.retain(|lane| !lane.is_empty());
     }
     batches.retain(|batch| !batch.is_empty());
+}
+
+fn module_checks(root: &Path, pkg: &Value, selectors: &[String]) -> Result<Batches> {
+    ensure!(
+        matches!(selectors.len(), 1 | 2),
+        "Usage: check-runner product module <slug|--all> [unit|contract|browser]"
+    );
+    let target = &selectors[0];
+    let kind = selectors.get(1);
+    let mut batches = product_ci_inventory(root, pkg)?;
+    validate_module_inventory(pkg, &batches)?;
+    retain_steps(&mut batches, |step| {
+        module_script(step).is_some_and(|name| {
+            let (slug, suite) = name["test:module:".len()..].split_once(':').unwrap();
+            (target == "--all" || target == slug) && kind.is_none_or(|k| k == suite)
+        })
+    });
     ensure!(
         !batches.is_empty(),
         "No module checks for {}",
         selectors.join(" ")
     );
+    Ok(batches)
+}
+
+struct ModuleImpact<'a> {
+    paths: Vec<&'a str>,
+    dependencies: Vec<&'a str>,
+}
+
+fn valid_impact_path(path: &str) -> bool {
+    regex!(r"^[A-Za-z0-9._@+/-]+$").is_match(path)
+        && path
+            .strip_suffix('/')
+            .unwrap_or(path)
+            .split('/')
+            .all(|part| !matches!(part, "" | "." | ".."))
+}
+
+fn affects_ci(path: &str) -> bool {
+    path.starts_with(".agents/")
+        || path.starts_with(".broccoli/")
+        || path.starts_with(".github/")
+        || matches!(
+            path.rsplit('/').next().unwrap_or_default(),
+            ".gitmodules"
+                | "package.json"
+                | "Cargo.toml"
+                | "Cargo.lock"
+                | "pnpm-workspace.yaml"
+                | "package-lock.json"
+                | "npm-shrinkwrap.json"
+                | "yarn.lock"
+                | "pnpm-lock.yaml"
+                | "bun.lock"
+                | "bun.lockb"
+                | "rust-toolchain"
+                | "rust-toolchain.toml"
+        )
+}
+
+fn impact_modules<'a>(
+    map: &'a Value,
+    registered: &IndexSet<&str>,
+) -> Result<IndexMap<&'a str, ModuleImpact<'a>>> {
+    let map = map
+        .as_object()
+        .context("Missing or invalid broccoliImpact map")?;
+    ensure!(
+        !map.is_empty()
+            && map.len() == registered.len()
+            && map.keys().all(|name| registered.contains(name.as_str())),
+        "broccoliImpact modules do not match the full CI module inventory"
+    );
+    let mut modules = IndexMap::new();
+    for (slug, entry) in map {
+        ensure!(
+            entry.as_object().is_some_and(|fields| fields.len() == 2),
+            "Expected paths and dependsOn for module {slug}"
+        );
+        let paths = entry["paths"]
+            .as_array()
+            .filter(|paths| !paths.is_empty())
+            .with_context(|| format!("Missing paths for module {slug}"))?;
+        let paths = paths
+            .iter()
+            .map(|path| {
+                path.as_str()
+                    .filter(|path| valid_impact_path(path))
+                    .with_context(|| format!("Invalid path for module {slug}"))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let dependencies = entry["dependsOn"]
+            .as_array()
+            .with_context(|| format!("Missing dependsOn for module {slug}"))?;
+        let dependencies = dependencies
+            .iter()
+            .map(|provider| {
+                provider
+                    .as_str()
+                    .filter(|provider| registered.contains(*provider))
+                    .with_context(|| format!("Unknown provider for module {slug}"))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        modules.insert(
+            slug.as_str(),
+            ModuleImpact {
+                paths,
+                dependencies,
+            },
+        );
+    }
+    Ok(modules)
+}
+
+fn affected_modules<'a>(
+    root: &Path,
+    pkg: &'a Value,
+    batches: &Batches,
+    base: &str,
+) -> Result<(IndexSet<&'a str>, Vec<String>)> {
+    let paths = crate::revision::affected_paths(root, base)?;
+    let registered = validate_module_inventory(pkg, batches)?;
+    let modules = impact_modules(&pkg["broccoliImpact"], &registered)?;
+    let mut selected = IndexSet::new();
+    let mut reasons = Vec::new();
+    for path in &paths {
+        ensure!(valid_impact_path(path), "Unsupported changed path");
+        ensure!(!affects_ci(path), "Check input changed: {path}");
+        let mut owned = false;
+        for (&slug, module) in &modules {
+            if module
+                .paths
+                .iter()
+                .any(|owner| path == owner || (owner.ends_with('/') && path.starts_with(owner)))
+            {
+                owned = true;
+                selected.insert(slug);
+                reasons.push(format!("Affected {slug} <- {path}"));
+            }
+        }
+        ensure!(owned, "Unowned path: {path}");
+    }
+
+    let mut next = 0;
+    while let Some(&provider) = selected.get_index(next) {
+        for (&consumer, module) in &modules {
+            if module.dependencies.contains(&provider) && selected.insert(consumer) {
+                reasons.push(format!("Affected {consumer} -> {provider}"));
+            }
+        }
+        next += 1;
+    }
+    Ok((selected, reasons))
+}
+
+fn affected_checks(root: &Path, pkg: &Value, args: &[String]) -> Result<Batches> {
+    ensure!(
+        args.len() == 1,
+        "Usage: check-runner product affected <base>"
+    );
+    let mut batches = product_ci_inventory(root, pkg)?;
+    match affected_modules(root, pkg, &batches, &args[0]) {
+        Ok((selected, reasons)) => {
+            for reason in reasons {
+                println!("{reason}");
+            }
+            retain_steps(&mut batches, |step| {
+                module_script(step)
+                    .and_then(module_slug)
+                    .is_some_and(|slug| selected.contains(slug))
+            });
+        }
+        Err(reason) => println!("Full CI: {reason}"),
+    }
     Ok(batches)
 }
 
@@ -584,6 +759,10 @@ fn check_inventory(root: &Path, project: &str, mode: &str, groups: &[String]) ->
     if mode == "module" {
         ensure!(product, "Module checks require a product");
         return module_checks(root, &pkg, groups);
+    }
+    if mode == "affected" {
+        ensure!(product, "Affected checks require a product");
+        return affected_checks(root, &pkg, groups);
     }
     let native = !product && root.join(".agents/cli/src/workspace/mod.rs").is_file();
     let external = if product {
@@ -1458,7 +1637,7 @@ fn prioritized(batch: Batch, priority: &IndexSet<&str>) -> [Batch; 2] {
 pub fn run(args: &[String]) -> Result<u8> {
     ensure!(
         args.len() >= 2 && (args.len() == 2 || !matches!(args[1].as_str(), "check" | "ci")),
-        "Usage: check-runner.mjs <harness|product> <check|ci|focused|quick|module> [groups...]"
+        "Usage: check-runner.mjs <harness|product> <check|ci|focused|quick|module|affected> [args...]"
     );
     let root = env::current_dir()?.canonicalize()?;
     let (project, mode, groups) = (args[0].as_str(), args[1].as_str(), &args[2..]);

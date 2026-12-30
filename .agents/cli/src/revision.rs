@@ -178,10 +178,7 @@ fn fingerprint(dir: &Path, paths: &[String], prefix: &str) -> Result<String> {
     }
     Ok(format!("{:x}", h.finalize()))
 }
-pub fn baseline(dir: &Path, base: &str) -> Result<(Value, Option<String>)> {
-    if !matches!(base.len(), 40 | 64) || !base.bytes().all(|c| c.is_ascii_hexdigit()) {
-        return Ok((Value::Null, None));
-    }
+fn comparison_paths(dir: &Path, base: &str) -> Result<Option<Vec<String>>> {
     let mut paths = vec![];
     for args in [
         vec![
@@ -210,8 +207,56 @@ pub fn baseline(dir: &Path, base: &str) -> Result<(Value, Option<String>)> {
     paths.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
     paths.dedup();
     if serde_json::to_vec(&paths)?.len() > 64000 || paths.iter().any(|p| dir.join(p).is_symlink()) {
+        return Ok(None);
+    }
+    Ok(Some(paths))
+}
+
+pub(crate) fn affected_paths(root: &Path, base: &str) -> Result<Vec<String>> {
+    ensure!(
+        matches!(base.len(), 40 | 64)
+            && base
+                .bytes()
+                .all(|c| c.is_ascii_digit() || matches!(c, b'a'..=b'f')),
+        "Expected a full base commit ID"
+    );
+    ensure!(
+        ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"]
+            .iter()
+            .all(|key| std::env::var_os(key).is_none()),
+        "Git checkout or index is overridden"
+    );
+    let top = git(root, &["rev-parse", "--show-toplevel"])?;
+    ensure!(
+        Path::new(top.trim_end()).canonicalize()? == root,
+        "Expected the Git root"
+    );
+    git(root, &["merge-base", "--is-ancestor", base, "HEAD"])
+        .context("Base is unavailable or is not an ancestor")?;
+    ensure!(
+        git(
+            root,
+            &["rev-list", "--merges", "-1", &format!("{base}..HEAD")]
+        )?
+        .is_empty(),
+        "Comparison contains merged history"
+    );
+    ensure!(
+        git(root, &["ls-files", "--unmerged", "-z"])?.is_empty(),
+        "Index contains unresolved conflicts"
+    );
+    let paths = comparison_paths(root, base)?.context("Uncertain Git paths")?;
+    ensure!(!paths.is_empty(), "No changed paths");
+    Ok(paths)
+}
+
+pub fn baseline(dir: &Path, base: &str) -> Result<(Value, Option<String>)> {
+    if !matches!(base.len(), 40 | 64) || !base.bytes().all(|c| c.is_ascii_hexdigit()) {
         return Ok((Value::Null, None));
     }
+    let Some(mut paths) = comparison_paths(dir, base)? else {
+        return Ok((Value::Null, None));
+    };
     let mut inherited = json!({});
     for p in &paths {
         inherited[p] = json!(fingerprint(dir, std::slice::from_ref(p), "")?)

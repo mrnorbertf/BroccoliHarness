@@ -295,6 +295,33 @@ For npm, add the names to the existing CI lanes and keep reporter settings on th
 
 Each module step gets a fresh `BROCCOLI_FIXTURE_DIR`, including during full CI. Write mutable fixtures there and close child processes before returning. The runner removes that directory after success or failure. The checkout, network ports and external databases remain shared. Allocate separate ports and database namespaces in the scripts that use them.
 
+### Select affected tests
+
+For development in a standard product, compare the checkout with a known ancestor. Pass the full commit ID. For example, to include the changes on a topic branch since it diverged from main, run
+
+```sh
+sh .agents/cli/run.sh check-runner product affected "$(git merge-base main HEAD)"
+```
+
+Add a `broccoliImpact` object to the root `package.json`. Give every registered test module an entry. Use exact repository-relative files or directories ending in a slash. List the providers each module uses in `dependsOn`. This example assumes that the project has registered module scripts for all four names.
+
+```json
+{
+  "broccoliImpact": {
+    "model": { "paths": ["src/model/"], "dependsOn": [] },
+    "cart": { "paths": ["src/cart/", "shared.json"], "dependsOn": ["model"] },
+    "checkout": { "paths": ["src/checkout/"], "dependsOn": ["cart"] },
+    "search": { "paths": ["src/search/", "shared.json"], "dependsOn": [] }
+  }
+}
+```
+
+A model edit selects model, cart and checkout. A change to `shared.json` selects both owners and checkout through cart. A move includes the old and new paths. The command considers committed changes, staged files, working edits and non-ignored untracked files. It prints the reasons for selection and runs the selected modules' registered suites in their original CI lanes.
+
+An unknown path, changed check configuration, incomplete map, merge, empty comparison or unavailable base triggers the full product inventory. A failing selected test fails the run immediately according to its lane rules. The runner never retries that failure as a planning fallback.
+
+The map is a project declaration. Keep dependencies and shared contract ownership current when adding consumers. An omitted edge can hide a regression from a development run. Run full CI for integration and release. This command does not change workflow acceptance or count as verification evidence.
+
 ## Verification levels
 
 Run workflow commands from the initiating checkout. Install dependencies once in a new development tree before local tests. The lead owns verification. Implementers run targeted tests and QA checks gaps in the same candidate. Avoid running `pnpm check`, then `pnpm check:ci`, then verification. Full CI already includes all project checks.

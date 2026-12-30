@@ -4,12 +4,16 @@ import { lstatSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { adoptionPath } from "./adopted.mjs";
 
-function comparePaths(cwd, base) {
+export function comparePaths(cwd, base, affectedEnv) {
 	if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(base)) return null;
-	const git = (...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" });
+	if (affectedEnv && (base.trim() !== base ||
+		["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"].some(key => Object.hasOwn(affectedEnv, key))))
+		return null;
+	const git = (...args) => execFileSync("git", args, { cwd, env: affectedEnv, encoding: "utf8", stdio: "pipe" });
 	try {
 		if (realpathSync(git("rev-parse", "--show-toplevel").trimEnd()) !== realpathSync(cwd)) return null;
 		git("merge-base", "--is-ancestor", base, "HEAD");
+		if (affectedEnv && git("ls-files", "--unmerged", "-z")) return null;
 		const diff = ["diff", "--name-only", "--no-renames", "-z"];
 		const changes = [
 			git(...diff, base, "HEAD", "--"),

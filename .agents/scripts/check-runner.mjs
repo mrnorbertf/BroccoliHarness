@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
-import { cheapLane, checkBatches, moduleScript, mustRun } from "./check-inventory.mjs";
+import { affectedBatches, cheapLane, checkBatches, moduleScript, mustRun } from "./check-inventory.mjs";
 import { testResults } from "./test-results.mjs";
 
 // Inspect only server output. A test title may describe a deliberate failure.
@@ -130,6 +130,14 @@ async function runBatches(batches, cwd, env, onStep, reuse = []) {
 export async function runChecks({
 	cwd = process.cwd(), env = process.env, project, groups, mode = "focused", reuse, onStep = () => {},
 }) {
+	if (mode === "affected") {
+		if (project !== "product" || groups?.length !== 1)
+			throw new Error("Usage: check-runner product affected <base commit SHA>");
+		const { comparePaths } = await import("./verification-plan.mjs");
+		const { batches, explanation } = affectedBatches(cwd, env, comparePaths(cwd, groups[0], env));
+		for (const line of explanation) console.log(line);
+		return runBatches(batches, cwd, env, onStep);
+	}
 	const batches = checkBatches(project, mode, groups, cwd, env);
 	return runBatches(batches, cwd, env, onStep, mode === "focused" ? reuse : []);
 }
@@ -149,7 +157,7 @@ if (import.meta.main ?? (process.argv[1] && pathToFileURL(process.argv[1]).href 
 	const [project, mode, ...groups] = process.argv.slice(2);
 	try {
 		if (!mode || (groups.length && ["check", "ci"].includes(mode)))
-			throw new Error("Usage: check-runner.mjs <harness|product> <check|ci|focused|quick|module> [groups...]");
+			throw new Error("Usage: check-runner.mjs <harness|product> <check|ci|focused|quick|module|affected> [groups...]");
 		const timingFile = process.env.BROCCOLI_CHECK_TIMINGS_FILE;
 		const passed = await runChecks({
 			project, mode, groups,
