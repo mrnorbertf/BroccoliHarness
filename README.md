@@ -16,7 +16,7 @@ Follow one request from the [React button](templates/product/apps/web/src/main.t
 Use Node.js 24.18+, npm and Git on macOS or Linux. Run this command from your project or the parent directory of a new project.
 
 ```sh
-npx --yes https://github.com/mrnorbertf/BroccoliHarness/releases/download/v0.9.3/broccoli-harness-0.9.3.tgz
+npx --yes https://github.com/mrnorbertf/BroccoliHarness/releases/download/v0.9.4/broccoli-harness-0.9.4.tgz
 ```
 
 Choose the project, components and skills with the arrow keys, Space and Enter. Review the destination before confirming. Escape cancels without writing project files.
@@ -27,7 +27,7 @@ Choose the project, components and skills with the arrow keys, Space and Enter. 
 | Install skills only | Project root | Turn off the engine and [choose individual skills](docs/installation.md#choose-components). |
 | Build a new app | Parent directory | Choose a new directory and the React + Rust starter. Check the [prerequisites](#run-the-starter) first. |
 
-The command downloads the [GitHub release](https://github.com/mrnorbertf/BroccoliHarness/releases/tag/v0.9.3). The CLI has not been published to the registry. See [installation and removal](docs/installation.md) for agent settings, updates and recovery.
+The command downloads the [GitHub release](https://github.com/mrnorbertf/BroccoliHarness/releases/tag/v0.9.4). The CLI has not been published to the registry. See [installation and removal](docs/installation.md) for agent settings, updates and recovery.
 
 ## Run the starter
 
@@ -39,7 +39,7 @@ To create the same starter from a terminal, run these commands in a directory wh
 
 ```sh
 uv tool install graphifyy==0.8.25
-npx --yes https://github.com/mrnorbertf/BroccoliHarness/releases/download/v0.9.3/broccoli-harness-0.9.3.tgz create garden --no-install
+npx --yes https://github.com/mrnorbertf/BroccoliHarness/releases/download/v0.9.4/broccoli-harness-0.9.4.tgz create garden --no-install
 cd garden
 pnpm run setup
 ```
@@ -101,7 +101,7 @@ pnpm workflow start add-task adaptive "$goal" --scope api,web,ui
 pnpm workflow status add-task
 ```
 
-In 0.9.3, start with [adaptive planning](docs/adaptive-planning.md) by default. It recommends a route, size and mode based on scope and risk. A solo developer can use any mode. For an explicit choice, add the same flags to both commands, such as `--mode team --source owner`.
+In 0.9.4, start with [adaptive planning](docs/adaptive-planning.md) by default. It recommends a route, size and mode based on scope and risk. A solo developer can use any mode. For an explicit choice, add the same flags to both commands, such as `--mode team --source owner`.
 
 | Route | What the agent does first | Where it ends |
 | --- | --- | --- |

@@ -686,35 +686,53 @@ fn promoting_a_lesson_preserves_the_core_inventory() {
     assert!(f.upgrade(&["--dry-run"], 0).contains("0 changes"));
 }
 
-#[test]
-fn checkpoint_migration_requires_opt_in_and_preserves_task_state() {
-    let mut f = Upgrade::new();
-    f.set_version("0.9.0");
-    let task = ".work/continued.yaml";
-    let checkpoint = "version: 1\nchange: continued\nstatus: blocked\nhistory: []\ngraph: &shared {nodes: 4}\nartifacts: {graph: *shared}\n";
-    let snapshot = ".work/legacy-acceptance.json";
-    f.put(task, checkpoint);
-    assert!(f.upgrade(&[], 1).contains("Unfinished workflow"));
-    f.put(".work/continued.writer", "busy");
-    assert!(
-        f.upgrade(&["--resume-workflows"], 1)
-            .contains("Busy workflow")
-    );
-    fs::remove_file(f.project.join(".work/continued.writer")).unwrap();
-    output_matches(
-        &f.upgrade(&["--dry-run", "--resume-workflows"], 0),
-        r"(?s)Preview.*legacy-acceptance\.json",
-    );
-    assert!(!f.project.join(snapshot).exists());
-    assert!(
-        f.upgrade(&["--resume-workflows"], 0)
-            .contains("Upgrade 0.9.0 → 0.9.3")
-    );
-    assert_eq!(f.read(task), checkpoint);
-    let snapshot: Value = serde_json::from_str(&f.read(snapshot)).unwrap();
-    let entries = snapshot["entries"].as_array().unwrap();
-    assert_eq!(entries.len(), 1);
-    assert_eq!(entries[0]["id"], "continued");
-    assert_eq!(entries[0]["status"], "blocked");
-    assert!(f.upgrade(&["--dry-run"], 0).contains("0 changes"));
+mod release_0_9_4 {
+    use super::*;
+
+    #[test]
+    fn preserve_workflow_resume() {
+        let mut f = Upgrade::new();
+        f.set_version("0.9.3");
+        let original = f.read(INVENTORY);
+        assert!(
+            f.upgrade(&["--resume-workflows"], 1)
+                .contains("--resume-workflows requires a 0.9.0 to 0.9.4 workflow upgrade")
+        );
+        assert_eq!(f.read(VERSION), "0.9.3\n");
+        assert_eq!(f.read(INVENTORY), original);
+        assert!(!f.project.join(".work/legacy-acceptance.json").exists());
+
+        f.set_version("0.9.0");
+        let task = ".work/continued.yaml";
+        let checkpoint = "version: 1\nchange: continued\nstatus: blocked\nhistory: []\ngraph: &shared {nodes: 4}\nartifacts: {graph: *shared}\n";
+        let snapshot = ".work/legacy-acceptance.json";
+        f.put(task, checkpoint);
+        assert!(f.upgrade(&[], 1).contains("Unfinished workflow"));
+        f.put(".work/continued.writer", "busy");
+        assert!(
+            f.upgrade(&["--resume-workflows"], 1)
+                .contains("Busy workflow")
+        );
+        fs::remove_file(f.project.join(".work/continued.writer")).unwrap();
+        let original = f.read(INVENTORY);
+        output_matches(
+            &f.upgrade(&["--dry-run", "--resume-workflows"], 0),
+            r"(?s)Preview.*legacy-acceptance\.json",
+        );
+        assert!(!f.project.join(snapshot).exists());
+        assert_eq!(f.read(VERSION), "0.9.0\n");
+        assert_eq!(f.read(INVENTORY), original);
+        assert_eq!(f.read(task), checkpoint);
+        assert!(
+            f.upgrade(&["--resume-workflows"], 0)
+                .contains("Upgrade 0.9.0 → 0.9.4")
+        );
+        assert_eq!(f.read(task), checkpoint);
+        let snapshot: Value = serde_json::from_str(&f.read(snapshot)).unwrap();
+        let entries = snapshot["entries"].as_array().unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0]["id"], "continued");
+        assert_eq!(entries[0]["status"], "blocked");
+        assert!(f.upgrade(&["--dry-run"], 0).contains("0 changes"));
+    }
 }

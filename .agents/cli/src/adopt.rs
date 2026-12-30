@@ -950,10 +950,10 @@ fn manage(source: &Path, root: &Path, action: &str, options: &Options) -> Result
         && had_engine
         && engine
         && old["version"] == "0.9.0"
-        && version == "0.9.3";
+        && version == "0.9.4";
     ensure!(
         !options.resume || eligible,
-        "--resume-workflows requires a 0.9.0 to 0.9.3 workflow upgrade"
+        "--resume-workflows requires a 0.9.0 to 0.9.4 workflow upgrade"
     );
     let migration = if eligible {
         check_idle(root, options.resume)?;
