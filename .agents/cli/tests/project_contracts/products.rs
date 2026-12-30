@@ -408,6 +408,9 @@ esac
                     let (dir, base) = project(npm);
                     let root = dir.path();
                     let args = ["affected", &base];
+                    put(root, "shared.json", "only shared");
+                    assert_eq!(run(root, js, &args, "", 0), STEPS[1..]);
+                    put(root, "shared.json", "original");
                     fs::remove_file(root.join("search/a")).unwrap();
                     assert_eq!(run(root, js, &args, "", 0), STEPS[3..]);
                     put(root, "checkout/new", "original");
@@ -426,6 +429,11 @@ esac
             for js in [false, true] {
                 let (dir, base) = project(true);
                 let root = dir.path();
+                let mut invalid = json_file(root, "package.json");
+                invalid["broccoliChecks"]["check"] = json!([]);
+                put(root, "package.json", &invalid.to_string());
+                assert!(run(root, js, &["affected", &base], "", 1).is_empty());
+                git(root, &["restore", "package.json"]);
                 let mut full = run(root, js, &["ci"], "", 0);
                 full.sort();
                 let fallback = |reference: &str| {

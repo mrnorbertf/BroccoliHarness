@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
-import { affectedBatches, cheapLane, checkBatches, moduleScript, mustRun } from "./check-inventory.mjs";
+import { affectedBatches, cheapLane, checkBatches, moduleScript, mustRun, validateChecks } from "./check-inventory.mjs";
 import { testResults } from "./test-results.mjs";
 
 // Inspect only server output. A test title may describe a deliberate failure.
@@ -133,6 +133,7 @@ export async function runChecks({
 	if (mode === "affected") {
 		if (project !== "product" || groups?.length !== 1)
 			throw new Error("Usage: check-runner product affected <base commit SHA>");
+		validateChecks(cwd);
 		const { comparePaths } = await import("./verification-plan.mjs");
 		const { batches, explanation } = affectedBatches(cwd, env, comparePaths(cwd, groups[0], env));
 		for (const line of explanation) console.log(line);
