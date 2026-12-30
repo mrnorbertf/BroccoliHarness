@@ -1,8 +1,10 @@
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { pathToFileURL } from "node:url";
-import { cheapLane, checkBatches, mustRun } from "./check-inventory.mjs";
+import { cheapLane, checkBatches, moduleScript, mustRun } from "./check-inventory.mjs";
 import { testResults } from "./test-results.mjs";
 
 // Inspect only server output. A test title may describe a deliberate failure.
@@ -72,6 +74,16 @@ function execute(step, cwd, env, scenarioId) {
 	});
 }
 
+async function executeWithFixtures(step, cwd, env, scenarioId) {
+	if (!moduleScript(step)) return execute(step, cwd, env, scenarioId);
+	const dir = mkdtempSync(join(tmpdir(), "broccoli-module-fixture-"));
+	try {
+		return await execute(step, cwd, { ...env, BROCCOLI_FIXTURE_DIR: realpathSync(dir) }, scenarioId);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+}
+
 async function runBatches(batches, cwd, env, onStep, reuse = []) {
 	// A prior failure can change order only within a batch. Preserve serial lanes.
 	const priority = new Set((env.BROCCOLI_FAILED_CHECKS ?? "").split(","));
@@ -102,7 +114,7 @@ async function runBatches(batches, cwd, env, onStep, reuse = []) {
 		const results = await Promise.all(lanes.map(async lane => {
 			for (const step of lane) {
 				const started = performance.now();
-				const { passed, passedTests, diagnostic } = await execute(step, cwd, childEnv, env.BROCCOLI_SCENARIO_ID);
+				const { passed, passedTests, diagnostic } = await executeWithFixtures(step, cwd, childEnv, env.BROCCOLI_SCENARIO_ID);
 				const durationMs = Math.round(performance.now() - started);
 				onStep({ name: step.name, durationMs, status: passed ? "passed" : "failed",
 					...(diagnostic && { diagnostic }), ...(passedTests?.length && { passedTests }) });
@@ -137,7 +149,7 @@ if (import.meta.main ?? (process.argv[1] && pathToFileURL(process.argv[1]).href 
 	const [project, mode, ...groups] = process.argv.slice(2);
 	try {
 		if (!mode || (groups.length && ["check", "ci"].includes(mode)))
-			throw new Error("Usage: check-runner.mjs <harness|product> <check|ci|focused|quick> [groups...]");
+			throw new Error("Usage: check-runner.mjs <harness|product> <check|ci|focused|quick|module> [groups...]");
 		const timingFile = process.env.BROCCOLI_CHECK_TIMINGS_FILE;
 		const passed = await runChecks({
 			project, mode, groups,

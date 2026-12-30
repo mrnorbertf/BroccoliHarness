@@ -497,6 +497,80 @@ fn adopted(root: &Path, mode: &str) -> Result<Batches> {
     Ok(vec![vec![lane]])
 }
 
+fn module_script(step: &Step) -> Option<&str> {
+    if !matches!(step.file.as_str(), "npm" | "pnpm") || step.args.first()?.as_str() != "run" {
+        return None;
+    }
+    step.args
+        .get(1)
+        .map(String::as_str)
+        .filter(|name| name.starts_with("test:module:"))
+}
+
+fn module_checks(root: &Path, pkg: &Value, selectors: &[String]) -> Result<Batches> {
+    ensure!(
+        matches!(selectors.len(), 1 | 2),
+        "Usage: check-runner product module <slug|--all> [unit|contract|browser]"
+    );
+    let target = &selectors[0];
+    let kind = selectors.get(1);
+    let mut missing = IndexSet::new();
+    for name in pkg["scripts"]
+        .as_object()
+        .context("Missing package scripts")?
+        .keys()
+    {
+        if name.starts_with("test:module:") {
+            ensure!(
+                regex!(r"^test:module:[a-z][a-z0-9-]*:(unit|contract|browser)$").is_match(name),
+                "Invalid module script {name}"
+            );
+            missing.insert(name.as_str());
+        }
+    }
+    // npm CI is self-contained. pnpm runs check before ci. Keep their original
+    // batch and lane boundaries so reporters and serial ordering stay intact.
+    let mut batches = Vec::new();
+    if !pkg["packageManager"]
+        .as_str()
+        .is_some_and(|v| v.starts_with("npm@"))
+    {
+        batches.extend(check_inventory(root, "product", "check", &[])?);
+    }
+    batches.extend(check_inventory(root, "product", "ci", &[])?);
+    for step in batches.iter().flatten().flatten() {
+        if let Some(name) = module_script(step) {
+            ensure!(
+                missing.shift_remove(name),
+                "Duplicate or undeclared module script {name}"
+            );
+        }
+    }
+    ensure!(
+        missing.is_empty(),
+        "Module scripts missing from full CI: {}",
+        missing.into_iter().collect::<Vec<_>>().join(", ")
+    );
+    for batch in &mut batches {
+        for lane in &mut *batch {
+            lane.retain(|step| {
+                module_script(step).is_some_and(|name| {
+                    let (slug, suite) = name["test:module:".len()..].split_once(':').unwrap();
+                    (target == "--all" || target == slug) && kind.is_none_or(|k| k == suite)
+                })
+            });
+        }
+        batch.retain(|lane| !lane.is_empty());
+    }
+    batches.retain(|batch| !batch.is_empty());
+    ensure!(
+        !batches.is_empty(),
+        "No module checks for {}",
+        selectors.join(" ")
+    );
+    Ok(batches)
+}
+
 fn check_inventory(root: &Path, project: &str, mode: &str, groups: &[String]) -> Result<Batches> {
     if project == "adopted" {
         return adopted(root, mode);
@@ -507,6 +581,10 @@ fn check_inventory(root: &Path, project: &str, mode: &str, groups: &[String]) ->
     );
     let product = project == "product";
     let pkg = if product { package(root)? } else { json!({}) };
+    if mode == "module" {
+        ensure!(product, "Module checks require a product");
+        return module_checks(root, &pkg, groups);
+    }
     let native = !product && root.join(".agents/cli/src/workspace/mod.rs").is_file();
     let external = if product {
         external_profile(root)?
@@ -1145,6 +1223,16 @@ fn execute(
     }
     let evidence = evidence(step, root, scenario)?;
     let mut cmd = command_for(step, root, evidence.as_ref())?;
+    let fixture = module_script(step)
+        .map(|_| {
+            tempfile::Builder::new()
+                .prefix("broccoli-module-")
+                .tempdir()
+        })
+        .transpose()?;
+    if let Some(dir) = &fixture {
+        cmd.env("BROCCOLI_FIXTURE_DIR", dir.path().canonicalize()?);
+    }
     let collect = matches!(
         step.reporter,
         Some(Reporter::Playwright | Reporter::Unittest)
@@ -1370,7 +1458,7 @@ fn prioritized(batch: Batch, priority: &IndexSet<&str>) -> [Batch; 2] {
 pub fn run(args: &[String]) -> Result<u8> {
     ensure!(
         args.len() >= 2 && (args.len() == 2 || !matches!(args[1].as_str(), "check" | "ci")),
-        "Usage: check-runner.mjs <harness|product> <check|ci|focused|quick> [groups...]"
+        "Usage: check-runner.mjs <harness|product> <check|ci|focused|quick|module> [groups...]"
     );
     let root = env::current_dir()?.canonicalize()?;
     let (project, mode, groups) = (args[0].as_str(), args[1].as_str(), &args[2..]);

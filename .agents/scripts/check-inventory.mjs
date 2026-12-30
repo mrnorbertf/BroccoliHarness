@@ -264,7 +264,49 @@ export function cheapLane(lane) {
 		productChecks.some(check => check.includes(step)));
 }
 
+const moduleScriptPrefix = "test:module:";
+const moduleScriptName = /^test:module:([a-z][a-z0-9-]*):(unit|contract|browser)$/;
+
+export function moduleScript(step) {
+	if (["npm", "pnpm"].includes(step.file) && step.args[0] === "run" && moduleScriptName.test(step.args[1]))
+		return step.args[1];
+}
+
+function moduleBatches(project, [slug, kind, ...extra], cwd, env) {
+	if (project !== "product" || extra.length || (slug !== "--all" && !/^[a-z][a-z0-9-]*$/.test(slug ?? "")) ||
+		(kind !== undefined && !["unit", "contract", "browser"].includes(kind)))
+		throw new Error("Usage: check-runner product module <slug|--all> [unit|contract|browser]");
+	const pkg = productPackage(cwd);
+	let full;
+	if (pkg.packageManager?.startsWith("npm@")) {
+		full = npmBatches(pkg, "ci", [], env, null);
+	} else {
+		const { check, ci } = fullBatches(project, null, pkg, cwd);
+		full = [...check, ...ci];
+	}
+	const counts = new Map();
+	for (const step of full.flat(2)) {
+		const script = moduleScript(step);
+		if (script) counts.set(script, (counts.get(script) ?? 0) + 1);
+	}
+	const selected = new Set();
+	for (const script of Object.keys(pkg.scripts ?? {})) {
+		if (!script.startsWith(moduleScriptPrefix)) continue;
+		const match = moduleScriptName.exec(script);
+		if (!match) throw new Error("Invalid module check script " + script);
+		if (counts.get(script) !== 1)
+			throw new Error("Module check script must appear exactly once in full checks: " + script);
+		const [, module, checkKind] = match;
+		if ((slug === "--all" || slug === module) && (kind === undefined || kind === checkKind))
+			selected.add(script);
+	}
+	if (!selected.size) throw new Error("No module checks match " + [slug, kind].filter(Boolean).join(" "));
+	return full.map(batch => batch.map(lane => lane.filter(step => selected.has(moduleScript(step))))
+		.filter(lane => lane.length)).filter(batch => batch.length);
+}
+
 export function checkBatches(project, mode, groups, cwd, env) {
+	if (mode === "module") return moduleBatches(project, groups ?? [], cwd, env);
 	if (project === "adopted") {
 		const profile = readAdoption(cwd);
 		if (!profile?.checks.length) throw new Error("No native checks configured in .broccoli/adoption.json.");

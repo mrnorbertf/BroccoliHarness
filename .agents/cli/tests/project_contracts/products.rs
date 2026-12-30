@@ -172,3 +172,151 @@ fn reject_reused_reviews_and_unobserved_verdicts() {
     );
     assert_eq!(result, json!([false, false]));
 }
+
+mod modular_checks {
+    use super::*;
+
+    const SUITES: [&str; 6] = [
+        "test:module:cart:unit",
+        "test:module:cart:contract",
+        "test:module:cart:browser",
+        "test:module:books:unit",
+        "test:module:books:contract",
+        "test:module:books:browser",
+    ];
+
+    fn fixture(npm: bool) -> tempfile::TempDir {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        let mut pkg: V = serde_json::from_str(NPM).unwrap();
+        for script in SUITES {
+            pkg["scripts"][script] = json!("node suite.mjs");
+        }
+        if npm {
+            pkg["broccoliChecks"]["ci"] = json!([[["build"]], [SUITES]]);
+        } else {
+            pkg["packageManager"] = json!("pnpm@11.25.0");
+            pkg.as_object_mut().unwrap().remove("broccoliChecks");
+            put(
+                root,
+                ".broccoli/checks.json",
+                &json!({"check": &SUITES[..2],"ci": &SUITES[2..]}).to_string(),
+            );
+        }
+        put(root, "package.json", &pkg.to_string());
+        exec(
+            root,
+            if npm { "npm" } else { "pnpm" },
+            r#"#!/bin/sh
+set -eu
+echo "$2" >> calls
+case "$2" in
+  test:module:*)
+    test -d "$BROCCOLI_FIXTURE_DIR"
+    echo "$BROCCOLI_FIXTURE_DIR" >> paths
+    mkdir "$BROCCOLI_FIXTURE_DIR/state"
+    test "$2" != "$FAIL_SCRIPT"
+    ;;
+esac
+"#,
+        );
+        dir
+    }
+
+    fn run(root: &Path, js: bool, args: &[&str], failure: &str, status: i32) -> Vec<String> {
+        let mut cmd = if js {
+            let mut node = Command::new("node");
+            node.arg(repo().join(".agents/scripts/check-runner.mjs"));
+            node
+        } else {
+            let mut cli = Command::new(binary());
+            cli.arg("check-runner");
+            cli
+        };
+        put(root, "calls", "");
+        put(root, "paths", "");
+        checked(
+            cmd.current_dir(root)
+                .arg("product")
+                .args(args)
+                .env("FAIL_SCRIPT", failure)
+                .env_remove("BROCCOLI_CHECK_TIMINGS_FILE")
+                .env_remove("BROCCOLI_SCENARIO_ID")
+                .env(
+                    "PATH",
+                    format!("{}:{}", root.display(), std::env::var("PATH").unwrap()),
+                ),
+            status,
+        );
+        let paths = read(root, "paths");
+        for path in paths.lines() {
+            assert!(!Path::new(path).exists(), "Leaked {path}");
+        }
+        read(root, "calls").lines().map(String::from).collect()
+    }
+
+    #[test]
+    fn skip_unrelated_builds() {
+        for js in [false, true] {
+            let dir = fixture(false);
+            for script in &SUITES[..3] {
+                let kind = script.rsplit(':').next().unwrap();
+                assert_eq!(
+                    run(dir.path(), js, &["module", "cart", kind], "", 0),
+                    [*script]
+                );
+            }
+            for args in [
+                vec!["module", "missing"],
+                vec!["module", "cart", "invalid"],
+                vec!["module"],
+            ] {
+                assert!(run(dir.path(), js, &args, "", 1).is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn isolate_module_fixtures() {
+        for js in [false, true] {
+            let dir = fixture(true);
+            let root = dir.path();
+            assert_eq!(
+                run(root, js, &["module", "cart"], SUITES[1], 1),
+                SUITES[..2]
+            );
+            let mut paths = read(root, "paths");
+            assert_eq!(run(root, js, &["module", "cart"], "", 0), SUITES[..3]);
+            paths.push_str(&read(root, "paths"));
+            assert_eq!(
+                paths
+                    .lines()
+                    .collect::<std::collections::HashSet<_>>()
+                    .len(),
+                5
+            );
+        }
+    }
+
+    #[test]
+    fn cover_the_combined_inventory() {
+        for js in [false, true] {
+            let dir = fixture(true);
+            let root = dir.path();
+            let combined = run(root, js, &["module", "--all"], "", 0);
+            assert_eq!(combined, SUITES);
+            let full = run(root, js, &["ci"], "", 0);
+            assert!(full.iter().any(|s| s == "build"));
+            assert_eq!(
+                full.into_iter()
+                    .filter(|s| s.starts_with("test:module:"))
+                    .collect::<Vec<_>>(),
+                combined
+            );
+            let mut pkg = json_file(root, "package.json");
+            pkg["broccoliChecks"]["ci"] = json!([[[&SUITES[0]]]]);
+            put(root, "package.json", &pkg.to_string());
+            assert!(run(root, js, &["module", "--all"], "", 1).is_empty());
+        }
+    }
+}

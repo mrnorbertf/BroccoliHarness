@@ -268,6 +268,33 @@ The report keeps the two reviewed PNGs separately from automated captures. The w
 
 Test titles link results to requirements. Review assertions for relevance. The runner trusts the project's tests and reporters. A custom runner can supply matching titles in the successful step's `passedTests` array in the existing timing file. When updating existing projects, transfer the shared runner modules together, including `scenario-evidence.mjs` and `test-results.mjs`.
 
+## Module checks
+
+In a standard product, run one self-contained suite from the project root during development. These commands select existing package scripts and do not approve a workflow.
+
+```sh
+sh .agents/cli/run.sh check-runner product module cart unit
+sh .agents/cli/run.sh check-runner product module cart contract
+sh .agents/cli/run.sh check-runner product module cart browser
+sh .agents/cli/run.sh check-runner product module cart
+sh .agents/cli/run.sh check-runner product module --all
+```
+
+Name each root package script `test:module:<slug>:<kind>`. Use a lowercase letter followed by lowercase letters, digits or hyphens. Choose `unit`, `contract` or `browser` for the kind. For example, `test:module:cart:unit` can run `node --test tests/cart/unit.test.mjs`. A browser script must start its own required services or build its own assets. Selection skips unrelated builds and any setup in other steps.
+
+Register each script exactly once in the [project checks](extension-layer.md). For pnpm, an example `.broccoli/checks.json` is
+
+```json
+{
+  "check": ["test:module:cart:unit", "test:module:cart:contract"],
+  "ci": ["test:module:cart:browser"]
+}
+```
+
+For npm, add the names to the existing CI lanes and keep reporter settings on the original scripts. The selector checks all registrations before dispatch. Unknown modules, empty selections and missing registrations fail. Omit the kind to run every registered suite for one module. Use `--all` with an optional kind to run across modules. Full CI still runs shared gates and builds.
+
+Each module step gets a fresh `BROCCOLI_FIXTURE_DIR`, including during full CI. Write mutable fixtures there and close child processes before returning. The runner removes that directory after success or failure. The checkout, network ports and external databases remain shared. Allocate separate ports and database namespaces in the scripts that use them.
+
 ## Verification levels
 
 Run workflow commands from the initiating checkout. Install dependencies once in a new development tree before local tests. The lead owns verification. Implementers run targeted tests and QA checks gaps in the same candidate. Avoid running `pnpm check`, then `pnpm check:ci`, then verification. Full CI already includes all project checks.
