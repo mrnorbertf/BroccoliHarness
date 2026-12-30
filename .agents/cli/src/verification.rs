@@ -711,7 +711,7 @@ fn regular_parents(root: &Path, path: &Path) -> Result<bool> {
     Ok(true)
 }
 
-fn copy_candidate(source: &Path, target: &Path) -> Result<()> {
+fn copy_candidate(source: &Path, target: &Path) -> Result<Vec<String>> {
     let index = required_git(source, &["ls-files", "--stage", "-z"])?;
     for item in index
         .split(|byte| *byte == 0)
@@ -750,6 +750,7 @@ fn copy_candidate(source: &Path, target: &Path) -> Result<()> {
             "-z",
         ],
     )?;
+    let mut inputs = Vec::new();
     let mut links = Vec::new();
     for file in names.split_terminator('\0').collect::<BTreeSet<_>>() {
         let file = local_path(file)?;
@@ -781,6 +782,7 @@ fn copy_candidate(source: &Path, target: &Path) -> Result<()> {
                 meta.is_file(),
                 "Candidate contains an unsupported file type"
             );
+            inputs.push(file.to_string_lossy().into_owned());
             fs::copy(input, &output)?;
             fs::set_permissions(&output, meta.permissions())?;
         }
@@ -798,7 +800,7 @@ fn copy_candidate(source: &Path, target: &Path) -> Result<()> {
         matches!(refreshed.status.code(), Some(0 | 1)),
         "Git could not refresh the candidate index"
     );
-    Ok(())
+    Ok(inputs)
 }
 
 #[derive(Clone)]
@@ -1035,6 +1037,157 @@ fn check_candidate(
     Ok(Check::new("passed", Some(0), plan.isolated, ""))
 }
 
+fn free_bytes(root: &Path) -> Option<u64> {
+    let out = Command::new("df")
+        .arg("-Pk")
+        .arg(root)
+        .env("LC_ALL", "C")
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let text = std::str::from_utf8(&out.stdout).ok()?;
+    text.lines()
+        .nth(1)?
+        .split_whitespace()
+        .nth(3)?
+        .parse::<u64>()
+        .ok()?
+        .checked_mul(1024)
+}
+
+fn local_cargo_directory(target: &Path, path: &Path) -> bool {
+    let mut current = target.to_owned();
+    for part in path.components() {
+        match part {
+            Component::CurDir => continue,
+            Component::Normal(name) if name != ".git" => current.push(name),
+            _ => return false,
+        }
+        match regular(&current) {
+            Ok(Some(metadata)) if metadata.is_dir() => {}
+            Ok(None) => {}
+            _ => return false,
+        }
+    }
+    current != target
+}
+
+fn isolate_cargo_outputs(target: &Path, env: &mut Environment) -> Result<()> {
+    let output = target
+        .parent()
+        .context("Missing isolated root")?
+        .join("cargo-output");
+    let mut explicit = false;
+    let mut isolated = false;
+    for key in ["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR"] {
+        let Some(path) = env.get(OsStr::new(key)).filter(|path| !path.is_empty()) else {
+            continue;
+        };
+        explicit = true;
+        if !local_cargo_directory(target, Path::new(path)) {
+            env.insert(key.into(), output.clone().into_os_string());
+            isolated = true;
+        }
+    }
+    if !explicit {
+        isolated = env
+            .get(OsStr::new("BROCCOLI_CARGO_CACHE"))
+            .is_some_and(|v| v == "1")
+            || !local_cargo_directory(target, Path::new("target"))
+            || !git(target, &["check-ignore", "-q", "--", "target/"])
+                .is_ok_and(|result| result.status.success());
+        let directory = if isolated {
+            output
+        } else {
+            target.join("target")
+        };
+        env.insert("CARGO_TARGET_DIR".into(), directory.into_os_string());
+    }
+    if isolated {
+        println!("Cargo artifacts: isolated because Rust embeds CARGO_MANIFEST_DIR");
+    }
+    Ok(())
+}
+
+fn candidate_inputs(
+    source: &Path,
+    target: &Path,
+    env: &mut Environment,
+    files: &[String],
+    free: Option<u64>,
+) -> Result<()> {
+    let minimum = env
+        .get(OsStr::new("BROCCOLI_MIN_FREE_MIB"))
+        .map(|value| {
+            value
+                .to_str()
+                .filter(|text| text.bytes().all(|byte| byte.is_ascii_digit()))
+                .and_then(|text| text.parse::<u32>().ok())
+                .context("Invalid BROCCOLI_MIN_FREE_MIB")
+        })
+        .transpose()?
+        .unwrap_or(256);
+    if let Some(bytes) = free {
+        ensure!(
+            bytes >= u64::from(minimum) * 1048576,
+            "Insufficient temporary disk space: {} MiB free, need {minimum} MiB. Free space or change TMPDIR.",
+            bytes / 1048576
+        );
+    } else {
+        eprintln!("Temporary disk space unavailable");
+    }
+
+    let mut embedded = false;
+    for name in files {
+        let rust = name.ends_with(".rs");
+        let test = regex!(r"(^|/)(tests?|__tests__|e2e)/|[.](test|spec)[.]").is_match(name);
+        if !(rust || test && regex!(r"[.](?:[cm]?[jt]sx?|py)$").is_match(name)) {
+            continue;
+        }
+        let path = target.join(name);
+        if !path.symlink_metadata()?.is_file() {
+            continue;
+        }
+        let bytes = fs::read(path)?;
+        let Ok(text) = std::str::from_utf8(&bytes) else {
+            continue;
+        };
+        embedded |= rust && regex!(r#"\benv!\s*\(\s*"CARGO_MANIFEST_DIR""#).is_match(text);
+        if !test {
+            continue;
+        }
+        let reads = regex!(
+            r#"\b(?:readFileSync|readFile|read_to_string|open)\s*\(\s*["'](?:\./)?((?:[\w.-]+/)*(?:fixtures?|projects|testdata)/[\w./-]+)["']"#
+        );
+        for line in text
+            .lines()
+            .map(str::trim_start)
+            .filter(|s| !s.starts_with('#') && !s.starts_with("//"))
+        {
+            for matched in reads.captures_iter(line) {
+                let Ok(file) = local_path(&matched[1]) else {
+                    continue;
+                };
+                if !target.join(file).try_exists()?
+                    && regular_parents(source, file)?
+                    && regular(&source.join(file))?.is_some_and(|m| m.is_file())
+                {
+                    anyhow::bail!(
+                        "Local fixture {} used by {name} is missing from isolated verification. Track a safe fixture or generate it in test setup.",
+                        file.display()
+                    );
+                }
+            }
+        }
+    }
+    if embedded {
+        isolate_cargo_outputs(target, env)?;
+    }
+    Ok(())
+}
+
 fn isolated(
     source: &Path,
     expected: &str,
@@ -1077,7 +1230,7 @@ fn isolated(
             ],
         )?;
         let checked = (|| {
-            copy_candidate(source, &target)?;
+            let inputs = copy_candidate(source, &target)?;
             if crate::revision::revision(&target)? != expected {
                 return Ok(Check::new(
                     "changed",
@@ -1109,6 +1262,13 @@ fn isolated(
                 });
                 let sanitized = std::env::join_paths(paths)?;
                 env.insert("PATH".into(), sanitized);
+            }
+            let preflight_start = Instant::now();
+            if let Err(error) =
+                candidate_inputs(source, &target, &mut env, &inputs, free_bytes(&target))
+            {
+                steps.push(step("Candidate preflight", preflight_start, false));
+                return Ok(Check::new("preflight", None, true, format!("{error:#}")));
             }
             let install = if let Some(profile) = &plan.adoption {
                 if profile["manager"] == "python" {
@@ -1988,6 +2148,113 @@ done > "$BROCCOLI_CHECK_TIMINGS_FILE"
                 1
             );
         }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod environment_preflight {
+    use super::*;
+
+    #[test]
+    fn protect_isolated_checks() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let src = dir.path();
+        let target = src.join("candidate");
+        fs::create_dir_all(target.join("tests"))?;
+        fs::create_dir_all(src.join("fixtures"))?;
+        fs::write(src.join("fixtures/book.json"), "private")?;
+        fs::write(
+            target.join("tests/book.test.ts"),
+            "readFileSync('fixtures/book.json')",
+        )?;
+        let mut files = vec!["tests/book.test.ts".to_owned()];
+        let shared = src.join("shared");
+        fs::create_dir(&shared)?;
+        fs::write(shared.join("marker"), "keep")?;
+        let mut env =
+            Environment::from([("CARGO_TARGET_DIR".into(), shared.clone().into_os_string())]);
+        env.insert("BROCCOLI_MIN_FREE_MIB".into(), "+256".into());
+        assert!(
+            candidate_inputs(src, &target, &mut env, &files, Some(u64::MAX))
+                .unwrap_err()
+                .to_string()
+                .contains("Invalid BROCCOLI_MIN_FREE_MIB")
+        );
+        env.remove(OsStr::new("BROCCOLI_MIN_FREE_MIB"));
+        assert!(
+            candidate_inputs(src, &target, &mut env, &files, Some(1))
+                .unwrap_err()
+                .to_string()
+                .contains("space")
+        );
+        assert!(
+            candidate_inputs(src, &target, &mut env, &files, Some(u64::MAX))
+                .unwrap_err()
+                .to_string()
+                .contains("fixtures/book.json")
+        );
+        fs::create_dir(target.join("fixtures"))?;
+        fs::write(target.join("fixtures/book.json"), "test")?;
+        candidate_inputs(src, &target, &mut env, &files, Some(u64::MAX))?;
+        assert_eq!(env[OsStr::new("CARGO_TARGET_DIR")], shared);
+        files.push("main.rs".to_owned());
+        fs::write(
+            target.join("main.rs"),
+            r#"fn main(){println!("{}",env!("CARGO_MANIFEST_DIR"));}"#,
+        )?;
+        candidate_inputs(src, &target, &mut env, &files, Some(u64::MAX))?;
+        assert_eq!(
+            env[OsStr::new("CARGO_TARGET_DIR")],
+            src.join("cargo-output")
+        );
+        env.insert("CARGO_TARGET_DIR".into(), "./local/target".into());
+        env.insert("CARGO_BUILD_TARGET_DIR".into(), "../shared".into());
+        candidate_inputs(src, &target, &mut env, &files, Some(u64::MAX))?;
+        assert_eq!(env[OsStr::new("CARGO_TARGET_DIR")], "./local/target");
+        assert_eq!(
+            env[OsStr::new("CARGO_BUILD_TARGET_DIR")],
+            src.join("cargo-output")
+        );
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("../shared", target.join("linked"))?;
+            env.insert("CARGO_TARGET_DIR".into(), "linked/nested".into());
+            env.insert("CARGO_BUILD_TARGET_DIR".into(), "local/build".into());
+            candidate_inputs(src, &target, &mut env, &files, Some(u64::MAX))?;
+            assert_eq!(
+                env[OsStr::new("CARGO_TARGET_DIR")],
+                src.join("cargo-output")
+            );
+            assert_eq!(env[OsStr::new("CARGO_BUILD_TARGET_DIR")], "local/build");
+        }
+        required_git(&target, &["init", "-q"])?;
+        // Negate any global rule so the test controls whether target is ignored.
+        fs::write(target.join(".gitignore"), "!target/\n")?;
+        let mut defaults = Environment::new();
+        candidate_inputs(src, &target, &mut defaults, &files, Some(u64::MAX))?;
+        assert_eq!(
+            defaults[OsStr::new("CARGO_TARGET_DIR")],
+            src.join("cargo-output")
+        );
+        fs::write(target.join(".gitignore"), "target/\n")?;
+        defaults.clear();
+        candidate_inputs(src, &target, &mut defaults, &files, Some(u64::MAX))?;
+        assert_eq!(
+            defaults[OsStr::new("CARGO_TARGET_DIR")],
+            target.join("target")
+        );
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("../shared", target.join("target"))?;
+            defaults.clear();
+            candidate_inputs(src, &target, &mut defaults, &files, Some(u64::MAX))?;
+            assert_eq!(
+                defaults[OsStr::new("CARGO_TARGET_DIR")],
+                src.join("cargo-output")
+            );
+        }
+        assert_eq!(fs::read_to_string(shared.join("marker"))?, "keep");
         Ok(())
     }
 }

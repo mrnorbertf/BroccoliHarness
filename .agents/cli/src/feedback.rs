@@ -78,9 +78,9 @@ fn signal(key: &str) -> Option<(&'static str, &'static str)> {
 
 fn failure_hint(key: &str) -> Option<&'static str> {
     match key {
-        "verify.preflight" => {
-            Some("Run pnpm preflight and resolve the reported toolchain prerequisite.")
-        }
+        "verify.preflight" => Some(
+            "Check the reported prerequisite. Run pnpm preflight for tools or inspect temporary space and missing fixtures for candidate failures.",
+        ),
         "verify.isolation" => {
             Some("Review worktree setup, dependency installation or cleanup before retrying.")
         }

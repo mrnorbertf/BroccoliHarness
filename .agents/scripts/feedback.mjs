@@ -6,7 +6,7 @@ import { ensure, loadTask, read } from "./tasks.mjs";
 
 const file = ".work/feedback.jsonl";
 const failureHints = {
-	"verify.preflight": "Run pnpm preflight and resolve the reported toolchain prerequisite.",
+	"verify.preflight": "Check the reported prerequisite. Run pnpm preflight for tools or inspect temporary space and missing fixtures for candidate failures.",
 	"verify.isolation": "Review worktree setup, dependency installation or cleanup before retrying.",
 };
 const taskId = /^[a-z][a-z0-9-]{0,62}$/;

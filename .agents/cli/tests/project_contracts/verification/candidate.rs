@@ -288,3 +288,91 @@ fn changed_candidate_inventory_invalidates_focused_retry_reuse() {
     );
     retry("passed");
 }
+
+#[test]
+fn rollback_preflights_local_fixtures_space_and_manifest_paths() {
+    let f = Candidate::new();
+    put(&f.root, ".gitignore", "fixtures/\n");
+    put(&f.root, "fixtures/book.json", "local");
+    put(
+        &f.root,
+        "tests/book.test.ts",
+        "readFileSync('fixtures/book.json')",
+    );
+    let run = |reserve| {
+        f.check(
+            json!({
+                "plan":{"level":"full","project":"product"},
+                "env":{"BROCCOLI_MIN_FREE_MIB":reserve,"CARGO_TARGET_DIR":f.root.join("shared")}
+            }),
+            "",
+        )
+    };
+    let disk = run("4294967295");
+    assert!(disk["result"]["detail"].as_str().unwrap().contains("space"));
+    assert_eq!(disk["steps"][0]["name"], "Candidate preflight");
+    assert_eq!(disk["steps"][0]["status"], "failed");
+    let missing = run("0");
+    assert!(
+        missing["result"]["detail"]
+            .as_str()
+            .unwrap()
+            .contains("fixtures/book.json")
+    );
+    put(&f.root, ".gitignore", "shared/\n");
+    put(
+        &f.root,
+        "src/main.rs",
+        r#"fn main(){println!("{}",env!("CARGO_MANIFEST_DIR"));}"#,
+    );
+    put(
+        &f.root,
+        "ci.cjs",
+        r#"const {execFileSync}=require("node:child_process");
+    const actual=execFileSync("cargo",["run","--quiet","--offline"],{encoding:"utf8"}).trim();
+    require("node:assert/strict").equal(actual,process.cwd());"#,
+    );
+    put(
+        &f.root,
+        "Cargo.toml",
+        "[package]\nname='probe'\nversion='0.1.0'\nedition='2021'\n",
+    );
+    git(&f.root, &["add", "."]);
+    git(&f.root, &["commit", "-qm", "probe"]);
+    put(&f.root, ".gitignore", "shared/\nCargo.lock\n");
+    // Seed the shared target with a binary that embeds the original worktree.
+    let shared = f.root.join("shared");
+    let original = std::process::Command::new(env!("CARGO"))
+        .current_dir(&f.root)
+        .env("CARGO_TARGET_DIR", &shared)
+        .args(["run", "--quiet", "--offline"])
+        .output()
+        .unwrap();
+    assert!(original.status.success(), "{original:?}");
+    assert_eq!(
+        String::from_utf8(original.stdout).unwrap().trim(),
+        f.root.to_str().unwrap()
+    );
+    let binary = shared
+        .join("debug")
+        .join(format!("probe{}", std::env::consts::EXE_SUFFIX));
+    let before = std::fs::metadata(&binary).unwrap().modified().unwrap();
+    put(
+        &f.root,
+        ".cargo/config.toml",
+        &format!("[build]\ntarget-dir = '{}'\n", shared.display()),
+    );
+    for external in [true, false] {
+        let result = if external {
+            run("0")
+        } else {
+            f.check(json!({"plan":{"level":"full","project":"product"}}),
+                "delete env.CARGO_TARGET_DIR; delete env.CARGO_BUILD_TARGET_DIR; delete env.BROCCOLI_CARGO_CACHE;")
+        };
+        assert_eq!(result["result"]["kind"], "passed", "{result}");
+        assert_eq!(
+            std::fs::metadata(&binary).unwrap().modified().unwrap(),
+            before
+        );
+    }
+}

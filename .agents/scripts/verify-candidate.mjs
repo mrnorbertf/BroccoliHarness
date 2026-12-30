@@ -5,7 +5,7 @@ import { adoptionPath, parseAdoption, preserveChecks, readAdoption } from "./ado
 import { spawnSync } from "node:child_process";
 import {
 	appendFileSync, chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
-	readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync,
+	readFileSync, readlinkSync, realpathSync, rmSync, statfsSync, symlinkSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -41,6 +41,75 @@ function requiredGit(cwd, env, args, input) {
 	return result.stdout;
 }
 
+function localCargoDirectory(target, path) {
+	if (isAbsolute(path) || (sep === "\\" && /^[a-z]:/i.test(path))) return false;
+	const parts = path.split(sep === "\\" ? /[\/\\]/ : "/").filter(part => part && part !== ".");
+	let current = target;
+	for (const part of parts) {
+		if (part === ".." || part === ".git") return false;
+		current = join(current, part);
+		const info = lstatSync(current, { throwIfNoEntry: false });
+		if (info && !info.isDirectory()) return false;
+	}
+	return parts.length > 0;
+}
+
+function isolateCargoOutputs(target, env) {
+	const output = join(dirname(target), "cargo-output");
+	let explicit = false;
+	let isolated = false;
+	for (const key of ["CARGO_TARGET_DIR", "CARGO_BUILD_TARGET_DIR"]) {
+		if (!env[key]) continue;
+		explicit = true;
+		if (!localCargoDirectory(target, env[key])) {
+			env[key] = output;
+			isolated = true;
+		}
+	}
+	if (!explicit) {
+		isolated = env.BROCCOLI_CARGO_CACHE === "1" || !localCargoDirectory(target, "target") ||
+			executeGit(target, env, ["check-ignore", "-q", "--", "target/"]).status !== 0;
+		env.CARGO_TARGET_DIR = isolated ? output : join(target, "target");
+	}
+	if (isolated) console.log("Cargo artifacts: isolated because Rust embeds CARGO_MANIFEST_DIR");
+}
+
+function candidateInputs(source, target, env, files) {
+	const minimum = env.BROCCOLI_MIN_FREE_MIB ?? "256";
+	if (!/^\d+$/.test(minimum) || Number(minimum) > 4294967295)
+		throw new Error("Invalid BROCCOLI_MIN_FREE_MIB");
+	let bytes;
+	try {
+		const volume = statfsSync(target);
+		bytes = volume.bavail * volume.bsize;
+	} catch { console.warn("Temporary disk space unavailable"); }
+	if (bytes < Number(minimum) * 1048576)
+		throw new Error("Insufficient temporary disk space: " + Math.floor(bytes / 1048576) +
+			" MiB free, need " + minimum + " MiB. Free space or change TMPDIR.");
+	let embedded = false;
+	for (const file of files) {
+		const rust = file.endsWith(".rs");
+		const test = /(^|\/)(tests?|__tests__|e2e)\/|[.](test|spec)[.]/.test(file);
+		if (!(rust || test && /[.](?:[cm]?[jt]sx?|py)$/.test(file))) continue;
+		const text = readFileSync(join(target, file), "utf8");
+		if (rust && /\benv!\s*\(\s*"CARGO_MANIFEST_DIR"/.test(text)) embedded = true;
+		if (!test) continue;
+		for (const line of text.split("\n")) {
+			if (/^\s*(#|\/\/)/.test(line)) continue;
+			const reads = /\b(?:readFileSync|readFile|read_to_string|open)\s*\(\s*["'](?:\.\/)?((?:[\w.-]+\/)*(?:fixtures?|projects|testdata)\/[\w./-]+)["']/g;
+			for (const [, name] of line.matchAll(reads)) {
+				const parts = name.split("/");
+				if (parts.some(part => [".", "..", ".git", ""].includes(part)) || existsSync(join(target, name))) continue;
+				const local = join(source, name);
+				if (lstatSync(local, { throwIfNoEntry: false })?.isFile() && realpathSync(local) === local)
+					throw new Error("Local fixture " + name + " used by " + file +
+						" is missing from isolated verification. Track a safe fixture or generate it in test setup.");
+			}
+		}
+	}
+	if (embedded) isolateCargoOutputs(target, env);
+}
+
 function copyCandidate(source, target, env) {
 	const index = requiredGit(source, env, ["ls-files", "--stage", "-z"]);
 	for (const entry of paths(index)) {
@@ -52,6 +121,7 @@ function copyCandidate(source, target, env) {
 	requiredGit(target, env, ["update-index", "-z", "--index-info"], index);
 	const files = requiredGit(source, env, ["ls-files", "--cached", "--others", "--exclude-standard", "-z"]);
 	const links = [];
+	const inputs = [];
 	const parents = new Map([[source, true]]);
 	function hasDirectoryParents(path) {
 		if (!parents.has(path)) {
@@ -79,6 +149,7 @@ function copyCandidate(source, target, env) {
 			links.push(to);
 		} else if (info.isFile()) {
 			copyFileSync(from, to);
+			inputs.push(file);
 			chmodSync(to, info.mode & 0o7777);
 		} else throw new Error("Candidate contains an unsupported file type");
 	}
@@ -89,6 +160,7 @@ function copyCandidate(source, target, env) {
 	// Populate stat data for unchanged files. Git returns 1 for ordinary unstaged edits.
 	const refreshed = executeGit(target, env, ["update-index", "--refresh"]);
 	if (![0, 1].includes(refreshed.status)) throw new Error("Git could not refresh the candidate index");
+	return inputs;
 }
 
 // Private subprocess for validated focused retries. The public check runner
@@ -239,7 +311,7 @@ export function verifyCandidate({ env, revision, sha, plan, steps = [], reuse = 
 	try {
 		requiredGit(source, cleanEnv, ["worktree", "add", "--detach", "--no-checkout", target, head.stdout.toString("utf8").trim()]);
 		added = true;
-		copyCandidate(source, target, cleanEnv);
+		const inputs = copyCandidate(source, target, cleanEnv);
 		if (revision(target) !== sha)
 			return { isolated: true, status: null, kind: "changed", detail: "Candidate changed while preparing the worktree" };
 		const checkEnv = { ...cleanEnv };
@@ -247,6 +319,12 @@ export function verifyCandidate({ env, revision, sha, plan, steps = [], reuse = 
 		delete checkEnv.npm_config_local_prefix;
 		if (checkEnv.PATH) checkEnv.PATH = checkEnv.PATH.split(delimiter)
 			.filter(path => !within(resolve(source, path), join(source, "node_modules"))).join(delimiter);
+		const preflightStart = performance.now();
+		try { candidateInputs(source, target, checkEnv, inputs); }
+		catch (error) {
+			steps.push({ name: "Candidate preflight", durationMs: Math.round(performance.now() - preflightStart), status: "failed" });
+			return { isolated: true, status: null, kind: "preflight", detail: error.message };
+		}
 		const pkg = manifest(target);
 		const adopted = adoptionFor(target, checkEnv, state?.verificationBase, state?.adoptionBaseline);
 		if (adopted?.manager === "python") checkEnv.PYTHONDONTWRITEBYTECODE = "1";
