@@ -14,6 +14,7 @@ pub(crate) struct Batch {
     pub key: String,
     pub ids: Vec<String>,
     pub revision: String,
+    series: bool,
     runs: RefCell<BTreeMap<String, Run>>,
 }
 impl Batch {
@@ -22,9 +23,20 @@ impl Batch {
             key: uuid::Uuid::new_v4().to_string(),
             ids,
             revision: crate::revision::revision(Path::new("."))?,
+            series: false,
             runs: RefCell::new(BTreeMap::new()),
         })
     }
+    pub fn series(ids: Vec<String>, sha: &str) -> Self {
+        Self {
+            key: uuid::Uuid::new_v4().to_string(),
+            ids,
+            revision: sha.to_owned(),
+            series: true,
+            runs: RefCell::default(),
+        }
+    }
+
     pub(super) fn contract(
         state: &Value,
         source: &Path,
@@ -59,6 +71,10 @@ impl Batch {
     ) -> Result<Option<Check>> {
         let cache = self.runs.borrow();
         let Some(run) = cache.get(key) else {
+            ensure!(
+                !self.series || cache.is_empty(),
+                "Series verification inputs changed"
+            );
             return Ok(None);
         };
         ensure!(

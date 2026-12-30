@@ -592,7 +592,9 @@ fn verification(
             "",
         ],
     );
-    let purpose = if event["action"] == "integration" {
+    let purpose = if event["action"] == "series" {
+        "Series integration"
+    } else if event["action"] == "integration" {
         "Integration"
     } else if index != 0 {
         "Verification retry"
@@ -749,7 +751,7 @@ fn render(state: &Value, dir: &Path, issue: Option<&str>) -> Result<String> {
     let done = state["status"] == "done";
     let last = history
         .iter()
-        .rposition(|event| event["action"] != "integration");
+        .rposition(|event| !matches!(event["action"].as_str(), Some("integration" | "series")));
     let status = if issue.is_some() {
         "blocked".to_owned()
     } else {
@@ -843,7 +845,7 @@ fn render(state: &Value, dir: &Path, issue: Option<&str>) -> Result<String> {
     for (index, event) in history.iter().enumerate() {
         if matches!(
             event["action"].as_str(),
-            Some("start" | "work" | "verify" | "integration")
+            Some("start" | "work" | "verify" | "integration" | "series")
         ) || (last == Some(index) && done && !truthy(&event["ds"]))
         {
             continue;
@@ -889,7 +891,12 @@ fn render(state: &Value, dir: &Path, issue: Option<&str>) -> Result<String> {
     }
     let attempts = history
         .iter()
-        .filter(|event| matches!(event["action"].as_str(), Some("verify" | "integration")))
+        .filter(|event| {
+            matches!(
+                event["action"].as_str(),
+                Some("verify" | "integration" | "series")
+            )
+        })
         .collect::<Vec<_>>();
     if attempts.is_empty() {
         append(&mut lines, ["", "No verification recorded."]);

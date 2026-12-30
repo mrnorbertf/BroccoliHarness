@@ -355,6 +355,23 @@ pub fn native(args: &[String]) -> Result<bool> {
     ) {
         return stages::run(args);
     }
+    if action == "series" {
+        let ids = &args[1..];
+        let valid = regex::Regex::new(r"^[a-z][a-z0-9-]{0,62}$")?;
+        let ordered = ids.iter().collect::<std::collections::BTreeSet<_>>();
+        ensure!(
+            (2..=32).contains(&ids.len())
+                && ordered.len() == ids.len()
+                && ids.iter().all(|id| valid.is_match(id)),
+            "workflow series requires 2–32 distinct task IDs"
+        );
+        let _guards = ordered
+            .into_iter()
+            .map(|id| assignment::lock(id, action))
+            .collect::<Result<Vec<_>>>()?;
+        crate::worktree::series(ids)?;
+        return Ok(true);
+    }
     if action == "batch" {
         return batch::run(args);
     }
@@ -519,6 +536,16 @@ pub fn native(args: &[String]) -> Result<bool> {
 }
 
 pub(crate) fn integration(state: &V, cwd: &Path, sha: &str, accepted: &V) -> Result<bool> {
+    integration_run(state, cwd, sha, accepted, None)
+}
+
+pub(crate) fn integration_run(
+    state: &V,
+    cwd: &Path,
+    sha: &str,
+    accepted: &V,
+    batch: Option<&crate::verification::Batch>,
+) -> Result<bool> {
     let mut state = state.clone();
     let id = state["change"]
         .as_str()
@@ -541,22 +568,40 @@ pub(crate) fn integration(state: &V, cwd: &Path, sha: &str, accepted: &V) -> Res
     let mut row = json!({"at":chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis,true),"stage":stage,"action":"integration"});
     let request = crate::verification::Request {
         force: true,
+        batch,
         manual: &manual,
         ..Default::default()
     };
-    let Some((passed, _, kind)) =
+    let Some((passed, detail, kind)) =
         crate::verification::verify(&mut state, &mut row, cwd, sha, "Integration CI", request)?
     else {
         return Ok(false);
     };
+    if let Some(batch) = batch {
+        ensure!(
+            !passed || (row["isolated"] == true && row["verification"]["level"] == "full"),
+            "Expected isolated full series verification"
+        );
+        ensure!(
+            !passed || row["evidence"].is_string() || row["sharedFrom"].is_string(),
+            "Missing series evidence"
+        );
+        // Single-task integration events are required to match the individual tip.
+        row["action"] = json!("series");
+        row["series"] = json!({"ids":batch.ids,"key":batch.key});
+    }
     row["revision"] = json!(sha);
     row["status"] = json!(if passed { "active" } else { "blocked" });
-    row["result"] = json!(format!("Integration CI {kind}"));
+    row["result"] = if batch.is_some() {
+        json!(detail)
+    } else {
+        json!(format!("Integration CI {kind}"))
+    };
     state["history"]
         .as_array_mut()
         .context("Missing history")?
         .push(row);
-    let movement = if passed {
+    let movement = if passed || batch.is_some() {
         None
     } else {
         let change = roadmap::transition(&mut state, "back", &stage)?;

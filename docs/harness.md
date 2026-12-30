@@ -249,6 +249,16 @@ For a small change, put the task ID in the ordinary test title, for example `[ad
 
 ### Shared verification and retries
 
+For related managed worktrees, start the tasks from the same local HEAD. Run the usual `pnpm workflow verify ID "Evidence"` and delivery pass for each. Let the planner select focused checks where eligible. Keep shared and unknown changes on their normal full path. No temporary project selectors are needed.
+
+```sh
+pnpm workflow series save-item filter-list
+```
+
+This native command **merges** 2–32 distinct delivered tasks in argument order. It requires Git 2.38+ and a configured commit identity. Keep the original branch at the starting commit with only unstaged roadmap bookkeeping. The command composes the clean verified tips as merge commits and runs fresh full CI once on the combined revision. Each member must satisfy its own evidence requirements. Check the integration rows for the tested SHA and shared evidence. A conflict, changed input or failed gate stops integration and keeps the member trees. Correct the affected task and verify it again before retrying. Each retry starts fresh.
+
+On success the base fast-forwards once to the tested commit and normal cleanup runs for each task. After an interruption, check `git merge-base --is-ancestor VERIFIED_TIP HEAD` for each tip and retry `pnpm workflow cleanup ID` for integrated tasks. The JavaScript fallback has no series command. Single-task merge remains available.
+
 Use [local acceptance history](acceptance-integrity.md), [application probes](application-proof.md) and [browser review](ui-review.md) together. Only the lead can advance workflows. For multiple tasks already integrated in one checkout at verify, pass one JSON array. Include the complete `ds` object for each UI entry.
 
 ```sh

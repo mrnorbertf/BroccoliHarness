@@ -47,7 +47,7 @@ const plain = (value) => String(value ?? "").replace(/\s+/g, " ").trim()
 const isDuration = (value) => Number.isSafeInteger(value) && value >= 0;
 
 export function verificationTiming(event) {
-	const timing = ["verify", "integration"].includes(event.action) ? event.verification : undefined;
+	const timing = ["verify", "integration", "series"].includes(event.action) ? event.verification : undefined;
 	if (!["focused", "full"].includes(timing?.level) || typeof timing.reason !== "string" ||
 		!isDuration(timing.durationMs) || !Array.isArray(timing.steps)) return undefined;
 	const { level, reason, durationMs, steps } = timing;
@@ -115,7 +115,7 @@ function applicationLines(check) {
 export function writeReport(state) {
 	const dir = folder(state.change);
 	const file = dir + "/report.md";
-	const last = state.history.findLast(event => event.action !== "integration");
+	const last = state.history.findLast(event => !["integration", "series"].includes(event.action));
 	const issue = state.status === "done" && completionIssue(state);
 	const lines = [
 		`# ${state.change}`, "", plain(state.goal), "",
@@ -146,7 +146,7 @@ export function writeReport(state) {
 	lines.push(...usageReport(state.history, plain));
 	lines.push("## Agent and stage results", "");
 	for (const event of state.history) {
-		if (["start", "work", "verify", "integration"].includes(event.action)) continue;
+		if (["start", "work", "verify", "integration", "series"].includes(event.action)) continue;
 		if (event === last && state.status === "done" && !event.ds) continue;
 		const owner = event.agent ? ` · ${plain(event.agent)} (${plain(event.role)})` : "";
 		lines.push(`- **${plain(event.stage)}**${owner} · ${plain(event.action)} — ${plain(event.result)}`);
@@ -161,7 +161,7 @@ export function writeReport(state) {
 			lines.push(`- [Graphify ${plain(g.version)}](${file}) · ${g.nodes} nodes · ${g.links} links`);
 		}
 	}
-	const attempts = state.history.filter(event => ["verify", "integration"].includes(event.action));
+	const attempts = state.history.filter(event => ["verify", "integration", "series"].includes(event.action));
 	if (!attempts.length) lines.push("", "No verification recorded.");
 	for (const [index, event] of attempts.entries()) {
 		const failed = event.application?.status === "blocked" || event.verification?.steps?.some(step => !["passed","reused"].includes(step.status)) ||
@@ -170,7 +170,7 @@ export function writeReport(state) {
 			event.status === "active" && event.verification?.steps?.length ? "Passed" : "Unverified";
 		lines.push("", `## Verification ${index + 1} · ${outcome}`, "",
 			plain(event.at), "", `**Revision** — ${plain(event.revision)}`, "", plain(event.result), "");
-		const purpose = event.action === "integration" ? "Integration" : index ? "Verification retry" : "Verification";
+		const purpose = event.action === "series" ? "Series integration" : event.action === "integration" ? "Integration" : index ? "Verification retry" : "Verification";
 		lines.push("**Run** — " + purpose +
 			(event.sharedFrom ? " · shared CI from " + plain(event.sharedFrom) : "") +
 			(index < attempts.length - 1 ? " · historical" : ""), "");

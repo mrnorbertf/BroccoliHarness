@@ -361,11 +361,14 @@ pub fn merge(state: &Value) -> Result<bool> {
     merge_at(&root, state, crate::workflow::integration)
 }
 
-fn merge_at(
-    root: &Path,
-    state: &Value,
-    integrate: impl FnOnce(&Value, &Path, &str, &Value) -> Result<bool>,
-) -> Result<bool> {
+struct Member<'a> {
+    path: PathBuf,
+    base: &'a str,
+    tip: String,
+    accepted: &'a Value,
+}
+
+fn member<'a>(root: &Path, state: &'a Value) -> Result<Member<'a>> {
     ensure!(
         !state["worktree"].is_null() && state["status"] == "done",
         "Complete the managed task before merging"
@@ -400,6 +403,25 @@ fn merge_at(
         accepted["revision"] == tip,
         "Commit changes before verification and verify the final commit before merging"
     );
+    Ok(Member {
+        path,
+        base,
+        tip,
+        accepted,
+    })
+}
+
+fn merge_at(
+    root: &Path,
+    state: &Value,
+    integrate: impl FnOnce(&Value, &Path, &str, &Value) -> Result<bool>,
+) -> Result<bool> {
+    let Member {
+        path,
+        base,
+        tip,
+        accepted,
+    } = member(root, state)?;
     // Focused acceptance needs a fresh full integration run before any merge.
     if accepted["verification"]["level"] != "full" {
         if accepted["verification"]["level"] != "focused"
@@ -418,6 +440,131 @@ fn merge_at(
     git(root, &["merge", "--ff-only", "--no-overwrite-ignore", &tip])?;
     cleanup_at(root, state)?;
     Ok(true)
+}
+
+pub(crate) fn series(ids: &[String]) -> Result<()> {
+    let root = std::env::current_dir()?;
+    let head = git(&root, &["rev-parse", "HEAD"])?;
+    let original = revision::revision(&root)?;
+    ensure!(
+        revision::without_roadmap(&root)? == head,
+        "Save changes outside ROADMAP.md before integrating"
+    );
+    let states = ids
+        .iter()
+        .map(|id| roadmap::load_task(&root, id).map(|(_, state)| state))
+        .collect::<Result<Vec<_>>>()?;
+    let members = states
+        .iter()
+        .map(|state| {
+            let item = member(&root, state)?;
+            ensure!(
+                state["verificationBase"] == head
+                    && item.tip != head
+                    && matches!(
+                        item.accepted["verification"]["level"].as_str(),
+                        Some("focused" | "full")
+                    ),
+                "Expected verified tasks from the current base commit"
+            );
+            git(&root, &["merge-base", "--is-ancestor", &head, &item.tip])?;
+            Ok(item)
+        })
+        .collect::<Result<Vec<_>>>()?;
+
+    // Build the merge objects without checking out conflicts or rewriting task branches.
+    let mut sha = members[0].tip.clone();
+    for item in &members[1..] {
+        let tree = git(&root, &["merge-tree", "--write-tree", &sha, &item.tip])
+            .context("Cannot combine task tips. Check for merge conflicts and Git 2.38+ support")?;
+        sha = git(
+            &root,
+            &[
+                "commit-tree",
+                &tree,
+                "-p",
+                &sha,
+                "-p",
+                &item.tip,
+                "-m",
+                &format!("Integrate workflow series {}", ids.join(", ")),
+            ],
+        )?;
+    }
+    let temp = tempfile::Builder::new()
+        .prefix("broccoli-series-")
+        .tempdir()?;
+    let candidate = temp.path().canonicalize()?.join("candidate");
+    let path = path_name(&candidate)?;
+    git(
+        &root,
+        &[
+            "-c",
+            "core.hooksPath=/dev/null",
+            "worktree",
+            "add",
+            "--detach",
+            path,
+            &sha,
+        ],
+    )?;
+    let result = (|| -> Result<()> {
+        let batch = crate::verification::Batch::series(ids.to_vec(), &sha);
+        for (state, item) in states.iter().zip(&members) {
+            ensure!(
+                revision::revision(&candidate)? == sha,
+                "Series candidate changed"
+            );
+            ensure!(
+                crate::workflow::integration_run(
+                    state,
+                    &candidate,
+                    &sha,
+                    item.accepted,
+                    Some(&batch)
+                )?,
+                "Unsupported series verification"
+            );
+        }
+        ensure!(
+            revision::revision(&candidate)? == sha,
+            "Series candidate changed"
+        );
+        Ok(())
+    })();
+    git(&root, &["worktree", "remove", "--force", path])?;
+    result?;
+
+    for (id, item) in ids.iter().zip(&members) {
+        let (_, current) = roadmap::load_task(&root, id)?;
+        let checked = member(&root, &current)?;
+        ensure!(
+            checked.tip == item.tip && checked.base == item.base,
+            "Series member changed during CI"
+        );
+    }
+    ensure!(
+        revision::revision(&root)? == original
+            && git(&root, &["symbolic-ref", "HEAD"])? == members[0].base,
+        "Base changed during series verification"
+    );
+    git(
+        &root,
+        &["merge", "--ff-only", "--no-overwrite-ignore", &sha],
+    )?;
+    println!("Integrated series at {sha}");
+    let mut pending = Vec::new();
+    for (id, state) in ids.iter().zip(&states) {
+        if let Err(error) = cleanup_at(&root, state) {
+            eprintln!("{error:#}. Retry workflow cleanup {id}");
+            pending.push(id);
+        }
+    }
+    ensure!(
+        pending.is_empty(),
+        "Series integrated with pending cleanup: {pending:?}"
+    );
+    Ok(())
 }
 
 pub fn cleanup(state: &Value) -> Result<()> {

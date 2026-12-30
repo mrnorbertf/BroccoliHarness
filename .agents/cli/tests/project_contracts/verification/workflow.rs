@@ -409,3 +409,252 @@ fn requires_web_implementation_and_matching_tests_even_when_ci_succeeds() {
         .contains("active deliver")
     );
 }
+
+mod focused_series {
+    use super::*;
+    use std::{ffi::OsString, path::PathBuf};
+
+    const FIRST: &str = "series-first";
+    const SECOND: &str = "series-second";
+    const FIRST_FILE: &str = "docs/series-first.md";
+    const SECOND_FILE: &str = "docs/series-second.md";
+
+    struct Fixture {
+        temp: tempfile::TempDir,
+        root: PathBuf,
+        path: OsString,
+        base: String,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            let (temp, root) = project();
+            let bin = temp.path().join("bin");
+            let path = std::env::join_paths(
+                std::iter::once(bin.clone())
+                    .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+            )
+            .unwrap();
+            for tool in ["cargo", "rustc"] {
+                exec(
+                    &bin,
+                    tool,
+                    "#!/bin/sh\n[ \"$1\" = --version ] || exit 2\necho '1.98.0'\n",
+                );
+            }
+            let inventory = js(
+                r#"
+                const {requiredFullChecks} = await import('./.agents/scripts/check-inventory.mjs');
+                return requiredFullChecks('product',input,{});"#,
+                json!(root),
+            );
+            let results = inventory
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|name| json!({"name":name,"durationMs":1,"status":"passed"}).to_string())
+                .collect::<Vec<_>>()
+                .join("\n");
+            exec(
+                &bin,
+                "pnpm",
+                &format!(
+                    r#"#!/bin/sh
+case "$1" in
+  --version) echo '11.25.0';;
+  install) [ "$2" = --frozen-lockfile ];;
+  artifacts:validate)
+    if [ -f '{FIRST_FILE}' ]; then [ ! -f '{SECOND_FILE}' ]; else [ -f '{SECOND_FILE}' ]; fi;;
+  roadmap) [ "$2" = check ];;
+  check:ci)
+    printf '%s %s\n' "$(git rev-parse HEAD)" "$BROCCOLI_SCENARIO_ID" >> "$FIXTURE_DIR/full-checks.log"
+    if [ -f "$FIXTURE_DIR/fail-combined" ] && [ -f '{FIRST_FILE}' ] && [ -f '{SECOND_FILE}' ]; then
+      exit 1
+    fi
+    if [ -f "$FIXTURE_DIR/move-tip" ]; then
+      git -C "$FIXTURE_ROOT/.work/trees/{FIRST}" -c core.hooksPath=/dev/null -c commit.gpgsign=false \
+        commit --allow-empty -m 'Concurrent task update' || exit 2
+    fi
+    printf '%s\n' '{results}' >> "$BROCCOLI_CHECK_TIMINGS_FILE";;
+  *) exit 2;;
+esac
+"#,
+                ),
+            );
+            git(&root, &["init", "-b", "main"]);
+            git(&root, &["add", "."]);
+            git(&root, &["commit", "-m", "Fixture baseline"]);
+            let base = git(&root, &["rev-parse", "HEAD"]);
+            put(temp.path(), "full-checks.log", "");
+            Self {
+                temp,
+                root,
+                path,
+                base,
+            }
+        }
+
+        fn task(&self, id: &str) -> PathBuf {
+            self.root.join(".work/trees").join(id)
+        }
+
+        fn workflow(&self, args: &[&str], status: i32) -> String {
+            checked(
+                Command::new(binary())
+                    .arg("workflow")
+                    .args(args)
+                    .current_dir(&self.root)
+                    .env("PATH", &self.path)
+                    .env("FIXTURE_DIR", self.temp.path())
+                    .env("FIXTURE_ROOT", &self.root)
+                    .env("GIT_AUTHOR_NAME", "Fixture")
+                    .env("GIT_AUTHOR_EMAIL", "test@example.invalid")
+                    .env("GIT_COMMITTER_NAME", "Fixture")
+                    .env("GIT_COMMITTER_EMAIL", "test@example.invalid"),
+                status,
+            )
+        }
+
+        fn deliver(&self, id: &str, file: &str) -> String {
+            self.workflow(
+                &["start", id, "bugfix", "Fix documentation", "--mode", "solo"],
+                0,
+            );
+            let task = self.task(id);
+            put(&task, file, id);
+            git(&task, &["add", file]);
+            git(&task, &["commit", "-m", "Update fixture documentation"]);
+            for note in ["Diagnosis", "Design", "Implementation"] {
+                self.workflow(&["pass", id, note], 0);
+            }
+            self.workflow(&["verify", id, "Verify independently"], 0);
+            self.workflow(&["pass", id, "Deliver focused result"], 0);
+            let head = git(&task, &["rev-parse", "HEAD"]);
+            let checkpoint = state(&self.root, id);
+            assert_eq!(checkpoint["status"], "done");
+            let verification = checkpoint["history"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .rfind(|row| row["action"] == "verify")
+                .unwrap();
+            assert_eq!(verification["verification"]["level"], "focused");
+            assert_eq!(verification["revision"], head);
+            assert_eq!(verification["isolated"], true);
+            head
+        }
+
+        fn trace(&self) -> String {
+            read(self.temp.path(), "full-checks.log")
+        }
+
+        fn assert_preserved(&self, members: [(&str, &str); 2]) {
+            assert_eq!(git(&self.root, &["rev-parse", "HEAD"]), self.base);
+            for (id, tip) in members {
+                assert_eq!(git(&self.task(id), &["rev-parse", "HEAD"]), tip);
+                let branch = format!("refs/heads/codex/{id}");
+                assert_eq!(git(&self.root, &["rev-parse", "--verify", &branch]), tip);
+                assert_eq!(state(&self.root, id)["status"], "done");
+            }
+            assert_eq!(self.worktree_count(), 3);
+        }
+
+        fn worktree_count(&self) -> usize {
+            git(&self.root, &["worktree", "list", "--porcelain"])
+                .lines()
+                .filter(|line| line.starts_with("worktree "))
+                .count()
+        }
+    }
+
+    #[test]
+    fn share_one_full_run() {
+        let fixture = Fixture::new();
+        let first = fixture.deliver(FIRST, FIRST_FILE);
+        let second = fixture.deliver(SECOND, SECOND_FILE);
+        assert!(fixture.trace().is_empty());
+
+        fixture.workflow(&["series", FIRST, SECOND], 0);
+
+        let head = git(&fixture.root, &["rev-parse", "HEAD"]);
+        assert_eq!(fixture.trace(), format!("{head} {FIRST},{SECOND}\n"));
+        for (id, tip) in [(FIRST, first), (SECOND, second)] {
+            git(&fixture.root, &["merge-base", "--is-ancestor", &tip, &head]);
+            assert!(!fixture.task(id).exists());
+            let branch = format!("refs/heads/codex/{id}");
+            assert!(git(&fixture.root, &["for-each-ref", &branch]).is_empty());
+            let checkpoint = state(&fixture.root, id);
+            let event = checkpoint["history"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .rfind(|row| row["action"] == "series")
+                .unwrap();
+            assert_eq!(event["revision"], head);
+            assert_eq!(event["verification"]["level"], "full");
+            assert_eq!(event["isolated"], true);
+        }
+        assert_eq!(fixture.worktree_count(), 1);
+    }
+
+    #[test]
+    fn block_a_combined_regression() {
+        let fixture = Fixture::new();
+        put(fixture.temp.path(), "fail-combined", "");
+        let first = fixture.deliver(FIRST, FIRST_FILE);
+        let second = fixture.deliver(SECOND, SECOND_FILE);
+        assert!(fixture.trace().is_empty());
+
+        fixture.workflow(&["series", FIRST, SECOND], 1);
+
+        let trace = fixture.trace();
+        assert_eq!(trace.lines().count(), 1);
+        let (checked, members) = trace.trim_end().split_once(' ').unwrap();
+        assert_eq!(members, format!("{FIRST},{SECOND}"));
+        for tip in [&first, &second] {
+            git(
+                &fixture.root,
+                &["merge-base", "--is-ancestor", tip, checked],
+            );
+        }
+        fixture.assert_preserved([(FIRST, &first), (SECOND, &second)]);
+
+        fs::remove_file(fixture.temp.path().join("fail-combined")).unwrap();
+        fixture.workflow(&["series", FIRST, SECOND], 0);
+        assert_eq!(fixture.trace().lines().count(), 2);
+        assert_eq!(fixture.worktree_count(), 1);
+    }
+
+    #[test]
+    fn reject_stale_members() {
+        let fixture = Fixture::new();
+        let first = fixture.deliver(FIRST, FIRST_FILE);
+        let second = fixture.deliver(SECOND, SECOND_FILE);
+        git(
+            &fixture.task(FIRST),
+            &["commit", "--allow-empty", "-m", "Change after delivery"],
+        );
+        let stale = git(&fixture.task(FIRST), &["rev-parse", "HEAD"]);
+        assert_ne!(stale, first);
+
+        fixture.workflow(&["series", FIRST, SECOND], 1);
+
+        assert!(fixture.trace().is_empty());
+        fixture.assert_preserved([(FIRST, &stale), (SECOND, &second)]);
+    }
+
+    #[test]
+    fn reject_a_tip_that_moves_during_ci() {
+        let fixture = Fixture::new();
+        let first = fixture.deliver(FIRST, FIRST_FILE);
+        let second = fixture.deliver(SECOND, SECOND_FILE);
+        put(fixture.temp.path(), "move-tip", "");
+
+        fixture.workflow(&["series", FIRST, SECOND], 1);
+
+        assert_eq!(fixture.trace().lines().count(), 1);
+        let stale = git(&fixture.task(FIRST), &["rev-parse", "HEAD"]);
+        assert_ne!(stale, first);
+        fixture.assert_preserved([(FIRST, &stale), (SECOND, &second)]);
+    }
+}
