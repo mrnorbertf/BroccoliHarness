@@ -368,7 +368,7 @@ fn reporter(
             else {
                 continue;
             };
-            if workspace["name"] != &c[2] && parent != Path::new(&c[2]) {
+            if workspace["name"] != c[2] && parent != Path::new(&c[2]) {
                 continue;
             }
             let scripts = &workspace["scripts"];
