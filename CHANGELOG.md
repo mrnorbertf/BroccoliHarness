@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.4
+
+- Retire integrated task branches and worktrees while keeping recoverable local archives.
+- Check temporary disk capacity and fixture availability before installation. Separate path-sensitive Cargo outputs.
+- Plan scenario evidence before implementation and record changes to the selected checks.
+- Detect unlinked test titles and missing workspace reporters before expensive individual verification runs.
+
 ## 0.9.3
 
 - Archive ignored task reports before removing merged worktrees. Keep private files and uncommitted changes in place.

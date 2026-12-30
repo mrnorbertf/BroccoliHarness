@@ -1,6 +1,6 @@
 # Stage cards and context reconstruction
 
-**BroccoliHarness 0.9.3.** The local Codex runner is an explicit execution option. This guide separates executable behavior from future work.
+**BroccoliHarness 0.9.4.** The local Codex runner is an explicit execution option. This guide separates executable behavior from future work.
 
 ## Run from the project root
 
