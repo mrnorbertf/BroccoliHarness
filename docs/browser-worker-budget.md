@@ -1,6 +1,6 @@
 # Browser worker measurements
 
-[Design](design.md) · 30 December 2026 · macOS arm64, Node 24.18.0, Playwright 1.66.1, Chromium headless shell 1260.
+Instrumented candidate `8dae5b3` · 30 December 2026 · macOS arm64, Node 24.18.0, Playwright 1.66.1, Chromium headless shell 1260.
 
 One worker is one active viewport journey inside a shared browser. Each pair uses fresh contexts for 390 and 1280 by 844 CSS pixels. The two modes in each comparison use the same production starter build. No FilmSpec services are involved.
 

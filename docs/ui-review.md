@@ -56,7 +56,7 @@ After the implementation pass, run the following command from the active task tr
 node .agents/scripts/ui-capture.mjs add-task http://127.0.0.1:5173 .work/recipe.json
 ```
 
-A single headless Chromium process serves up to two isolated contexts at once, one at 390 px and one at 1280 px. The default is `BROCCOLI_UI_WORKERS=2`. On a memory-constrained machine use `BROCCOLI_UI_WORKERS=1 node .agents/scripts/ui-capture.mjs add-task http://127.0.0.1:5173 .work/recipe.json` to close the narrow context before opening the wide one. Other values fail before replacing captures. This setting only affects this helper. It does not change the Playwright Test worker pool.
+A single headless Chromium process serves up to two isolated contexts at once, one at 390 px and one at 1280 px. The default is `BROCCOLI_UI_WORKERS=2`. On a memory-constrained machine use `BROCCOLI_UI_WORKERS=1 node .agents/scripts/ui-capture.mjs add-task http://127.0.0.1:5173 .work/recipe.json` to close the narrow context before opening the wide one. Other values fail before replacing captures. See [worker measurements](browser-worker-budget.md). This setting only affects this helper. It does not change the Playwright Test worker pool.
 
 The starter's `pnpm --filter web check` includes browser-free React markup checks for the heading, action and initial status. Use these for early feedback. Keep both viewport captures, the overflow check and the keyboard failure and retry journey for acceptance.
 
