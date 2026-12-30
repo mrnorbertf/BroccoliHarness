@@ -453,10 +453,6 @@ fn fast_forward(root: &Path, sha: &str) -> Result<()> {
             sha,
         ],
     )?;
-    ensure!(
-        git(root, &["rev-parse", "HEAD"])? == sha,
-        "HEAD differs from the verified commit. Inspect the base before cleanup"
-    );
     Ok(())
 }
 
@@ -567,6 +563,10 @@ pub(crate) fn series(ids: &[String]) -> Result<()> {
         "Base changed during series verification"
     );
     fast_forward(&root, &sha)?;
+    ensure!(
+        git(&root, &["rev-parse", "HEAD"])? == sha,
+        "HEAD differs from the verified commit. Inspect the base before cleanup"
+    );
     println!("Integrated series at {sha}");
     let mut pending = Vec::new();
     for (id, state) in ids.iter().zip(&states) {
