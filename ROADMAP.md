@@ -10,7 +10,6 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Next
 
-- `affected-tests` (after verification-plan, modular-checks) Select tests from changed files, transitive consumers and shared contracts. Explain selections and fall back to full CI on uncertain impact. Compare against full runs on representative changes, including deletions and seeded cross-module regressions. Report missed failures and time saved.
 - `focused-series` (after affected-tests) Apply focused verification across related tasks without temporary project selectors. Prove that the combined candidate passes full CI before integration or release and that a regression spanning two individually passing changes blocks integration.
 - `research-ui-rendering` Compare browser-free markup checks, direct headless Chromium screenshots and Playwright with a reused browser and isolated contexts on the same narrow and wide views. Measure startup, memory, pixel differences and missed layout, font, focus and recovery defects. Document which checks can move earlier while retaining required browser evidence.
 - `browser-worker-budget` Compare one and two isolated workers on the same revision under cold and warm conditions. Measure elapsed time, CPU, peak memory, retries and completed scenarios per minute. Keep a serial fallback and reject configurations that leak state or increase flaky failures.
@@ -35,6 +34,7 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Done
 
+- `affected-tests` (after verification-plan, modular-checks) Select tests from changed files, transitive consumers and shared contracts. Explain selections and fall back to full CI on uncertain impact. Compare against full runs on representative changes, including deletions and seeded cross-module regressions. Report missed failures and time saved. · pnpm check:ci ✓ 2026-12-30
 - `release-0-9-4` Publish patch 0.9.4 with task cleanup and verification preflights. Check installation, upgrade and artifact digests. · pnpm check:ci ✓ 2026-12-30
 - `modular-checks` Let projects run each module’s unit, contract and browser checks independently with isolated fixtures. Demonstrate that a single-module run skips unrelated builds and that the combined inventory still covers the full suite. · pnpm check:ci ✓ 2026-12-30
 - `evidence-preflight` (after verification-plan) Check scenario discovery, task attribution and reporter output before expensive suites. Reproduce missing Vitest titles and an unlinked audit scenario. Reject both early and require fresh passing evidence for acceptance. · pnpm check:ci ✓ 2026-12-30
