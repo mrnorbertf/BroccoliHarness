@@ -271,3 +271,105 @@ fn dispatch_a_project_stage() {
         json!([".broccoli/knowledge/project.md"])
     );
 }
+
+mod async_state_review {
+    use super::*;
+
+    #[test]
+    fn generated_review_requires_current_state_and_access() {
+        let (_temp, root) = project();
+        let reviewer = read(&root, ".codex/agents/reviewer.toml");
+        let verify = read(&root, ".agents/stages/verify/CONTEXT.md");
+        for (path, guide) in [("reviewer.toml", &reviewer), ("verify/CONTEXT.md", &verify)] {
+            for instruction in ["after each wait", "before applying"] {
+                assert!(
+                    guide.contains(instruction),
+                    "{path} is missing {instruction:?}"
+                );
+            }
+        }
+        let guidance = format!("{reviewer}\n{verify}");
+        for example in ["stale settings", "revoked access", "passing control"] {
+            assert!(
+                guidance.contains(example),
+                "Generated guidance is missing {example:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn detect_stale_settings() {
+        let observed = js(
+            r#"
+            async function run(checkFreshness) {
+                const first = Promise.withResolvers();
+                const second = Promise.withResolvers();
+                let latestRead = 0;
+                const displayed = [];
+                async function readSettings(response) {
+                    const read = ++latestRead;
+                    const settings = await response;
+                    if (!checkFreshness || read === latestRead) displayed.push(settings);
+                }
+
+                const olderRead = readSettings(first.promise);
+                const newerRead = readSettings(second.promise);
+                second.resolve("B");
+                await newerRead;
+                first.resolve("A");
+                await olderRead;
+                return displayed;
+            }
+            return {unguarded: await run(false), guarded: await run(true)};
+            "#,
+            V::Null,
+        );
+        assert_eq!(observed, json!({"unguarded":["B","A"],"guarded":["B"]}));
+    }
+
+    fn protected_effect(revoke: bool, check_access: bool) -> V {
+        js(
+            r#"
+            const actor = "editor";
+            const resource = "settings";
+            const grant = actor + ":" + resource;
+            const permissions = new Set([grant]);
+            const response = Promise.withResolvers();
+            const effects = [];
+            async function applySettings() {
+                if (!permissions.has(grant)) return "denied";
+                const setting = await response.promise;
+                if (input.checkAccess && !permissions.has(grant)) return "denied";
+                effects.push({actor, resource, setting});
+                return "applied";
+            }
+
+            const inFlight = applySettings();
+            if (input.revoke) permissions.delete(grant);
+            response.resolve("B");
+            return {outcome: await inFlight, effects};
+            "#,
+            json!({"revoke":revoke,"checkAccess":check_access}),
+        )
+    }
+
+    #[test]
+    fn detect_revoked_access() {
+        assert_eq!(
+            protected_effect(true, false),
+            json!({"outcome":"applied","effects":[{"actor":"editor","resource":"settings","setting":"B"}]}),
+        );
+        assert_eq!(
+            protected_effect(true, true),
+            json!({"outcome":"denied","effects":[]}),
+        );
+    }
+
+    #[test]
+    fn accept_current_results() {
+        assert_eq!(
+            protected_effect(false, true),
+            json!({"outcome":"applied","effects":[{"actor":"editor","resource":"settings","setting":"B"}]}),
+        );
+    }
+}

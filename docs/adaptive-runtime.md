@@ -107,6 +107,24 @@ When full without a wait, or after timeout, the command exits unsuccessfully wit
 
 The next admission counts active assignments in saved checkpoints. Finish or cancel a launched worker explicitly, even after a client disconnect. Slow work never expires. A block ends the attempt, so stop workers before blocking. Local SQLite locks release on process exit. After an interrupted command, check handoff and retry the same request. To disable the pool, drain active assignments, withdraw pending requests and remove `.work/specialist-limit` and `.work/specialist-queue.json` while idle.
 
+## Review effects after a wait
+
+When a change separates a decision from its effect, the reviewer must trace who acts, on which resource, under which permission and for which version of the user's intent. Identify each wait, including queueing, retries and asynchronous callbacks. Follow the result through the last wait to the point where it becomes visible, changes stored data or triggers another operation.
+
+Check what can change in the meantime. For a latest-request-wins screen, compare the response with the current request and resource before rendering. For a protected write, the authoritative service must enforce access at the write itself. If revocation can race a separate check, look for an atomic condition, transaction or equivalent guarantee. A client-side check or a request to cancel work cannot establish that a write was prevented. Repeat the reasoning if a guard itself waits.
+
+Use controlled completion gates or barriers to reproduce the order. Record the actual effect log, including intermediate effects that a final value could hide.
+
+| Case | Order to force | Evidence for acceptance |
+|---|---|---|
+| Stale settings | Start A, start B, finish B, then finish A | Only B is applied. A cannot overwrite B even briefly. |
+| Revoked access | Authorize a request, pause it, revoke that actor's access to the resource, then resume | No protected effect occurs. Check the authoritative result as well as the returned status. |
+| Passing control | Keep the request current and permission valid, then resume | The expected effect occurs exactly once. Dropping all responses fails this control. |
+
+For retries, distinguish failure before dispatch from a lost acknowledgement after commit. Check the original operation's outcome and count effects across attempts. A retry must respect current access and avoid repeating a committed effect.
+
+Include the ordering, guard location, observed effects and control result in the existing review note. Flag a demonstrated violation separately from missing proof. The lead must obtain missing evidence before accepting an affected path. This is a review responsibility. The workflow records the review and does not infer correctness from keywords.
+
 ## Browser evidence
 
 Two attempts at a browser check timed out while clicking a link in a stale tab. A separate probe passed after the tab had synchronized and the link had disappeared, confirming that the completed status persisted after reload. The original check results remained failed.

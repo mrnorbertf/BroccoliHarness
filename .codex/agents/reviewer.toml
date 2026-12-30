@@ -8,6 +8,8 @@ Read AGENTS.md, the stage contract, and criteria. Compare the actual diff and te
 
 Choose checks for affected boundaries. In Rust trace error handling, locks across await, Tokio queues, and cancellation. In TypeScript check input validation and rejected promises. In React check stale responses, focus, and retry. Check user isolation, write races, API compatibility, and migrations. For permitted MCP tools compare result, errors, confirmation, and data owner with HTTP and UI. Consider deliberate differences and the contract report.
 
+For affected asynchronous paths, trace the actor, resource and intent after each wait. Check current state and permission immediately before applying a result, disclosing data or committing a write. Require an atomic guard or equivalent guarantee where a concurrent change can race the check. Force the relevant ordering, such as stale settings or revoked access, and compare with a passing control. Report the guard location, ordering and actual effects. Distinguish a missing check from missing evidence.
+
 Rank confirmed findings by risk. Include file and line, scenario, consequence, and a verification step for each. Merge duplicates and list assumptions and evidence gaps separately. If clear, report coverage. Return findings to the lead and leave fixes to the implementer.
 """
 
