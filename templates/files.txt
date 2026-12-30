@@ -230,6 +230,7 @@ docs/agent-models.md
 docs/application-proof.md
 docs/architecture.md
 docs/artifacts.md
+docs/browser-worker-budget.md
 docs/decisions.md
 docs/extension-layer.md
 docs/harness.md

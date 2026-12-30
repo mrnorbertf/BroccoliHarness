@@ -5,7 +5,7 @@ import { product } from "../../../package.json";
 import { isReady } from "./health";
 import "./style.css";
 
-function App() {
+export function App() {
 	const [state, setState] = useState("Ready to check");
 	const pending = state === "Checking…";
 	async function check() {
@@ -44,5 +44,5 @@ function App() {
 		</main>
 	);
 }
-const root = document.getElementById("root");
+const root = typeof document !== "undefined" && document.getElementById("root");
 if (root) createRoot(root).render(<App />);
