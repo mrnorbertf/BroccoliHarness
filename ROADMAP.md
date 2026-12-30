@@ -10,6 +10,16 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Next
 
+- `environment-preflight` Detect missing tools, insufficient disk space, undeclared local fixtures and build artifacts tied to another checkout before expensive checks. Reproduce a stale Cargo builder across two worktrees and verify recovery without disturbing the other task.
+- `verification-plan` Map each acceptance criterion to a check, fixture and expected evidence before implementation. Reconcile the plan with the final diff and show why checks were added or removed. Keep every agreed criterion covered when scope shrinks.
+- `evidence-preflight` (after verification-plan) Check scenario discovery, task attribution and reporter output before expensive suites. Reproduce missing Vitest titles and an unlinked audit scenario. Reject both early and require fresh passing evidence for acceptance.
+- `modular-checks` Let projects run each module’s unit, contract and browser checks independently with isolated fixtures. Demonstrate that a single-module run skips unrelated builds and that the combined inventory still covers the full suite.
+- `affected-tests` (after verification-plan, modular-checks) Select tests from changed files, transitive consumers and shared contracts. Explain selections and fall back to full CI on uncertain impact. Compare against full runs on representative changes, including deletions and seeded cross-module regressions. Report missed failures and time saved.
+- `focused-series` (after affected-tests) Apply focused verification across related tasks without temporary project selectors. Prove that the combined candidate passes full CI before integration or release and that a regression spanning two individually passing changes blocks integration.
+- `research-ui-rendering` Compare browser-free markup checks, direct headless Chromium screenshots and Playwright with a reused browser and isolated contexts on the same narrow and wide views. Measure startup, memory, pixel differences and missed layout, font, focus and recovery defects. Document which checks can move earlier while retaining required browser evidence.
+- `browser-worker-budget` Compare one and two isolated workers on the same revision under cold and warm conditions. Measure elapsed time, CPU, peak memory, retries and completed scenarios per minute. Keep a serial fallback and reject configurations that leak state or increase flaky failures.
+- `async-state-review` Require reviewers to check whether permissions and state are still current after a wait and before applying an effect. Demonstrate detection of a stale settings read and revoked access with deterministic response ordering, plus a passing control.
+- `verification-feedback` Link each failed attempt to its recovery and classify product, test, environment, timing, evidence, planning and scope issues. Keep uncertain causes explicit. Report elapsed time and retry cost per accepted result without double-counting parallel or reused checks. Turn recurring causes into reviewable regression cases.
 - `repeat-product-outcomes` (after product-outcomes) P1. Balance repetitions across modes and cover more task sizes. Measure accepted outcomes, defects, false rejections and developer interventions alongside cost, elapsed time and effort.
 - `knowledge-ablation` (after repeat-product-outcomes) P1. Compare plain Codex, project knowledge alone through skills, guides and references, project knowledge plus workflow stages, and the full Harness under the same independent acceptance criteria.
 - `longitudinal-outcomes` (after repeat-product-outcomes, knowledge-ablation) P1. Run 10–20 related changes in each isolated comparison arm. Measure how earlier work affects later changes, regressions and the cost of follow-up work.
@@ -29,6 +39,7 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Done
 
+- `task-resource-cleanup` (after merged-cleanup) Trace why merged tasks retain worktrees, local branches and build directories. Compare Orca’s task lifecycle. After confirmed local or external integration, reclaim task-owned resources and report bytes freed and reasons for retention. Test interrupted cleanup, safe retries and preservation of evidence, dirty trees, unique commits and shared caches. · pnpm check:ci ✓ 2026-12-30
 - `release-0-9-3` Restore upstream comparisons and publish verified 0.9.3 archives with worktree cleanup and localization guidance. · pnpm check:ci ✓ 2026-12-29
 - `merged-cleanup` Archive task evidence after integration, retain useful work from eight completed trees and remove the recovered checkouts. · pnpm check:ci ✓ 2026-12-29
 - `rust-workspace` P1. Port the Workspace backend and all remaining Harness and Workspace tests to Rust, preserve access and recovery contracts and compare full CI. · pnpm check:ci ✓ 2026-12-28
