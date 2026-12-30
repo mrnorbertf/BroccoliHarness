@@ -229,6 +229,94 @@ struct Plan {
     adoption: Option<Value>,
 }
 
+impl Plan {
+    fn selections(&self) -> Vec<String> {
+        if self.level == "full" {
+            vec!["full".to_owned()]
+        } else {
+            self.groups.clone()
+        }
+    }
+}
+
+fn plan_criteria(state: &Value, root: &Path) -> Result<Vec<Value>> {
+    let id = state["change"].as_str().context("Missing task ID")?;
+    let names = state["scenarios"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let mut criteria = Vec::new();
+    if names.is_empty() {
+        criteria.push(json!({
+            "criterion":state["goal"].as_str().filter(|s| !s.is_empty()).unwrap_or(id),
+            "check":"Project checks","fixture":"Isolated task checkout","evidence":"Passing verification result"
+        }));
+    } else {
+        let notes = crate::artifacts::scenario_notes(root, id)?;
+        for title in names {
+            let title = title.as_str().context("Invalid scenario title")?;
+            let note = &notes[title];
+            criteria.push(json!({
+                "criterion":title,"check":format!("[{id}] {title}"),
+                "fixture":note["fixture"].as_str().unwrap_or("Isolated task checkout"),
+                "evidence":note["evidence"].as_str().unwrap_or("Passing scenario result")
+            }));
+        }
+    }
+    Ok(criteria)
+}
+
+pub(crate) fn refresh_plan_criteria(state: &mut Value, root: &Path) -> Result<()> {
+    state["verificationPlan"]["criteria"] = json!(plan_criteria(state, root)?);
+    Ok(())
+}
+
+// A forecast describes the intended checks. It never grants evidence or selects a runner.
+pub(crate) fn prepare_plan(state: &mut Value, root: &Path) -> Result<()> {
+    let criteria = plan_criteria(state, root)?;
+    let files = state["adaptive"]["inputs"]["files"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect();
+    let project = if manifest(root).unwrap_or_default()["name"] == "broccoli-harness" {
+        "harness"
+    } else {
+        "product"
+    };
+    let forecast = focused_plan(project, state, files, false);
+    state["verificationPlan"] =
+        json!({"criteria":criteria,"groups":forecast.selections(),"reason":forecast.reason});
+    Ok(())
+}
+
+fn record_selection(state: &Value, actor: &mut Value, plan: &Plan) {
+    let Some(groups) = state["verificationPlan"]["groups"].as_array() else {
+        return;
+    };
+    let selected = plan.selections();
+    let added = selected
+        .iter()
+        .filter(|name| !groups.iter().any(|old| old == name.as_str()))
+        .collect::<Vec<_>>();
+    let removed = groups
+        .iter()
+        .filter(|name| !selected.iter().any(|new| *name == new.as_str()))
+        .collect::<Vec<_>>();
+    let mut reason = plan.reason.clone();
+    if plan.level == "focused"
+        && plan.live
+        && selected.iter().any(|group| group == "browser")
+        && !reason.contains("browser")
+    {
+        reason.push_str(" · Browser required for application proof");
+    }
+    actor["checkChanges"] =
+        json!({"selected":selected,"added":added,"removed":removed,"reason":reason});
+}
+
 fn focused_plan(project: &'static str, state: &Value, files: Vec<String>, merged: bool) -> Plan {
     let full = |reason: &str, files: Vec<String>| Plan {
         level: "full",
@@ -1462,6 +1550,9 @@ fn run_verification(
     );
     let manual =
         evidence::manual_exceptions(manual, plan.scenarios.as_deref().unwrap_or_default())?;
+    if !preview {
+        record_selection(state, actor, plan);
+    }
     println!("Verification: {} · {}", plan.level, plan.reason);
     if plan.missing_implementation {
         state
@@ -1925,6 +2016,39 @@ mod tests {
     }
 
     #[test]
+    fn verification_plan_reconciles_real_diff_with_file_hints() -> Result<()> {
+        let root = fixture()?;
+        let cwd = root.path().canonicalize()?;
+        let base = git_text(&cwd, &["rev-parse", "HEAD"])?.trim().to_owned();
+        let mut state = json!({
+            "change":"books",
+            "verificationBase":base,
+            "adaptive":{"inputs":{"files":["README.md","workspace/src/books.mjs"]}}
+        });
+        prepare_plan(&mut state, &cwd)?;
+        let original = state.clone();
+        assert_eq!(
+            state["verificationPlan"]["groups"],
+            json!(["docs", "workspace"])
+        );
+        fs::write(cwd.join("README.md"), "# Revised introduction\n")?;
+        let plan = select(&state, &cwd)?.context("Missing verification selection")?;
+        assert_eq!(plan.files, ["README.md"]);
+        assert_eq!(plan.level, "focused");
+        assert_eq!(plan.groups, ["docs"]);
+        let mut actor = json!({});
+        record_selection(&state, &mut actor, &plan);
+        assert_eq!(
+            actor["checkChanges"],
+            json!({
+                "selected":["docs"],"added":[],"removed":["workspace"],"reason":"Changed areas — docs"
+            })
+        );
+        assert_eq!(state, original);
+        Ok(())
+    }
+
+    #[test]
     fn diff_includes_commits_moves_index_worktree_and_new_paths() -> Result<()> {
         let root = fixture()?;
         let cwd = root.path();
@@ -2255,6 +2379,86 @@ mod environment_preflight {
             );
         }
         assert_eq!(fs::read_to_string(shared.join("marker"))?, "keep");
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod verification_plan {
+    use super::*;
+
+    fn task() -> Value {
+        json!({"change":"books","goal":"Save a book","scenarios":["Retry","Save"],
+            "adaptive":{"inputs":{"files":["apps/web/src/books.ts","apps/backend/src/domain/book.rs"]}}})
+    }
+
+    #[test]
+    fn map_each_criterion_before_implementation() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let docs = root.path().join("changes/books");
+        fs::create_dir_all(&docs)?;
+        fs::write(
+            docs.join("proposal.md"),
+            "### Scenario: Save\n- Fixture: Empty shelf\n- Evidence: Book appears\n### Scenario: Retry\n~~~\n- Fixture: Sample only\n~~~\n- Fixture: Lost reply\n",
+        )?;
+        let mut state = task();
+        prepare_plan(&mut state, root.path())?;
+        let plan = &state["verificationPlan"];
+        assert_eq!(plan["criteria"][0]["criterion"], "Retry");
+        assert_eq!(plan["criteria"][0]["fixture"], "Lost reply");
+        assert_eq!(plan["criteria"][0]["evidence"], "Passing scenario result");
+        assert_eq!(plan["criteria"][1]["fixture"], "Empty shelf");
+        assert_eq!(plan["criteria"][1]["check"], "[books] Save");
+        assert_eq!(plan["criteria"][1]["evidence"], "Book appears");
+        assert_eq!(plan["groups"], json!(["web", "rust", "browser"]));
+        Ok(())
+    }
+
+    #[test]
+    fn reconcile_checks_without_dropping_criteria() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let mut state = task();
+        prepare_plan(&mut state, root.path())?;
+        let original = state.clone();
+        let mut actor = json!({});
+        let mut plan = focused_plan(
+            "product",
+            &state,
+            vec!["apps/web/src/books.ts".into()],
+            false,
+        );
+        record_selection(&state, &mut actor, &plan);
+        assert_eq!(actor["checkChanges"]["removed"], json!(["rust"]));
+        assert_eq!(actor["checkChanges"]["selected"], json!(["web", "browser"]));
+        assert_eq!(actor["checkChanges"]["reason"], plan.reason);
+        plan.live = true;
+        record_selection(&state, &mut actor, &plan);
+        assert_eq!(actor["checkChanges"]["reason"], plan.reason);
+        plan.reason = "Changed areas — web".into();
+        record_selection(&state, &mut actor, &plan);
+        assert_eq!(
+            actor["checkChanges"]["reason"],
+            "Changed areas — web · Browser required for application proof"
+        );
+        plan.level = "full";
+        plan.reason = "Explicit full or release verification".into();
+        record_selection(&state, &mut actor, &plan);
+        assert_eq!(actor["checkChanges"]["added"], json!(["full"]));
+        assert_eq!(
+            actor["checkChanges"]["removed"],
+            original["verificationPlan"]["groups"]
+        );
+        assert_eq!(state, original);
+        assert_eq!(
+            state["verificationPlan"]["criteria"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        let mut legacy = json!({});
+        record_selection(&task(), &mut legacy, &plan);
+        assert!(legacy.get("checkChanges").is_none());
         Ok(())
     }
 }

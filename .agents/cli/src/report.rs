@@ -608,6 +608,29 @@ fn verification(
         run.push_str(" · historical");
     }
     append(lines, [&run, ""]);
+    let changes = &event["checkChanges"];
+    if changes["selected"].is_array() {
+        for (key, label) in [
+            ("selected", "Selected groups"),
+            ("added", "Added to selection"),
+            ("removed", "No longer selected separately"),
+        ] {
+            if !array(&changes[key]).is_empty() {
+                lines.push(format!(
+                    "**{label}** — {}",
+                    plain_text(&join_values(&changes[key]))
+                ));
+                lines.push(String::new());
+            }
+        }
+        append(
+            lines,
+            [
+                &format!("**Selection reason** — {}", plain(&changes["reason"])),
+                "",
+            ],
+        );
+    }
     let failed_checks = &event["failedExpectations"];
     if truthy(failed_checks) {
         append(
@@ -788,6 +811,33 @@ fn render(state: &Value, dir: &Path, issue: Option<&str>) -> Result<String> {
         }
         lines.push(String::new());
     }
+    let plan = &state["verificationPlan"];
+    if plan["criteria"].is_array() {
+        append(
+            &mut lines,
+            [
+                "## Verification plan",
+                "",
+                &format!(
+                    "**Planned groups** — {}",
+                    plain_text(&join_values(&plan["groups"]))
+                ),
+                "",
+                &format!("**Planning reason** — {}", plain(&plan["reason"])),
+                "",
+            ],
+        );
+        for row in array(&plan["criteria"]) {
+            lines.push(format!("- **Criterion** — {}", plain(&row["criterion"])));
+            lines.push(format!("  - Check — {}", plain(&row["check"])));
+            lines.push(format!("  - Fixture — {}", plain(&row["fixture"])));
+            lines.push(format!(
+                "  - Expected evidence — {}",
+                plain(&row["evidence"])
+            ));
+        }
+        lines.push(String::new());
+    }
     usage_lines(history, &mut lines)?;
     append(&mut lines, ["## Agent and stage results", ""]);
     for (index, event) in history.iter().enumerate() {
@@ -895,6 +945,35 @@ pub(crate) fn start_evidence(id: &str) -> Result<PathBuf> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn separates_planned_criteria_from_retry_selections() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        let mut state = json!({"change":"demo","status":"active","history":[]});
+        let legacy = render(&state, folder.path(), None)?;
+        assert!(!legacy.contains("## Verification plan"));
+        state["verificationPlan"] = json!({
+            "groups":["web","browser"],"reason":"File hints",
+            "criteria":[
+                {"criterion":"Save","check":"[demo] Save","fixture":"<book>","evidence":"Saved"},
+                {"criterion":"Retry","check":"[demo] Retry","fixture":"Offline","evidence":"One record"}
+            ]
+        });
+        state["history"] = json!([
+            {"action":"verify","checkChanges":{"selected":["web"],"removed":["browser"],"added":[],"reason":"Reduced diff"}},
+            {"action":"verify","checkChanges":{"selected":["full"],"removed":["web","browser"],"added":["full"],"reason":"Forced\n<full>"}}
+        ]);
+        let report = render(&state, folder.path(), None)?;
+        assert!(report.contains("**Planned groups** — web, browser"));
+        assert!(report.contains(r"Check — \[demo\] Save"));
+        assert!(report.contains("Fixture — &lt;book&gt;"));
+        assert!(report.contains("Expected evidence — One record"));
+        assert!(report.contains("**No longer selected separately** — browser"));
+        assert!(report.contains("**Added to selection** — full"));
+        assert!(report.contains("**Selection reason** — Forced &lt;full&gt;"));
+        assert!(report.find("Reduced diff") < report.find("Forced &lt;full&gt;"));
+        Ok(())
+    }
 
     #[test]
     fn summarizes_client_usage_without_emitting_markup() -> Result<()> {

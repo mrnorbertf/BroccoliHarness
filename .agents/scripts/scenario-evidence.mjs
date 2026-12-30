@@ -26,20 +26,30 @@ export function markdownProse(body) {
 	}).join("\n");
 }
 
-export function scenarioTitles(body, id) {
+export function scenarioTitles(body, id, details) {
+	let current;
 	const names = new Set();
 	for (const line of markdownProse(body).split("\n")) {
 		const heading = /^ {0,3}#{3,4}[ \t]+Scenario:(.*)$/i.exec(line);
-		if (!heading) continue;
+		if (!heading) {
+			if (/^ {0,3}#{1,6}[ \t]/.test(line)) current = undefined;
+			const field = current && /^ {0,3}- (Fixture|Evidence):[ \t]+(.+)$/.exec(line);
+			if (field?.[2].trim()) current[field[1].toLowerCase()] = field[2].trim();
+			continue;
+		}
 		const name = heading[1].replace(/[ \t]+#+[ \t]*$/, "").trim();
 		ensure(name, "Missing scenario title in " + id);
 		ensure(!names.has(name), "Use distinct scenario titles in " + id + " — " + name);
 		names.add(name);
+		if (details) {
+			current = {};
+			details.set(name, current);
+		}
 	}
 	return [...names].sort();
 }
 
-export function readScenarios(cwd, id) {
+export function readScenarios(cwd, id, details) {
 	ensure(typeof id === "string" && /^[a-z][a-z0-9-]{0,62}$/.test(id), "Invalid change ID");
 	let path = cwd;
 	for (const part of ["changes", id, "proposal.md"]) {
@@ -49,7 +59,7 @@ export function readScenarios(cwd, id) {
 		ensure(part === "proposal.md" ? stat.isFile() && stat.nlink === 1 && stat.size <= 262144 : stat.isDirectory(),
 			"Expected a local proposal at " + path);
 	}
-	return scenarioTitles(readFileSync(path, "utf8"), id);
+	return scenarioTitles(readFileSync(path, "utf8"), id, details);
 }
 
 export function manualExceptions(values, names) {

@@ -7,7 +7,7 @@ import { preflight } from "./preflight.mjs";
 import { startEvidence } from "./report.mjs";
 import { verificationDigest } from "./roadmap.mjs";
 import { ensure } from "./tasks.mjs";
-import { planFor } from "./verification-plan.mjs";
+import { checkChanges, planFor } from "./verification-plan.mjs";
 import { manualExceptions, matchScenarios, readScenarios } from "./scenario-evidence.mjs";
 import { verifyCandidate } from "./verify-candidate.mjs";
 
@@ -78,7 +78,8 @@ export function verifyTask({ state, cwd, sha, revision, inDirectory, actor, forc
 	const start = performance.now();
 	const plan = planFor(state, cwd, force);
 	const live = applicationRequired({ state, cwd, plan });
-	if (live && plan.level === "focused" && !plan.groups.includes("browser")) plan.groups.push("browser");
+	const addBrowser = live && plan.level === "focused" && !plan.groups.includes("browser");
+	if (addBrowser) plan.groups.push("browser");
 	// Preview may precede the implementation pass. Read the same delta on both paths.
 	if (state.scenarios) {
 		const titles = readScenarios(cwd, state.change);
@@ -89,6 +90,10 @@ export function verifyTask({ state, cwd, sha, revision, inDirectory, actor, forc
 	ensure(!manual.length || plan.scenarios, "No scenario needs a manual observation");
 	const observations = exceptions ?? manualExceptions(manual, plan.scenarios ?? []);
 	const { level, reason, files } = plan;
+	if (!preview && Array.isArray(state.verificationPlan?.groups)) {
+		actor.checkChanges = checkChanges(state.verificationPlan, plan);
+		if (addBrowser) actor.checkChanges.reason += " · Browser required for application proof";
+	}
 	console.log("Verification:", level, "·", reason);
 	if (plan.missingImplementation) {
 		delete state.focused;

@@ -18,6 +18,8 @@ For linked changes, inspect `pnpm artifacts graph ID` in the task tree. Check th
 
 Check the [scenario evidence](../../../docs/harness.md#scenario-evidence) against the actual assertions. Record manual observations as supplementary evidence. Require matching automated results. Check [application proof](../../../docs/application-proof.md) and [local acceptance history](../../../docs/acceptance-integrity.md). Never turn a missing automated test into a manual claim.
 
+Compare each attempt’s selected groups with the initial verification plan. Account for narrower or broader changes and keep every agreed scenario covered.
+
 Inspect the [report](../../../docs/harness.md#workflow-reports) from each verification attempt. Match the screenshots and annotations to the acceptance criteria. Explain missing evidence and repeat affected checks when needed.
 
 **Exit** — Confirm mandatory scenarios and successful [risk-based verification](../../../docs/harness.md#verification-levels). Require full CI for integration and release. Record command, revision, environment, results, and gaps. Fix failures and verify again.

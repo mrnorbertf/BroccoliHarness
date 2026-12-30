@@ -4,6 +4,8 @@
 
 **Inputs** — Task, technical design, applicable UX decisions, acceptance criteria and write scope.
 
+Review the planned checks, fixtures and expected evidence for the approved scenarios before writing code. The lead can read `verificationPlan` with `pnpm workflow status ID` in the initiating checkout.
+
 Start with a boundary test. Implement one complete path. Update affected contracts, consumers, and instructions.
 
 Use the skills printed on entry. Check status when resuming. If scope is missing, use `pnpm workflow skills implement SCOPE` and [task scopes](../../CONTEXT.md#task-scopes).

@@ -160,9 +160,13 @@ fn sort_js(values: &mut [String]) {
     values.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
 }
 
-fn scenario_titles(prose: &str, id: &str) -> Result<Vec<String>> {
+fn parse_scenarios(prose: &str, id: &str) -> Result<(Vec<String>, Value)> {
     let heading = Regex::new(r"(?i)^ {0,3}#{3,4}[ \t]+Scenario:(.*)$").expect("valid regex");
     let hashes = Regex::new(r"[ \t]+#+[ \t]*$").expect("valid regex");
+    let section = Regex::new(r"^ {0,3}#{1,6}[ \t]")?;
+    let field = Regex::new(r"^ {0,3}- (Fixture|Evidence):[ \t]+(.+)$")?;
+    let mut current = None;
+    let mut notes = json!({});
     let mut names = Vec::new();
     for line in prose.lines() {
         if let Some(captures) = heading.captures(line) {
@@ -174,10 +178,22 @@ fn scenario_titles(prose: &str, id: &str) -> Result<Vec<String>> {
                 "Use distinct scenario titles in {id} — {name}"
             );
             names.push(name.to_owned());
+            current = names.last().cloned();
+        } else if section.is_match(line) {
+            current = None;
+        } else if let Some(title) = current.as_deref()
+            && let Some(parts) = field.captures(line)
+            && !parts[2].trim().is_empty()
+        {
+            notes[title][parts[1].to_ascii_lowercase()] = json!(parts[2].trim());
         }
     }
     sort_js(&mut names);
-    Ok(names)
+    Ok((names, notes))
+}
+
+fn scenario_titles(prose: &str, id: &str) -> Result<Vec<String>> {
+    Ok(parse_scenarios(prose, id)?.0)
 }
 
 fn link_path(prefix: &str, url: &str, file: &str) -> Result<String> {
@@ -530,22 +546,31 @@ fn export_graph(root: &Path, id: &str, graph: &Graph, report: bool) -> Result<Va
     )
 }
 
-pub(crate) fn scenarios(root: &Path, id: &str) -> Result<Vec<String>> {
+fn proposal_prose(root: &Path, id: &str) -> Result<String> {
     let path = identity(id)?;
     if directory(root, &path, false)?.is_none() {
-        return Ok(vec![]);
+        return Ok(String::new());
     }
     let file = root.join(path).join("proposal.md");
     let Some(meta) = stat(&file)? else {
-        return Ok(vec![]);
+        return Ok(String::new());
     };
     ensure!(
         meta.is_file() && single_link(&meta) && meta.len() <= 262144,
         "Expected a local proposal at {}",
         file.display()
     );
-    scenario_titles(&markdown_prose(&read_utf8(&file)?), id)
+    Ok(markdown_prose(&read_utf8(&file)?))
 }
+
+pub(crate) fn scenarios(root: &Path, id: &str) -> Result<Vec<String>> {
+    scenario_titles(&proposal_prose(root, id)?, id)
+}
+
+pub(crate) fn scenario_notes(root: &Path, id: &str) -> Result<Value> {
+    Ok(parse_scenarios(&proposal_prose(root, id)?, id)?.1)
+}
+
 pub(crate) fn approve(root: &Path, s: &mut Value) -> Result<Option<Value>> {
     let stage = s["stage"].as_str().context("Missing stage")?;
     if s["route"] == "research"

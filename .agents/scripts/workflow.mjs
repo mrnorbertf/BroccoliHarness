@@ -10,7 +10,7 @@ import { observe, preview, qaHandoff, recover } from "./qa.mjs";
 import { admit, checkQueuedEvent, withdraw } from "./capacity.mjs";
 import { adapt, clientEvent, handoff, withWriter } from "./adaptive-runtime.mjs";
 import { cleanupTree, createTree, sweepTrees, taskDirectory } from "./task-worktree.mjs";
-import { planFor, implementationBaseline, inheritedPaths } from "./verification-plan.mjs";
+import { planFor, implementationPlan, implementationBaseline, inheritedPaths } from "./verification-plan.mjs";
 import { readScenarios } from "./scenario-evidence.mjs";
 import { quickCheck, verifyTask } from "./verification.mjs";
 import { spawnSync } from "node:child_process";
@@ -287,6 +287,7 @@ function run([action, id, ...args], ticket, batch) {
 			return passed;
 		});
 	}
+	const details = new Map();
 	const closed = state.status === "done";
 	const missingTree = state.worktree && !existsSync(".work/trees/" + id);
 	const replaceTree = (action === "back" && missingTree) || (reopen && !state.worktree);
@@ -486,7 +487,7 @@ function run([action, id, ...args], ticket, batch) {
 			}
 			checkAssignments(state, sha);
 			if (state.scenarios && ["requirements", "design", "implement"].includes(stage)) {
-				const names = readScenarios(cwd, id);
+				const names = readScenarios(cwd, id, details);
 				const approval = state.route === "feature" ? "requirements" : "design";
 				ensure(stage === approval || !state.scenarios.length ||
 					JSON.stringify(names) === JSON.stringify(state.scenarios),
@@ -575,7 +576,7 @@ function run([action, id, ...args], ticket, batch) {
 				preserveChecks(state.adoptionBaseline, readAdoption(directory));
 			if ((start || restart) && state.workflow) ensure(resolveExtensions(directory).digest === state.extensionDigest,
 				"Commit workflow extensions before starting an isolated task");
-			if (start && compactSolo(state, stages)) state.scenarios = readScenarios(directory, id);
+			if (start && compactSolo(state, stages)) state.scenarios = readScenarios(directory, id, details);
 			if (start && !state.scope?.includes("ui")) state.uiBaseline = inDirectory(directory, uiRevision);
 			sha = revision(directory);
 			if (start || rollback) {
@@ -585,6 +586,13 @@ function run([action, id, ...args], ticket, batch) {
 					state.implementationBaseline = implementationBaseline(directory, state.verificationBase);
 				else delete state.implementationBaseline;
 			}
+		}
+		if (state.route !== "research" && state.stage === "implement" && (start || action === "pass")) {
+			state.verificationPlan = implementationPlan(state, start ? taskDirectory(state, true) : cwd, details);
+		} else if (action === "pass" && stage === "implement" && state.verificationPlan && state.scenarios?.length) {
+			// A compact task can acquire its first proposal during implementation.
+			if (state.verificationPlan.criteria?.[0]?.check === "Project checks")
+				state.verificationPlan.criteria = implementationPlan(state, cwd, details).criteria;
 		}
 		if (["back", "block", "reclassify", "replan"].includes(action)) delete state.focused;
 		state.status = status;

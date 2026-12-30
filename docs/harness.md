@@ -218,6 +218,23 @@ For a separate source index, qualify the allowed paths, tool version, revision a
 
 Start a separate research task with `pnpm workflow start compare-retry research "Compare recovery after a lost connection" --scope search,analogs`. Use `pnpm workflow skills collect search,analogs` to preview installed skills. With the recommended bundle, Agent Reach guides source discovery. REA guides comparison of product behavior and authorized artifacts. The workflow selects instructions and leaves external tools, accounts and browser sessions unchanged. Record source links, versions, direct observations and gaps in the findings.
 
+## Verification plan
+
+On entry to implementation, inspect `verificationPlan` with `pnpm workflow status ID`. Each approved proposal scenario maps to its test title, starting fixture and expected evidence. Give reviewers concrete inputs and an observable result in the proposal.
+
+```markdown
+### Scenario: Recover a saved book
+
+- Fixture: One saved book and a lost response to the first request.
+- Evidence: After retry and reload the library contains one copy.
+```
+
+These optional bullets describe test setup and expected observations. Keep private data out of them. Without bullets, the plan assumes an isolated checkout and a passing named test. Tasks without named scenarios start with the task goal and project checks. A first proposal added during implementation supplies named criteria on the implementation pass.
+
+Adaptive file hints forecast the initial groups. Without reliable hints expect full CI. Each verification attempt compares the selected groups with the forecast and records additions, removals and the selection reason under `checkChanges`. Read them in `pnpm workflow report ID`. For example, a web and backend forecast can drop the Rust group when the final diff touches only the web client. A full run supersedes separate groups. Criteria remain in force even when the diff shrinks.
+
+The forecast never supplies pass evidence or changes which checks run. Checkpoints created before planning can still verify without a forecast. Revisit the approval stage to change agreed scenarios.
+
 ## Scenario evidence
 
 For a small change, put the task ID in the ordinary test title, for example `[add-task] Reject blank titles`. The agent can do this while writing the test. Run the usual `pnpm workflow verify add-task "Checked blank titles"`. No additional command, manifest or backlog fields are needed.

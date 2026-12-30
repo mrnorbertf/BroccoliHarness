@@ -94,6 +94,42 @@ export function selectChecks(project, files) {
 	return { level: "focused", reason: "Changed areas — " + selected.join(", "), groups: selected };
 }
 
+// This forecast is descriptive only. Actual gates always come from planFor.
+export function implementationPlan(state, cwd, details) {
+	const id = state.change;
+	const fixture = "Isolated task checkout";
+	const criteria = state.scenarios?.length ? state.scenarios.map(criterion => ({
+		criterion, check: "[" + id + "] " + criterion, fixture, evidence: "Passing scenario result",
+		...details.get(criterion),
+	})) : [{ criterion: state.goal || id, check: "Project checks", fixture, evidence: "Passing verification result" }];
+	let project = "product";
+	try {
+		if (JSON.parse(readFileSync(join(cwd, "package.json"), "utf8")).name === "broccoli-harness")
+			project = "harness";
+	} catch { /* No package metadata in a new project. */ }
+	let forecast = selectChecks(project, state.adaptive?.inputs?.files);
+	if (state.legacyRecheck) forecast = full("Fresh verification of an existing historical outcome");
+	else if (state.workflow) forecast = full("Workflow extension requires full verification");
+	else if (state.recovery) forecast = full("Recovery requires isolated full CI");
+	else if (state.roles?.includes("release") || /^release(?:-|$)/.test(id))
+		forecast = full("Explicit full or release verification");
+	else if (state.adaptive && state.inheritedPaths === null)
+		forecast = full("Unavailable initial workspace comparison");
+	else if (state.scope?.some(scope => ["api", "mcp", "ai"].includes(scope)))
+		forecast = full("Contract or product agent scope");
+	return { criteria, groups: forecast.level === "full" ? ["full"] : forecast.groups, reason: forecast.reason };
+}
+
+export function checkChanges(forecast, plan) {
+	const selected = plan.level === "full" ? ["full"] : plan.groups;
+	return {
+		selected,
+		added: selected.filter(group => !forecast.groups.includes(group)),
+		removed: forecast.groups.filter(group => !selected.includes(group)),
+		reason: plan.reason,
+	};
+}
+
 const implementationScopes = new Set(["backend", "api", "async", "web", "vite", "ui", "e2e", "ai", "mcp"]);
 
 function implementationFiles(comparison) {

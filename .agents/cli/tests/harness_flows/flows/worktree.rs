@@ -284,3 +284,90 @@ fn dirty_acceptance_does_not_unblock_dependents_even_when_its_head_is_integrated
     );
     pending_prerequisite(&f);
 }
+
+#[test]
+fn verification_plan_survives_the_worktree_lifecycle_in_both_runners() {
+    use serde_json::json;
+
+    for rollback in [false, true] {
+        let f = fixture();
+        let run = |args: &[&str]| {
+            if rollback {
+                checked(
+                    Command::new("node")
+                        .arg(common::repo().join(".agents/scripts/workflow.mjs"))
+                        .current_dir(&f.root)
+                        .args(args),
+                    0,
+                )
+            } else {
+                f.run(args)
+            }
+        };
+        run(&["start", "books", "bugfix", "Keep saved books"]);
+        let target = tree(&f, "books");
+        common::put(
+            &target,
+            "changes/books/proposal.md",
+            "\
+## Goal
+Keep saved books.
+## Why
+Readers should be able to reopen their library.
+## Approach
+Exercise saving and reopening.
+### Scenario: Save
+- Fixture: Empty library
+- Evidence: One book appears
+### Scenario: Reopen
+- Fixture: Saved library
+- Evidence: One book remains
+",
+        );
+        common::put(
+            &target,
+            "changes/books/design.md",
+            "[Proposal](proposal.md)\nPersist each book once.\n",
+        );
+        run(&["pass", "books", "Diagnosed loss"]);
+        run(&["pass", "books", "Approve both cases"]);
+        let before = common::state(&f.root, "books");
+        assert_eq!(before["stage"], "implement");
+        let plan = &before["verificationPlan"];
+        assert_eq!(
+            plan["criteria"],
+            json!([
+                {"criterion":"Reopen","check":"[books] Reopen","fixture":"Saved library","evidence":"One book remains"},
+                {"criterion":"Save","check":"[books] Save","fixture":"Empty library","evidence":"One book appears"}
+            ]),
+            "rollback={rollback}"
+        );
+        assert_eq!(plan["groups"], json!(["full"]));
+        assert!(!plan["reason"].as_str().unwrap().is_empty());
+
+        super::title_command(
+            &target,
+            r#"
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+const books = () => JSON.parse(readFileSync("books.json", "utf8"));
+test("[books] Save", () => assert.equal(books().length, 1));
+test("[books] Reopen", () => assert.deepEqual(books(), ["Dune"]));
+"#,
+        );
+        common::put(&target, "books.json", r#"["Dune"]"#);
+        run(&["pass", "books", "Added both checks"]);
+        run(&["verify", "books", "Run both cases", "--full"]);
+        let after = common::state(&f.root, "books");
+        assert_eq!(after["stage"], "deliver");
+        assert_eq!(after["verificationPlan"], *plan);
+        let event = after["history"].as_array().unwrap().last().unwrap();
+        let delta = &event["checkChanges"];
+        assert_eq!(delta["selected"], json!(["full"]));
+        assert_eq!(delta["added"], json!([]));
+        assert_eq!(delta["removed"], json!([]));
+        assert_eq!(delta["reason"], event["verification"]["reason"]);
+        assert_eq!(event["scenarios"].as_array().unwrap().len(), 2);
+    }
+}

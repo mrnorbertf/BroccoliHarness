@@ -660,7 +660,13 @@ pub(super) fn transition(
                         || state["scenarios"] == json!(names),
                     "Scenario titles changed. Return to {approval} with workflow back"
                 );
-                state["scenarios"] = json!(names)
+                let late = stage == "implement"
+                    && !names.is_empty()
+                    && list(&state["scenarios"]).is_empty();
+                state["scenarios"] = json!(names);
+                if late && state["verificationPlan"].is_object() {
+                    crate::verification::refresh_plan_criteria(&mut state, &root)?;
+                }
             }
             if let Some(graph) = crate::artifacts::approve(&root, &mut state)? {
                 row["graph"] = graph
@@ -854,6 +860,10 @@ pub(super) fn transition(
     };
     state["status"] = json!(status);
     let current = state["stage"].as_str().context("Missing stage")?.to_owned();
+    if state["route"] != "research" && current == "implement" && (start || action == "pass") {
+        let directory = revision::task_dir(&state, true)?;
+        crate::verification::prepare_plan(&mut state, &directory)?;
+    }
     let guide = if blocked {
         result.clone()
     } else if done {

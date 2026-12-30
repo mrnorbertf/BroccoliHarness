@@ -131,6 +131,18 @@ export function writeReport(state) {
 		for (const reason of [...(recommendation.reasons ?? []), ...(deviations ?? [])]) lines.push("- " + plain(reason));
 		lines.push("");
 	}
+	const plan = state.verificationPlan;
+	if (Array.isArray(plan?.criteria)) {
+		lines.push("## Verification plan", "",
+			"**Planned groups** — " + plain(plan.groups?.join(", ")), "",
+			"**Planning reason** — " + plain(plan.reason), "");
+		for (const row of plan.criteria)
+			lines.push("- **Criterion** — " + plain(row.criterion),
+				"  - Check — " + plain(row.check),
+				"  - Fixture — " + plain(row.fixture),
+				"  - Expected evidence — " + plain(row.evidence));
+		lines.push("");
+	}
 	lines.push(...usageReport(state.history, plain));
 	lines.push("## Agent and stage results", "");
 	for (const event of state.history) {
@@ -162,6 +174,18 @@ export function writeReport(state) {
 		lines.push("**Run** — " + purpose +
 			(event.sharedFrom ? " · shared CI from " + plain(event.sharedFrom) : "") +
 			(index < attempts.length - 1 ? " · historical" : ""), "");
+		const changes = event.checkChanges;
+		if (Array.isArray(changes?.selected)) {
+			for (const [key, label] of [
+				["selected", "Selected groups"],
+				["added", "Added to selection"],
+				["removed", "No longer selected separately"],
+			]) {
+				if (changes[key]?.length)
+					lines.push("**" + label + "** — " + plain(changes[key].join(", ")), "");
+			}
+			lines.push("**Selection reason** — " + plain(changes.reason), "");
+		}
 		if (event.failedExpectations)
 			lines.push("**Failed checks** — " + plain(event.failedExpectations.failures.join(", ")) +
 				" · " + plain(event.failedExpectations.detail), "");
