@@ -239,7 +239,7 @@ function manifestAt(root, path) {
 }
 
 function evidencePreflight(root, pkg, inputs, plan, id) {
-	if (!Array.isArray(plan.scenarios) || !/^[a-z][a-z0-9-]{0,62}$/.test(id ?? "") ||
+	if (!Array.isArray(plan?.scenarios) || !/^[a-z][a-z0-9-]{0,62}$/.test(id ?? "") ||
 		plan.project !== "product" || standardProject(pkg) !== "product") return;
 	const files = new Set(inputs);
 	const packages = new Map([[".", pkg]]);
