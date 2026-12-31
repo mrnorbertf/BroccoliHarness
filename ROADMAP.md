@@ -10,7 +10,6 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Next
 
-- `verification-feedback` Link each failed attempt to its recovery and classify product, test, environment, timing, evidence, planning and scope issues. Keep uncertain causes explicit. Report elapsed time and retry cost per accepted result without double-counting parallel or reused checks. Turn recurring causes into reviewable regression cases.
 - `repeat-product-outcomes` (after product-outcomes) P1. Balance repetitions across modes and cover more task sizes. Measure accepted outcomes, defects, false rejections and developer interventions alongside cost, elapsed time and effort.
 - `knowledge-ablation` (after repeat-product-outcomes) P1. Compare plain Codex, project knowledge alone through skills, guides and references, project knowledge plus workflow stages, and the full Harness under the same independent acceptance criteria.
 - `longitudinal-outcomes` (after repeat-product-outcomes, knowledge-ablation) P1. Run 10–20 related changes in each isolated comparison arm. Measure how earlier work affects later changes, regressions and the cost of follow-up work.
@@ -30,6 +29,7 @@ Keep personal notes and backlog items in plain Markdown. A solo developer can pl
 
 ## Done
 
+- `verification-feedback` Link each failed attempt to its recovery and classify product, test, environment, timing, evidence, planning and scope issues. Keep uncertain causes explicit. Report elapsed time and retry cost per accepted result without double-counting parallel or reused checks. Turn recurring causes into reviewable regression cases. · pnpm check:ci ✓ 2026-12-31
 - `async-state-review` Require reviewers to check whether permissions and state are still current after a wait and before applying an effect. Demonstrate detection of a stale settings read and revoked access with deterministic response ordering, plus a passing control. · pnpm check:ci ✓ 2026-12-30
 - `browser-worker-budget` Compare one and two isolated workers on the same revision under cold and warm conditions. Measure elapsed time, CPU, peak memory, retries and completed scenarios per minute. Keep a serial fallback and reject configurations that leak state or increase flaky failures. · pnpm check:ci ✓ 2026-12-30
 - `research-ui-rendering` Research `measure-ui-rendering` · On the starter, eight sequential views took 1.53 s with fresh Playwright contexts on one browser vs 2.71 s with separate Chromium launches. Move markup checks earlier and retain browser checks for overflow, fonts, focus and recovery. · Findings 2026-12-30
