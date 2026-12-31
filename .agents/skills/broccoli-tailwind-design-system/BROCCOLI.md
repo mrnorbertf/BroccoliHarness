@@ -4,7 +4,7 @@ Apply the current project rules and approved scope. Read the original SKILL.md a
 
 # Tailwind tokens
 
-Use for every UI task, including harness tools. Read DESIGN.md, `apps/web/src/style.css`, and nearby components. For the monitor, read [its design guide](../../dashboard/DESIGN.md) and `.agents/dashboard/src/dashboard.css`. Locate semantic color, sizing, typography, and focus tokens. Define states and find which Base UI provides.
+Use for every UI task, including harness tools. Read DESIGN.md, `apps/web/src/style.css`, and nearby components. For the monitor, read its design guide and `.agents/dashboard/src/dashboard.css`. Locate semantic color, sizing, typography, and focus tokens. Define states and find which Base UI provides.
 
 - Extend Tailwind 4 with CSS `@theme`. Reuse tokens. Give each new shared token a clear role in all supported themes.
 - Let Base UI handle interaction. Style real primitive states. Map variants to complete class strings so Tailwind can detect them.

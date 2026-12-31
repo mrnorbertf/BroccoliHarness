@@ -23,7 +23,7 @@ Keep research read-only. Use public queries without workspace or personal data. 
 
 ## Report the findings
 
-Return a brief answer with dated source links, a statement of coverage, and unresolved questions. Cite the original source where available. To compare product candidates, pass the shortlist and evidence to [broccoli-rea](../broccoli-rea/SKILL.md).
+Return a brief answer with dated source links, a statement of coverage, and unresolved questions. Cite the original source where available. To compare product candidates, pass the shortlist and evidence to broccoli-rea (optional broccoli-rea).
 
 Installation, account linking, updates and removal are separate operations. Consult the pinned upstream instructions for an explicit operator request.
 

@@ -12,3 +12,5 @@ Record `accessibilityAudit` with the control, observed name or state, test metho
 License and attribution are retained in the [source notice](../../licenses/accesslint.md).
 
 [Original entry](https://github.com/AccessLint/skills/blob/d21ef5851de3a36f537aafc0582cdd2092a341a0/plugins/accesslint/skills/accessibility-inspect/SKILL.md)
+
+Resolve relocated resources through manifest.json links, keyed by source file and original target. Local paths start at this package root. Remote links are optional references.

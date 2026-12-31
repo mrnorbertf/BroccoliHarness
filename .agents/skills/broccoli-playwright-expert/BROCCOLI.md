@@ -4,7 +4,7 @@ Apply the current project rules and approved scope. Read the original SKILL.md a
 
 # Playwright acceptance
 
-Choose the [browser mode](../../CONTEXT.md#agent-browser). Default to headless Chromium and the Playwright Test `page` fixture. Use separate `browser.newContext()` sessions and close them in `finally`.
+Choose the browser mode. Default to headless Chromium and the Playwright Test `page` fixture. Use separate `browser.newContext()` sessions and close them in `finally`.
 
 Read `playwright.config.ts` and the closest `e2e/` test. The starter launches Vite and Axum on 5173 and 3100. Free those ports without stopping unrelated processes.
 
@@ -15,7 +15,7 @@ Read `playwright.config.ts` and the closest `e2e/` test. The starter launches Vi
 
 Run `pnpm exec playwright test e2e/health.spec.ts` or the changed test from the product root. Use `--trace on` to diagnose. Keep private traces out of reports. Record steps, results, commands, and which requests were stubbed or real.
 
-For the [workflow report](../../../docs/harness.md#workflow-reports), call `captureStep` from the generated `e2e/evidence.ts` after each material assertion on a synthetic page. Use an ordered, unique key per scenario, viewport and step. Record the action, expected outcome and observation, including whether the service was simulated. Check the rendered PNGs before handoff.
+For the workflow report, call `captureStep` from the generated `e2e/evidence.ts` after each material assertion on a synthetic page. Use an ordered, unique key per scenario, viewport and step. Record the action, expected outcome and observation, including whether the service was simulated. Check the rendered PNGs before handoff.
 
 
 License and attribution are retained in the [source notice](../../licenses/Jeffallan.md).

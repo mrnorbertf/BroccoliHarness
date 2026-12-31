@@ -155,6 +155,12 @@ export async function manage(source, root, action, options) {
 	const version = JSON.parse(read(source,"package.json")).version;
 	const prior = installed(root);
 	const generated = local(root,manifestPath);
+	const imports = [];
+	for (const [path,body] of options.designSources ?? []) {
+		const before = local(root,path);
+		if (before && !before.equals(Buffer.from(body))) conflict(path);
+		if (!before) imports.push({path,old:before,body});
+	}
 	if (generated && prior) throw Error("Conflicting Broccoli inventories");
 	if (generated) {
 		if (options.engine === false) throw Error("Generated applications use workflow scripts. Use create --no-engine for a standalone starter.");
@@ -169,7 +175,10 @@ export async function manage(source, root, action, options) {
 			checkIdle(root);
 			save(root,[...changes,{path:manifestPath,old:generated}],"Remove generated workflow files",options.dryRun);
 			console.log("Application sources, scripts, CI and project notes retained. Review references to removed workflow files.");
-		} else console.log("Generated project · Broccoli " + state.version);
+		} else {
+			if (options.designSources?.size) save(root,imports,"Import design sources",options.dryRun);
+			console.log("Generated project · Broccoli " + state.version);
+		}
 		return;
 	}
 	if (!prior && action !== "init") throw Error("Broccoli is not installed. Run broccoli init");
@@ -189,11 +198,7 @@ export async function manage(source, root, action, options) {
 		if (body === undefined ? before !== undefined : !before?.equals(Buffer.from(body)))
 			changes.push({path, old:before, body});
 	};
-	for (const [path,body] of options.designSources ?? []) {
-		const before = local(root,path);
-		if (before && !before.equals(Buffer.from(body))) conflict(path);
-		queue(path,before,body);
-	}
+	if (!prior) changes.push(...imports);
 	if (old) {
 		if (version.localeCompare(old.version, "en", {numeric:true}) < 0 && action === "update") throw Error("Refusing downgrade");
 		for (const [path,hash] of Object.entries(old.files)) {
@@ -274,6 +279,7 @@ export async function manage(source, root, action, options) {
 	queue(inventory,prior?.raw,removing ? undefined : serialize({format:1,version,...config,roadmap,files:hashes,blocks,seeded}));
 	if (action === "doctor" || (old && action === "init")) {
 		if (changes.length) throw Error("Installed version differs. Run broccoli update");
+		if (options.designSources?.size) save(root,imports,"Import design sources",options.dryRun);
 		console.log("Installation intact · Broccoli " + old.version);
 	} else save(root,changes,action,options.dryRun,removing || !engine ? undefined : () => {
 		prepareRuntime(source,{...config,roadmap});

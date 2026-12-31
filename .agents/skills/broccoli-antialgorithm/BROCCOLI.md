@@ -4,7 +4,7 @@ Apply the current project rules and approved scope. Read the original SKILL.md a
 
 # Ideas from product details
 
-Use `--scope creative`. For UI, add `ui` and follow the [design system](../broccoli-tailwind-design-system/SKILL.md) and [accessibility guidance](../broccoli-better-accessibility/SKILL.md). Respect format, terminology, brand, and tone. Keep API names, commands, statuses, and familiar actions stable. Skip this skill for precise technical edits and approved designs.
+Use `--scope creative`. For UI, add `ui` and follow the design system (optional broccoli-tailwind-design-system) and accessibility guidance (optional broccoli-better-accessibility). Respect format, terminology, brand, and tone. Keep API names, commands, statuses, and familiar actions stable. Skip this skill for precise technical edits and approved designs.
 
 1. Identify the open choice and one concrete detail from the request, scenario, UI, or data. Name who decides it works, when, and by what sign. State assumptions. Use actual metrics, reviews, and product facts.
 2. Substitute another product name. If the result still fits, find a more specific angle. Use an action or observed outcome in copy. Show the thing changing in a layout. Judge palette changes by what they communicate.
@@ -13,7 +13,7 @@ Use `--scope creative`. For UI, add `ui` and follow the [design system](../brocc
 
 **Example.** A team opens the monitor to find a delay. Use “Which tasks are waiting for input?” when a list answers it. When only one task is visible, show its status and blocker. Keep the action label “Reset filters.”
 
-See [scroll demos](../broccoli-scrolltide/SKILL.md) and [interactive explanations](../broccoli-visualize/SKILL.md).
+See scroll demos (optional broccoli-scrolltide) and interactive explanations (optional broccoli-visualize).
 
 
 License and attribution are retained in the [source notice](../../licenses/mankidev.md).

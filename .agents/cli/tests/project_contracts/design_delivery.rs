@@ -33,6 +33,24 @@ mod skill_design_delivery {
         run(root, &args, 0);
         assert!(read(root, "portrait/apps/web/src/style.css").contains("--primary: #3743ab;"));
         assert!(!read(root, "portrait/apps/web/src/style.css").contains("do-not-load"));
+        let generated = root.join("portrait");
+        let late = generated.join("design-system/sources/owner.md");
+        fs::remove_file(&late).unwrap();
+        run(
+            &generated,
+            &["init", "--yes", "--design-bundle", "../refs", "--dry-run"],
+            0,
+        );
+        assert!(!late.exists());
+        run(
+            &generated,
+            &["init", "--yes", "--design-bundle", "../refs"],
+            0,
+        );
+        assert_eq!(
+            fs::read(&late).unwrap(),
+            fs::read(root.join("refs/owner.md")).unwrap()
+        );
         let adopted = root.join("existing");
         put(&adopted, "DESIGN.md", "Owner decisions");
         let init = [

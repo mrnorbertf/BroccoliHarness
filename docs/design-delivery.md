@@ -15,7 +15,7 @@ broccoli init --design-bundle ../reference --yes
 
 The importer keeps exact copies in design-system/sources. Existing DESIGN.md and modules remain authoritative. An owner can map semantic roles explicitly with roles.json. For example, use `{"primary":"cobalt"}` for a tokens.json containing `{"color":{"cobalt":{"$value":"#244cff"}}}`. Supported roles are primary, primary-foreground, background, foreground, ring, card, border and accent. Only mapped six-digit hex values become declarations. Missing references, invalid mappings or conflicting destination bytes abort the operation. Without a mapping, the starter keeps its default palette. A new starter applies the approved declarations in its theme. An existing project receives design-system/roles.css for review and integration through its own theme entry. Inspect contrast and overrides before approving both themes.
 
-Source copies and the project module are owner files. Update preserves them. To roll back a theme, restore the previous theme entry and remove only the sources introduced by that import. A previously initialized repository can use a new disposable starter to compare an additional direction before merging it manually.
+Source copies and the project module are owner files. Update preserves them. To roll back a theme, restore the previous theme entry and remove only the sources introduced by that import. Repeat init with the bundle to add missing sources on an intact installation. This never rewrites a generated or adopted theme. To compare conflicting sources, use a new disposable starter.
 
 ## Build and reuse the module
 

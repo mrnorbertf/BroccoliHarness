@@ -4,11 +4,11 @@ Apply the current project rules and approved scope. Read the original SKILL.md a
 
 # Compare product analogs
 
-Start with one user goal and define the same action, starting state and success criteria for each candidate. Use [broccoli-agent-reach](../broccoli-agent-reach/SKILL.md) or available public sources to find candidates. Include versions, required setup, and the environment in the comparison.
+Start with one user goal and define the same action, starting state and success criteria for each candidate. Use broccoli-agent-reach (optional broccoli-agent-reach) or available public sources to find candidates. Include versions, required setup, and the environment in the comparison.
 
 ## Collect evidence
 
-1. Read public documentation, release notes, and licensed source. Use repository tools for source questions, and a clean agent browser for public demos. Follow the [browser instructions](../../CONTEXT.md#agent-browser).
+1. Read public documentation, release notes, and licensed source. Use repository tools for source questions, and a clean agent browser for public demos. Follow the browser instructions.
 2. If the answer depends on how a supplied local package is shipped, identify the artifact and confirm the scope of inspection. If an authorized REA server is already connected, check its advertised tool schemas. Start with metadata and a package inventory using the supported artifact inspection tools. Narrow to the relevant manifest or component. Record the version, artifact digest, tool version when available, and evidence location.
 3. Compare relevant observable behavior independently where possible. For example, use public documentation to establish an expected offline state, then test it in an isolated demo of a product you are allowed to run.
 

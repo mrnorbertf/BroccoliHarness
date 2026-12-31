@@ -1,7 +1,7 @@
 {
   "version": 1,
   "files": {
-    "BROCCOLI.md": "84f683c44b472b39d3b48d94ba8f3d70e407131371516c734f652a454482a553",
+    "BROCCOLI.md": "358dbb7e43d4d4061b49a68532323a3bb876c44ca92b71ffe7403a9a4dabdf2b",
     "SKILL.md": "c309dae7396185c286cfa0dd8960110f5b6bd89b00e459ecf4b35db2d24a5cee",
     "agents/openai.yaml": "60cb519058aaaeed586d316af88608289ea6afd9294dfd6b5c59522ca7470da9",
     "references/api-mocking.md": "e4f788c6355a79c9baa21b232f55788cc80620d735d29d43dea62667120fde45",

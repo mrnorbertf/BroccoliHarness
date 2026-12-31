@@ -1,5 +1,17 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { captureStep } from "./evidence";
+
+async function resolvedBackground(element: Locator, token: "--card" | "--primary") {
+  return element.evaluate((anchor, variable) => {
+    const probe = document.createElement("span");
+    probe.hidden = true;
+    probe.style.backgroundColor = `var(${variable})`;
+    anchor.append(probe);
+    const background = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return background;
+  }, token);
+}
 
 test("[skill-design-delivery] Design module", async ({ page }) => {
   await page.goto("/");
@@ -8,12 +20,19 @@ test("[skill-design-delivery] Design module", async ({ page }) => {
   const title = page.getByRole("heading", { name: "The last train" });
   const preview = page.getByRole("article", { name: "The last train" });
   const action = page.getByRole("button", { name: "Add scene" });
+  const paper = page.getByRole("button", { name: "Paper" });
+  const dusk = page.getByRole("button", { name: "Dusk" });
+  await expect(paper).toHaveAttribute("aria-pressed", "true");
+  await expect(dusk).toHaveAttribute("aria-pressed", "false");
   await expect(title).toBeVisible();
-  await expect(preview).toHaveCSS("background-color", "rgb(255, 255, 255)");
-  const paperAction = await action.evaluate(el => getComputedStyle(el).backgroundColor);
-  await page.getByRole("button", { name: "Dusk" }).press("Enter");
-  await expect(preview).toHaveCSS("background-color", "rgb(34, 41, 37)");
-  await expect(action).not.toHaveCSS("background-color", paperAction);
+  await expect(preview).toHaveCSS("background-color", await resolvedBackground(preview, "--card"));
+  await expect(action).toHaveCSS("background-color", await resolvedBackground(action, "--primary"));
+
+  await dusk.press("Enter");
+  await expect(paper).toHaveAttribute("aria-pressed", "false");
+  await expect(dusk).toHaveAttribute("aria-pressed", "true");
+  await expect(preview).toHaveCSS("background-color", await resolvedBackground(preview, "--card"));
+  await expect(action).toHaveCSS("background-color", await resolvedBackground(action, "--primary"));
   await expect(title).toBeVisible();
   await expect(page.getByText("A letter on the platform")).toBeVisible();
   await captureStep(page, "design-module-dusk", "Switch from Paper to Dusk",

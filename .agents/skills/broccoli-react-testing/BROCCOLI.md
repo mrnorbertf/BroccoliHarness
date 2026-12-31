@@ -21,3 +21,5 @@ Run `pnpm --filter web check` and relevant Playwright tests. Report stubbed and 
 License and attribution are retained in the [source notice](../../licenses/affaan-m.md).
 
 [Original entry](https://github.com/affaan-m/ECC/blob/555c441111f6f208982c5f46f8e2c6805e9f91fa/skills/react-testing/SKILL.md)
+
+Resolve relocated resources through manifest.json links, keyed by source file and original target. Local paths start at this package root. Remote links are optional references.

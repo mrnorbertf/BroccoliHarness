@@ -79,7 +79,7 @@ skills:
     path: skills/react-best-practices
     tree: a77b7afc12ff3069c9742c7e821e03657c1ebd39
     sha256: 0d00155e1626c715a89a7d006f46b388df2bbe955cf46f67ca05dce49babeec5
-    package: 711f46387f2c09901e5f9e695792c18be331dbafe7f3e74a6bfdb9f75320d9dc
+    package: ca2da7432e524a0f34e103a69ec2a40f3ead745b671c94229c7c386396265d65
     license: MIT
     notice: vercel-labs.md
     scopes: [web]
@@ -91,7 +91,7 @@ skills:
     path: plugins/frontend-mobile-development/skills/tailwind-design-system
     tree: 9bafb7de1588c90d88f224950b098731973a8254
     sha256: b6577edb7b7f71a6954f68b80c7eea1748ccdf31862759f864bce558fb2bcf83
-    package: 1c8a4a97ca09ec103cd7f8278958761bdc89c1a750fcd39a4a22d681497c0d0b
+    package: 5fe96ed15bad69d8c28186a03468b3ab5ae752d11b243ceec9952cb274590301
     license: MIT
     notice: wshobson.md
     scopes: [ui]
@@ -127,7 +127,7 @@ skills:
     path: skills/react-testing
     tree: 36ad005d734fe78115e1969a4e8c2ff973b0a96c
     sha256: 51c18b4e28285bb876ef469e47c6f53108b5a9f900950a60e897c3c24826a65e
-    package: 5c9007ba3356e0b0e2db8c28a568ada461e35fcac81075e4f9c6afdef098325e
+    package: e7e0b96304e04518a0730d9b955691d01cdedb0764d0d5ddd0e3e6995af15fe5
     license: MIT
     notice: affaan-m.md
     scopes: [web, ui]
@@ -139,7 +139,7 @@ skills:
     path: plugin/skills/playwright-expert
     tree: 7a3933799b6a3151aa7e8cc5f92495faca36ed99
     sha256: c309dae7396185c286cfa0dd8960110f5b6bd89b00e459ecf4b35db2d24a5cee
-    package: e81a83bfe1a6047053b4cd275b3f5cc081ede8c3318f2614b93344f43bfe00ae
+    package: 19ca7a767fb0d6c08b3bce77b0f2fcfdbcbf7c3c03a8e4b5609e92e021d839f6
     license: MIT
     notice: Jeffallan.md
     scopes: [ui, e2e]
@@ -151,7 +151,7 @@ skills:
     path: .
     tree: 8512782759f3a515d05295127cf4979fdafa04aa
     sha256: 32551777372feaea199b6de484dbab9fc72755f8abb8aac33b372f148a2c35b1
-    package: f392cf9d3448a9302a0c0c23b047620060b06bd8247d2cc1e83ef828f56d1245
+    package: b6ed23588544218239711d8e1749d58250c0c77fbd04253c322d30a716807774
     license: MIT
     notice: mankidev.md
     scopes: [creative]
@@ -163,7 +163,7 @@ skills:
     path: skills/scrolltide-ai-studio
     tree: 66198feccf4b11855d42371179ff4589165642b7
     sha256: 21318d49bdde15d5f5ff601c7e6ca5c2d74e294865fcc62a4d4378edb6daad10
-    package: 75c5d5d0a6c981a2c1e11db2c2b50c038e11ac22036dd45bda40542b38cc6b4c
+    package: a5a7208d3fa3b3cfd3c5343fe255e7480eeecbef332bb4e35a037c785bda7bdb
     license: MIT
     notice: scrolltide.md
     scopes: [landing]
@@ -175,7 +175,7 @@ skills:
     path: .
     tree: e63b9a84a6e892cdcccb3fdac06030b7f0310bc6
     sha256: a37126a80349b52ccf2163d09dc9639b3882f4dc27bd0e78f4df571f88033a07
-    package: fe982fb2235176c2f6f9402a5b3be08690d38aa9dc86fad41e505b09f59c8a3e
+    package: ff5bb5668e8b22a0f59b5a3a9f496c89036c5e85e43cd04282d4bc4a5ac48477
     license: MIT
     notice: Aaryan1524.md
     scopes: [visualize, ui]
@@ -187,7 +187,7 @@ skills:
     path: agent_reach/skill
     tree: f3f8bb1134b8d906128e6f60aa2f49b496d0d96b
     sha256: c1ca4791098e4c4f93006639ef10aa5c4180e1b143229baf598a1b8ad1b0c794
-    package: 23fcf84a9f56b2bd6631ccac553e5c5e1046b11c9c018fd299078d1f1d19b6a7
+    package: be1e4768c93fbaa7a57c7ed71b3187f1c48356e083b7a67091616f938255cbce
     license: MIT
     notice: Panniantong.md
     scopes: [search]
@@ -199,7 +199,7 @@ skills:
     path: .agents/skills/reverse-engineer-anything
     tree: 999f52a9ac61039c26c47419320196630a4a3f38
     sha256: c1fa2280856f1fe61c3b2c06069b1073fa7567b052c94694141eefba711b8aa6
-    package: 573825a86afca5c7ad178b789454cd402476f0e82afab1bdead415225dacc3b2
+    package: efbaa80e9204dc09c66f5986b4b08d73540cdace239a53fe3e7c8c53b0be2879
     license: MIT
     notice: morluto.md
     scopes: [analogs]
@@ -259,7 +259,7 @@ skills:
     path: plugins/accesslint/skills/accessibility-inspect
     tree: 7398de31e7816aeffae0e284181f188855d42dcb
     sha256: 3a3ac56289191371509130a83f3b86152174c8464ad2464e0d9b49c7d2e86b94
-    package: be31542dc2dcb4c471a7997ba582c23e41508e9ffcdbbc1d903cfdb36a9317cb
+    package: c4b30ac2eb55026b6e5a53ea7595bd65e3ecdc0d0570d68ead39a18d224248da
     license: MIT
     notice: accesslint.md
     scopes: [ui]

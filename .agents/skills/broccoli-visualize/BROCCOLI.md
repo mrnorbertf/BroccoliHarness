@@ -6,7 +6,7 @@ Apply the current project rules and approved scope. Read the original SKILL.md a
 
 # Show cause and effect
 
-Start with a reader question and an observable answer. Use the simplest format that works, including a static diagram with caption. `--scope visualize` includes `ui`. Apply the [design system](../broccoli-tailwind-design-system/SKILL.md) and [accessibility guidance](../broccoli-better-accessibility/SKILL.md).
+Start with a reader question and an observable answer. Use the simplest format that works, including a static diagram with caption. `--scope visualize` includes `ui`. Apply the design system (optional broccoli-tailwind-design-system) and accessibility guidance (optional broccoli-better-accessibility).
 
 ## Interface mechanics
 
@@ -25,13 +25,15 @@ In docs, link each step to its operation. On landing pages, keep the main action
 2. Define normal, boundary, and failure outcomes. Put calculations in one pure function. Derive the diagram, values, and explanation from its result across both modes. Use local data and project components. Leave production state untouched.
 3. Add adjacent text or a table that describes the sequence. With reduced motion, show each final state immediately. Label controls and announce results without moving focus.
 
-**Example.** In a [monitor demo](../../dashboard/DESIGN.md), simulate going offline. While the server task becomes blocked, show the last snapshot and “Offline.” On recovery show the blocker. Use Base UI RadioGroup for connection and Button for reset. Use `leaf`, `paper`, and `focus`.
+**Example.** In a monitor demo, simulate going offline. While the server task becomes blocked, show the last snapshot and “Offline.” On recovery show the blocker. Use Base UI RadioGroup for connection and Button for reset. Use `leaf`, `paper`, and `focus`.
 
 ## Verification
 
-Test scenarios per [React testing](../broccoli-react-testing/SKILL.md). With [isolated Chromium](../../CONTEXT.md#agent-browser), use keyboard at 390 and 1440 px to change an input, trigger failure, recover, and reset. Compare diagram and text with normal and reduced motion. Report `--ds` evidence, model limits, and untested states.
+Test scenarios per React testing (optional broccoli-react-testing). With isolated Chromium, use keyboard at 390 and 1440 px to change an input, trigger failure, recover, and reset. Compare diagram and text with normal and reduced motion. Report `--ds` evidence, model limits, and untested states.
 
 
 License and attribution are retained in the [source notice](../../licenses/Aaryan1524.md).
 
 [Original entry](https://github.com/Aaryan1524/Visualize/blob/b4811cfd3c1b7ebb3907979a22be6879c86052d2/SKILL.md)
+
+Resolve relocated resources through manifest.json links, keyed by source file and original target. Local paths start at this package root. Remote links are optional references.

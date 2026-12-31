@@ -17,3 +17,5 @@ Repeat on the same data. Report request count, timing or size, and loading, fail
 License and attribution are retained in the [source notice](../../licenses/vercel-labs.md).
 
 [Original entry](https://github.com/vercel-labs/agent-skills/blob/18e8440f8e9eebe072fe1617bf19af957e942a97/skills/react-best-practices/SKILL.md)
+
+Resolve relocated resources through manifest.json links, keyed by source file and original target. Local paths start at this package root. Remote links are optional references.

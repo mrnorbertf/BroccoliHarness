@@ -6,13 +6,13 @@ Apply the current project rules and approved scope. Read the original SKILL.md a
 
 # Scroll demonstration
 
-`--scope landing` includes `ui`. Read the page's DESIGN.md, [tokens and components](../broccoli-tailwind-design-system/SKILL.md), and [accessibility guidance](../broccoli-better-accessibility/SKILL.md). Report Base UI components, tokens, states, and focus order for `--ds`.
+`--scope landing` includes `ui`. Read the page's DESIGN.md, tokens and components (optional broccoli-tailwind-design-system), and accessibility guidance (optional broccoli-better-accessibility). Report Base UI components, tokens, states, and focus order for `--ds`.
 
 ## Scenario
 
 Name the audience, first action, and one change motion will explain. Describe the opening, transition, and result. Use a still if it conveys the same message.
 
-A [task monitor](../../dashboard/DESIGN.md) landing could show a route, advance to verification, and reveal a blocker beside that stage. Use `paper`, `leaf`, and `focus`. Indicate blockage with an icon and text. Keep the monitor link available from the start and its live status visible without scrolling.
+A task monitor landing could show a route, advance to verification, and reveal a blocker beside that stage. Use `paper`, `leaf`, and `focus`. Indicate blockage with an icon and text. Keep the monitor link available from the start and its live status visible without scrolling.
 
 ## Implementation
 
@@ -22,7 +22,7 @@ A [task monitor](../../dashboard/DESIGN.md) landing could show a route, advance 
 
 ## Verification
 
-Use [isolated headless Chromium](../../CONTEXT.md#agent-browser) in project Playwright at 390 and 1440 px with normal and reduced motion.
+Use isolated headless Chromium in project Playwright at 390 and 1440 px with normal and reduced motion.
 
 - Capture 0, 25, 50, 75, and 100% scroll. For brief scenes check their exact start, transition, and end. Check clipping, overflow, empty space, and unpinning.
 - Test Tab, Shift+Tab, Page Down, and Page Up. Verify visible focus and single activation with Enter. Test reverse scroll, media failure, and recovery.

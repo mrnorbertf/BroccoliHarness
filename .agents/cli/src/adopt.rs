@@ -743,6 +743,17 @@ fn manage(source: &Path, root: &Path, action: &str, options: &Options) -> Result
         generated.is_none() || prior.is_none(),
         "Conflicting Broccoli inventories"
     );
+    let mut imports = Vec::new();
+    if let Some(dir) = &options.design_bundle {
+        for (path, text) in crate::design_bundle::sources(dir)? {
+            let before = local(root, &path)?;
+            ensure!(
+                before.as_deref().is_none_or(|old| old == text.as_bytes()),
+                "Design source conflict at {path}"
+            );
+            queue(&mut imports, path, before, Some(text.into_bytes()));
+        }
+    }
     if let Some(generated) = generated {
         ensure!(
             options.engine != Some(false),
@@ -783,6 +794,9 @@ fn manage(source: &Path, root: &Path, action: &str, options: &Options) -> Result
                 "Application sources, scripts, CI and project notes retained. Review references to removed workflow files."
             );
         } else {
+            if options.design_bundle.is_some() {
+                save(root, &imports, "Import design sources", options, None, None)?;
+            }
             println!("Generated project · Broccoli {}", state.installed);
         }
         return Ok(true);
@@ -886,15 +900,8 @@ fn manage(source: &Path, root: &Path, action: &str, options: &Options) -> Result
             queue(&mut changes, path, before, Some(body.clone()));
         }
     }
-    if let Some(dir) = &options.design_bundle {
-        for (path, text) in crate::design_bundle::sources(dir)? {
-            let before = local(root, &path)?;
-            ensure!(
-                before.as_deref().is_none_or(|old| old == text.as_bytes()),
-                "Design source conflict at {path}"
-            );
-            queue(&mut changes, path, before, Some(text.into_bytes()));
-        }
+    if prior.is_none() {
+        changes.append(&mut imports);
     }
     files.clear();
     let blocks = block_changes(root, &mut changes, &config, roadmap, old, removing)?;
@@ -1031,6 +1038,9 @@ fn manage(source: &Path, root: &Path, action: &str, options: &Options) -> Result
             changes.is_empty(),
             "Installed version differs. Run broccoli update"
         );
+        if options.design_bundle.is_some() {
+            save(root, &imports, "Import design sources", options, None, None)?;
+        }
         println!(
             "Installation intact · Broccoli {}",
             old["version"].as_str().unwrap_or_default()
