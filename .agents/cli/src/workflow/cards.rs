@@ -869,9 +869,23 @@ mod tests {
         assert_eq!(card["documents"][1]["path"], "changes/home/design.md");
         assert_eq!(list(&card["documents"]).len(), 2);
         let output = card.to_string();
+        for (path, guidance) in shared
+            .iter()
+            .zip(["Full token guidance", "Full keyboard guidance"])
+        {
+            let input = card["skillInputs"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|entry| entry["path"] == *path)
+                .unwrap();
+            let content = fs::read_to_string(root.join(input["path"].as_str().unwrap()))?;
+            assert_eq!(content, guidance);
+            assert_eq!(input["digest"], sha(content.as_bytes()));
+            assert!(!output.contains(guidance));
+        }
         for included in [
-            "Full token guidance",
-            "Full keyboard guidance",
+            "Read every skillInputs file in full",
             "Read-only alternative",
             "--ds",
         ] {
