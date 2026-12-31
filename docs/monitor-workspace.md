@@ -11,7 +11,7 @@ pnpm install --frozen-lockfile
 pnpm workspace /absolute/path/to/project
 ```
 
-The command builds a separate UI, binds to 127.0.0.1 and prints a private URL. Supply a port as a second argument if needed. Open the complete URL locally and keep it private. Opening the page launches no agent. The service recognizes Broccoli 0.3.1, 0.4.x, 0.5.x, 0.6.x, 0.7.x and 0.8.x with a legacy runner and 0.9.x with the native runner. Other versions are view-only. The Rust server uses the selected checkout’s workflow launcher and preserves the existing SQLite journal. Use the repository's normal setup and ownership rules before starting a writer.
+The command builds a separate UI, binds to 127.0.0.1 and prints a private URL. Supply a port as a second argument if needed. Open the complete URL locally and keep it private. Opening the page launches no agent. The service recognizes Broccoli 0.3.1, 0.4.x, 0.5.x, 0.6.x, 0.7.x and 0.8.x with a legacy runner and 0.9.x and 0.10.x with the native runner. Other versions are view-only. The Rust server uses the selected checkout’s workflow launcher and preserves the existing SQLite journal. Use the repository's normal setup and ownership rules before starting a writer.
 
 Agent runs need a signed-in local Codex client with app-server support. The launcher uses the absolute `CODEX_APP_RUNTIME_CLI_PATH` when present, otherwise `codex` on PATH. Set `BROCCOLI_CODEX_MODEL` to an available model if the client's default is unavailable. The provider may process project content and charge for use. Each attempt has a 30-minute timer. Billing limits and usage reporting belong to the provider.
 

@@ -203,7 +203,7 @@ pub(super) fn project(root: &Path) -> Result<Value> {
     }
     static LEGACY: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"^0\.(3\.1|[45678]\.\d+)$").unwrap());
-    static NATIVE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^0\.9\.\d+$").unwrap());
+    static NATIVE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^0\.(9|10)\.\d+$").unwrap());
     let mut warning = "";
     let compatible = (NATIVE.is_match(&version) && native(root)?)
         || (LEGACY.is_match(&version) && !read(root, JS_RUNNER)?.is_empty());

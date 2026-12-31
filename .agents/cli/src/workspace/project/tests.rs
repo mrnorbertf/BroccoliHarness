@@ -108,6 +108,21 @@ fn projects_select_native_or_legacy_runner_and_keep_old_versions_viewable() {
     let active = project(&root).unwrap();
     assert_eq!(active["warning"], "");
     assert_eq!(active["items"]["next"]["waiting"], json!(["active"]));
+
+    put(&root, ".agents/VERSION", "0.10.0\n");
+    assert_eq!(project(&root).unwrap()["warning"], "");
+    put(&root, ".agents/VERSION", "0.11.0\n");
+    assert_eq!(
+        project(&root).unwrap()["warning"],
+        "Unsupported Broccoli version. Viewing only."
+    );
+
+    put(&root, ".agents/VERSION", "0.10.0\n");
+    fs::remove_file(root.join(NATIVE_RUNNER)).unwrap();
+    assert_eq!(
+        project(&root).unwrap()["warning"],
+        "Unsupported Broccoli version. Viewing only."
+    );
 }
 
 #[test]
