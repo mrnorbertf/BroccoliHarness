@@ -499,3 +499,145 @@ mod real_world_baseline {
         );
     }
 }
+
+mod verification_feedback {
+    use super::*;
+
+    const REVISION: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    fn event(second: u8, action: &str, status: &str) -> V {
+        json!({
+            "at": format!("1970-01-01T00:00:{second:02}.000Z"),
+            "action": action,
+            "status": status,
+            "revision": REVISION
+        })
+    }
+
+    fn attempt(second: u8, action: &str, status: &str, duration: u16) -> V {
+        let mut row = event(second, action, status);
+        row["verification"] = json!({
+            "level": "full",
+            "reason": "private verification details",
+            "durationMs": duration,
+            "steps": []
+        });
+        row
+    }
+
+    fn note(second: u8, text: &str) -> V {
+        let mut row = event(second, "resume", "active");
+        row["result"] = json!(text);
+        row
+    }
+
+    fn checkpoint(root: &Path, task: &str, history: &[V]) {
+        let state = json!({"version": 1, "change": task, "history": history});
+        put(root, &format!(".work/{task}.yaml"), &state.to_string());
+    }
+
+    fn report(root: &Path) -> V {
+        let data = checked(
+            Command::new("node")
+                .current_dir(repo())
+                .arg("scripts/real-world-baseline.mjs")
+                .arg(root),
+            0,
+        );
+        for value in ["private", "secret", "1970", REVISION] {
+            assert!(!data.contains(value), "{data}");
+        }
+        serde_json::from_str::<V>(&data).unwrap()["cohorts"][0]["verificationFeedback"].take()
+    }
+
+    #[test]
+    fn trace_recoveries() {
+        let root = tempdir().unwrap();
+        checkpoint(
+            root.path(),
+            "private-task",
+            &[
+                event(0, "start", "active"),
+                attempt(1, "verify", "blocked", 100),
+                note(2, "[cause:test] private failure details"),
+                attempt(3, "integration", "active", 100),
+                attempt(4, "verify", "active", 100),
+                attempt(5, "verify", "blocked", 100),
+                note(6, "[cause:test] secret recovery details"),
+                attempt(7, "verify", "active", 100),
+                attempt(8, "integration", "blocked", 100),
+                note(9, "private test failure speculation"),
+            ],
+        );
+        let row = report(root.path());
+        let failures = row["failures"].as_array().unwrap();
+        assert_eq!(failures.len(), 3, "{row}");
+        for (failure, (attempt, recovery, cause, kind)) in failures.iter().zip([
+            (1, json!(3), "test", "verify"),
+            (4, json!(5), "test", "verify"),
+            (6, V::Null, "unknown", "integration"),
+        ]) {
+            assert_eq!(failure["attempt"], attempt, "{failure}");
+            assert_eq!(failure.get("recovery"), Some(&recovery), "{failure}");
+            assert_eq!(failure["cause"], cause, "{failure}");
+            assert_eq!(failure["kind"], kind, "{failure}");
+        }
+        let cases = row["cases"].as_array().unwrap();
+        assert_eq!(cases.len(), 1, "{row}");
+        assert_eq!(cases[0]["cause"], "test");
+        assert_eq!(cases[0]["attempts"], json!([1, 4]));
+        assert!(cases[0]["check"].as_str().is_some_and(|s| !s.is_empty()));
+    }
+
+    #[test]
+    fn measure_retries() {
+        let root = tempdir().unwrap();
+        let mut recovered = attempt(7, "verify", "active", 4000);
+        recovered["sharedFrom"] = json!("secret-sibling");
+        recovered["verification"]["sourceDurationMs"] = json!(90_000);
+        recovered["verification"]["steps"] = json!([
+            {"name":"private step","status":"reused","durationMs":90_000},
+            {"name":"private peer step","status":"passed","durationMs":4_000}
+        ]);
+        checkpoint(
+            root.path(),
+            "private-first",
+            &[
+                event(0, "start", "active"),
+                attempt(1, "verify", "blocked", 1_000),
+                note(2, "private retry"),
+                attempt(3, "verify", "blocked", 3_000),
+                note(6, "private recovery"),
+                attempt(6, "verify", "active", 4_000),
+                event(12, "pass", "done"),
+            ],
+        );
+        let mut second = [
+            event(4, "start", "active"),
+            attempt(5, "verify", "blocked", 1_000),
+            note(6, "private retry"),
+            recovered,
+            event(16, "pass", "done"),
+        ];
+        checkpoint(root.path(), "private-second", &second);
+        let row = report(root.path());
+        assert_eq!(row["accepted"], 2, "{row}");
+        assert_eq!(row["retries"], 3);
+        assert_eq!(row["elapsedMsPerAccepted"], 8_000);
+        assert_eq!(row["retryMsPerAccepted"], 4_000);
+
+        second[3]["verification"]["durationMs"] = V::Null;
+        checkpoint(root.path(), "private-second", &second);
+        let row = report(root.path());
+        assert_eq!(row["accepted"], 2, "{row}");
+        assert_eq!(row["elapsedMsPerAccepted"], 8_000);
+        assert_eq!(row.get("retryMsPerAccepted"), Some(&V::Null));
+
+        second[0]["at"] = json!("bad");
+        checkpoint(root.path(), "private-second", &second);
+        let row = report(root.path());
+        assert_eq!(row["accepted"], 2, "{row}");
+        assert_eq!(row.get("elapsedMsPerAccepted"), Some(&V::Null));
+        assert_eq!(row.get("retryMsPerAccepted"), Some(&V::Null));
+    }
+}

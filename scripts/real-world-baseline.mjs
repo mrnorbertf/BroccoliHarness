@@ -1,3 +1,4 @@
+import { verificationFeedback } from "./verification-feedback.mjs";
 import { closeSync, constants, fstatSync, lstatSync, openSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
@@ -172,7 +173,8 @@ function summarize(work, root, file, cohort) {
 			"passedSteps", "failedSteps", "reusedSteps", "passedScenarios", "reusedScenarios", "manualScenarios", "missingScenarios"]),
 		references: counts(["skillMentions", "guideMentions", "externalMentions"]),
 	};
-	for (const name of readdirSync(work)) {
+	const tasks = [];
+	for (const name of readdirSync(work).sort()) {
 		if (!/^[a-z][a-z0-9-]{0,62}\.yaml$/.test(name)) continue;
 		let state;
 		try {
@@ -189,6 +191,7 @@ function summarize(work, root, file, cohort) {
 		}
 		row.tasks.read++;
 		addTask(row, state.history);
+		tasks.push({ history: state.history, times: timeline(state.history) });
 	}
 	const { time } = row;
 	time.otherMs = time.elapsedMs - time.blockedMs - time.verificationMs;
@@ -198,6 +201,7 @@ function summarize(work, root, file, cohort) {
 		time.verificationMs = null;
 	}
 	if (!time.timedVerificationRuns) time.reportedVerificationMs = time.unallocatedVerificationMs = null;
+	row.verificationFeedback = verificationFeedback(tasks);
 	row.feedback = summaryFeedback(root, row.references);
 	row.usage = summaryUsage(file);
 	return row;
