@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0
+
+- Install complete skill instructions and supporting resources with pinned manifests. Stage cards point to the full files and their SHA-256 digests. Optional third-party runtimes still require separate installation.
+- Import an owner-provided design bundle during creation or adoption. Explore the starter catalog, compose pages through public design system exports and check component boundaries.
+- Review layout, motion, keyboard recovery and unaided journeys with paired visual examples.
+- Track failed verification attempts, recovery and retry costs.
+
 ## 0.9.5
 
 - Run module checks independently and select affected tests from a Git comparison. Fall back to full CI when coverage is uncertain.
