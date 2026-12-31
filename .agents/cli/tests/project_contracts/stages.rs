@@ -95,10 +95,18 @@ fn reconstruct_the_next_stage() {
             "design",
             "design",
             "design"
-        ]
+        ],
+        "Runtime result: {result}"
     );
     for event in events {
         let packet = &event["packet"];
+        assert!(serde_json::to_vec(packet).unwrap().len() <= 65_536);
+        if let Some(skills) = packet["skills"].as_array() {
+            let inputs = packet["skillInputs"].as_array().unwrap();
+            assert!(skills.iter().all(|path| inputs.iter().any(|input| {
+                input["path"] == *path && input["digest"].as_str().is_some_and(|s| s.len() == 64)
+            })));
+        }
         let stage = packet["stage"].as_str().unwrap();
         let probe = packet
             .get("probe")

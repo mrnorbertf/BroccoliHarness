@@ -129,8 +129,11 @@ fn create_without_a_reference() {
         ),
         "--color-primary:",
     );
+    let app = read(root, "demo/apps/web/src/main.tsx");
+    has(&app, "@/design-system");
+    excludes(&app, &["@/components/ui/button"]);
     has(
-        &read(root, "demo/apps/web/src/main.tsx"),
+        &read(root, "demo/apps/web/src/design-system/index.ts"),
         "@/components/ui/button",
     );
     let brief = read(root, "demo/DESIGN.md");

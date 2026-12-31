@@ -210,14 +210,26 @@ mod design_routing {
                         .count(),
                     1
                 );
+                use sha2::{Digest, Sha256};
+                let inputs = card["skillInputs"].as_array().unwrap();
+                let pos = inputs
+                    .iter()
+                    .position(|input| input["path"] == file)
+                    .unwrap();
+                let integration = file.replace("SKILL.md", "BROCCOLI.md");
+                assert_eq!(inputs[pos - 1]["path"], integration);
+                for (input, path) in [(&inputs[pos], &file), (&inputs[pos - 1], &integration)] {
+                    let bytes = fs::read(r.join(path)).unwrap();
+                    assert_eq!(input["digest"], format!("{:x}", Sha256::digest(bytes)));
+                }
                 assert!(
                     card["instructions"]
-                        .as_array()
-                        .unwrap()
-                        .contains(&json!(read(&r, &file)))
+                        .to_string()
+                        .contains("Read every skillInputs file in full")
                 );
             }
             assert!(!card["skills"].to_string().contains("react-native-skills"));
+            assert!(serde_json::to_vec(&card).unwrap().len() <= 65_536);
         }
         for goal in ["React Native screen", "Expo navigation", "export API"] {
             let raw = run(&r, &["plan", goal], 0);

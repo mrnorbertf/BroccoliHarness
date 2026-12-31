@@ -117,13 +117,12 @@ fn route_skills(
     stage: &str,
     scope: &[V],
     adaptive: &V,
-) -> Result<(Vec<String>, Vec<String>)> {
+) -> Result<Vec<String>> {
     static NAME: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"^broccoli-[a-z0-9-]+$").expect("static expression"));
     let mut selected = Vec::new();
-    let mut embedded = Vec::new();
     if scope.is_empty() {
-        return Ok((selected, embedded));
+        return Ok(selected);
     }
     let registry = registry(files, true)?;
     if included(&registry, "broccoli-ai")
@@ -163,9 +162,6 @@ fn route_skills(
         {
             selected.push(path.clone());
         }
-        if interface {
-            embedded.push(path);
-        }
     }
     for path in &selected {
         ensure!(
@@ -173,7 +169,7 @@ fn route_skills(
             "Missing stage skill: {path}"
         );
     }
-    Ok((selected, embedded))
+    Ok(selected)
 }
 
 fn dependencies(root: &Path, records: &[V], stage: &str) -> Result<(Vec<V>, Vec<V>)> {
@@ -310,7 +306,7 @@ pub(super) fn build(
     if !state["documents"].is_null() {
         instructions.push("Read the linked documents in this card. Use graph metadata for navigation and confirm decisions in source.".into());
     }
-    let (mut skills, embedded) = route_skills(&files, stage, &scope, &state["adaptive"])?;
+    let mut skills = route_skills(&files, stage, &scope, &state["adaptive"])?;
     for skill in &ext.skills {
         if skill.stages.iter().any(|value| value == stage)
             && skill
@@ -347,23 +343,22 @@ pub(super) fn build(
                 .into(),
         );
     }
+    let mut skill_paths = Vec::new();
     for path in &skills {
-        let Some(dir) = path
+        if let Some(dir) = path
             .strip_prefix(".agents/skills/")
             .and_then(|p| p.strip_suffix("/SKILL.md"))
-        else {
-            continue;
-        };
-        if !dir.starts_with("broccoli-") || dir.contains('/') {
-            continue;
+            .filter(|dir| dir.starts_with("broccoli-") && !dir.contains('/'))
+        {
+            let integration = format!(".agents/skills/{dir}/BROCCOLI.md");
+            if files.local(&integration, false, false)?.is_some() {
+                skill_paths.push(json!(integration));
+            }
         }
-        let integration = format!(".agents/skills/{dir}/BROCCOLI.md");
-        if files.local(&integration, false, false)?.is_some() {
-            instructions.push(files.read(&integration)?);
-        }
+        skill_paths.push(json!(path));
     }
-    for path in embedded {
-        instructions.push(files.read(&path)?);
+    if !skill_paths.is_empty() {
+        instructions.push("Read every skillInputs file in full from the assigned checkout in listed order. Confirm its SHA-256 digest and stop if the file is missing or changed.".into());
     }
     let docs: Vec<_> = artifacts::document_paths(root, &format!("changes/{id}"))?
         .into_iter()
@@ -406,6 +401,7 @@ pub(super) fn build(
     );
     card["sources"] = json!(list(&state["adaptive"]["inputs"]["files"]));
     card["skills"] = json!(skills);
+    card["skillInputs"] = json!(snapshot(root, &skill_paths)?);
     card["documents"] = json!(snapshot(root, &docs)?);
     fields(&state["documents"], &mut card, &[("graph", "graph")]);
     let (artifacts, inputs) = dependencies(root, records, stage)?;

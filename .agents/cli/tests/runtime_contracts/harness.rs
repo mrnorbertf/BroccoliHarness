@@ -51,7 +51,10 @@ fn walk_docs(root: &Path) {
     for e in fs::read_dir(root).unwrap() {
         let e = e.unwrap();
         if e.file_type().unwrap().is_dir() {
-            walk_docs(&e.path());
+            // Skill packages have pinned upstream links checked by workflow check.
+            if !e.path().ends_with(".agents/skills") {
+                walk_docs(&e.path());
+            }
         } else if e.path().extension().is_some_and(|ext| ext == "md") {
             links(&e.path());
         }
@@ -108,9 +111,35 @@ fn skills_role_references_and_local_links_survive_generation() {
             let prompt = read(&skill.join("agents/openai.yaml"));
             assert!(!cyrillic.is_match(&format!("{source}{prompt}")), "{name}");
             let meta: Value = serde_saphyr::from_str(source.split("---").nth(1).unwrap()).unwrap();
-            assert_eq!(meta["name"], name);
+            if let Some(record) = adapted.get(&name) {
+                use sha2::{Digest, Sha256};
+                assert_eq!(meta["name"], record["parent"], "{name}");
+                assert_eq!(
+                    record["sha256"],
+                    format!("{:x}", Sha256::digest(source.as_bytes()))
+                );
+                let manifest = read(&skill.join("manifest.json"));
+                assert_eq!(
+                    record["package"],
+                    format!("{:x}", Sha256::digest(manifest.as_bytes()))
+                );
+                links(&skill.join("BROCCOLI.md"));
+            } else {
+                assert_eq!(meta["name"], name);
+                walk_docs(&skill);
+            }
             assert!(!meta["description"].as_str().unwrap().is_empty());
             let ui: Value = serde_saphyr::from_str(&prompt).unwrap();
+            if name == "broccoli-better-accessibility" {
+                // Upstream ships its own display metadata without a default prompt.
+                use sha2::{Digest, Sha256};
+                assert_eq!(ui["interface"]["display_name"], "Better Accessibility");
+                assert_eq!(
+                    format!("{:x}", Sha256::digest(prompt.as_bytes())),
+                    "98699206d4fb00b72bcaf69bb446f541644cc0cc3d23967e266731e100a55563"
+                );
+                continue;
+            }
             assert!(
                 ui["interface"]["default_prompt"]
                     .as_str()

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { parse } from "yaml";
+import { createRequire } from "node:module";
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { readAdoption } from "./adopted.mjs";
@@ -79,6 +79,9 @@ function packagedSkillLink(cwd, file, source, target) {
 	const directory = resolve(cwd, ".agents/skills", id);
 	const manifestPath = join(directory, "manifest.json");
 	if (!existsSync(manifestPath)) return false;
+	// Standalone focused candidates without packaged skill links do not need YAML.
+	const load = createRequire(import.meta.url);
+	const { parse } = load(existsSync(new URL("../runtime/yaml.mjs", import.meta.url)) ? "../runtime/yaml.mjs" : "yaml");
 	const registry = parse(readFileSync(resolve(cwd, ".agents/skill-sources.yaml"), "utf8"));
 	const record = registry?.skills?.[id];
 	const sha256 = value => createHash("sha256").update(value).digest("hex");
