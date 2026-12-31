@@ -7,7 +7,7 @@ The catalog is shared across projects. The route and stage select relevant skill
 - [frontend-design](https://github.com/anthropics/skills/blob/c82f95bc9d46711013adb11f692bcd915f559ce0/skills/frontend-design/SKILL.md) → `broccoli-frontend-design` · Create a distinctive visual hierarchy grounded in the brief.
 - [web-design-guidelines](https://github.com/vercel-labs/agent-skills/blob/18e8440f8e9eebe072fe1617bf19af957e942a97/skills/web-design-guidelines/SKILL.md) → `broccoli-web-design-guidelines` · Audit web UI states, navigation, input and rendering.
 - [ui-ux-pro-max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/c0bde09e2d215e6572682ee278f78f8676465a54/.claude/skills/ui-ux-pro-max/SKILL.md) → `broccoli-ui-ux-pro-max` · Select a design system for a product, task and platform.
-- [bencium-controlled-ux-designer](https://github.com/bencium/bencium-marketplace/blob/00261c116a1daa02c7ade19d9ad2a6820a75913a/bencium-controlled-ux-designer/skills/bencium-controlled-ux-designer/SKILL.md) → `broccoli-bencium-ux-designer` · Design a responsive user journey with clear feedback and recovery.
+- [bencium-innovative-ux-designer](https://github.com/bencium/bencium-marketplace/blob/00261c116a1daa02c7ade19d9ad2a6820a75913a/bencium-innovative-ux-designer/skills/bencium-innovative-ux-designer/SKILL.md) → `broccoli-bencium-ux-designer` · Design a responsive user journey with clear feedback and recovery.
 - [accessibility-inspect](https://github.com/AccessLint/skills/blob/d21ef5851de3a36f537aafc0582cdd2092a341a0/plugins/accesslint/skills/accessibility-inspect/SKILL.md) → `broccoli-accesslint` · Inspect accessibility in the running interface and report evidence limits.
 - [vercel-react-native-skills](https://github.com/vercel-labs/agent-skills/blob/18e8440f8e9eebe072fe1617bf19af957e942a97/skills/react-native-skills/SKILL.md) → `broccoli-react-native-skills` · Design and inspect React Native and Expo interaction on a device.
 
@@ -31,7 +31,11 @@ The first two skills run in BroccoliHarness. The rest are copied into the produc
 
 ## Stack adaptations
 
-BroccoliHarness and generated products contain 23 adaptations. Six cover design methods and audits. Twelve cover the development stack, three support [ideas and presentation](#documentation-landing-pages-and-dashboards), and two support [product research](#product-research). The BroccoliHarness maintainer owns updates. The [source registry](../.agents/skill-sources.yaml) records scopes, stages, parent ID, repository, directory, commit, tree SHA, original SHA-256 and license. Each skill links to the original. [Original snapshots](../vendor/skills/) are retained in the harness as `.orig` files for comparison. Products receive the adaptations, registry and [license notices](../.agents/licenses/).
+BroccoliHarness ships 23 external skill packages alongside nine first-party skills. Generated products and existing projects install the selected packages through the same release manifest. The [source registry](../.agents/skill-sources.yaml) records routing, the source repository and directory, commit and tree, the entry and package hashes, and the [license notices](../.agents/licenses/).
+
+Each external `SKILL.md` matches the pinned upstream entry. Read the adjacent `BROCCOLI.md` for integration, project boundaries, evidence expectations and authorization. The package manifest lists the SHA-256 of each installed file. The harness archive retains [entry snapshots](../vendor/skills/) for source comparison. Installation, adoption and upgrades preserve original bytes and relative resource paths.
+
+The stable `broccoli-bencium-ux-designer` ID now points to Innovative and its four reference files. [Controlled](https://github.com/bencium/bencium-marketplace/tree/00261c116a1daa02c7ade19d9ad2a6820a75913a/bencium-controlled-ux-designer) was the previous pin and remains separately available upstream. Apply Innovative only where the brief calls for open visual direction. Preserve established systems for ordinary UI changes.
 
 | Broccoli skill | Parent | Stack-specific changes |
 | --- | --- | --- |
@@ -66,7 +70,7 @@ pnpm workflow skills verify visualize
 
 For creative choices on a screen, add `ui` to `creative`. The `landing` and `visualize` scopes include `ui` automatically. Plain `ui` includes Visualize for explaining interactions. The creative skills apply at discovery, requirements, design, implement, verify, collect and compare.
 
-The adaptations retain source methods. The antialgorithm generators and option history, Scrolltide installers, MCP and advertising guidance, and Visualize engines, narration and publishing remain upstream. The [Scrolltide library license](https://github.com/scrolltide/ai-studio-skill/blob/c8f31ea93ee21ffc1531f7acdcc9a76d9775f062/LICENSE) bars redistribution of its builds and assets in templates and libraries, including modified versions. Page checks use project Playwright in isolated Chromium.
+Antialgorithm generators and Scrolltide patterns ship with their original relative paths. The [Scrolltide library license](https://github.com/scrolltide/ai-studio-skill/blob/c8f31ea93ee21ffc1531f7acdcc9a76d9775f062/LICENSE) reserves redistribution of library builds and their assets. Install those directly from the upstream package if the owner authorizes that use. To run the full Visualize Studio pipeline, use a separately installed checkout at the pinned commit. Its reference manuals and entry ship locally. Each package manifest identifies external capabilities. Broccoli does not invoke bundled scripts, install runtimes, use credentials or publish output during installation or routing.
 
 **Task monitor pilot.** In a tutorial model, let a reader disconnect. While the monitor retains the last snapshot, the server blocks the example task. On reconnection, show the reason for the block. The live dashboard always displays the current task and connection state. [Monitor design guide](../.agents/dashboard/DESIGN.md)
 
@@ -84,7 +88,7 @@ The pilot ran in a disposable product on macOS arm64 with Node 24.18.0, pnpm 11.
 
 ### Checking for updates
 
-- `pnpm skills:check` checks metadata and references offline. The harness also checks original file digests. `pnpm check` includes these checks.
+- `pnpm skills:check` validates offline routing, entry snapshots, the package inventory and every declared file digest. The packaged CLI runs the same check on installed projects without vendor snapshots. A missing reference, script or data file fails even if the installed entry still matches its original.
 - `pnpm skills:updates` reads the public GitHub API. Add `--json` for a machine-readable report. A read-only GH_TOKEN can be supplied. Local files and task contents stay local.
 - Exit code 0 means trees and root notices match, 2 means a changed directory, missing path or updated notice, and 1 means the check was incomplete. Changes outside watched paths need no action. For antialgorithm and Visualize, `.` means the repository root. Check `commit.tree.sha` and the presence of `SKILL.md`. Any tree change appears in the report, including examples.
 - BroccoliHarness [GitHub Actions](../.github/workflows/skill-updates.yml) checks sources Mondays at 07:17 UTC and on manual runs once the workflow is published to the default branch. Review changes in the log. The job leaves updates uncommitted and ordinary PRs can continue when GitHub is unavailable.
@@ -92,7 +96,7 @@ The pilot ran in a disposable product on macOS arm64 with Node 24.18.0, pnpm 11.
 ### Upgrading
 
 1. Open the report's compare link. Check the new SHA, location, full directory, licenses, dependencies, access and side effects. If a file is missing, investigate where it moved and verify its identity.
-2. Download the pinned SKILL.md into a temporary directory. Compare it with `vendor/skills/<local-id>.md.orig` and the local skill separately. Adapt relevant changes and preserve Broccoli commands, restrictions and attribution. If only references changed, record the review outcome.
+2. Retrieve the pinned directory into a temporary location. Compare the full entry, dependencies and licenses. Preserve original bytes in the package and record any restricted or separately installed dependencies. Put project-specific instructions in `BROCCOLI.md`. Refresh the resource hashes and template manifest together.
 3. Replace the original snapshot byte-for-byte. Update commit, tree and SHA-256 using `shasum -a 256`, and update path, parent and notice if needed. Fix links in SKILL.md and this table. Keep the original audit as a historical snapshot.
 4. Run `pnpm skills:check`, `pnpm skills:updates`, a task in the affected scope and `pnpm check:ci`. Record evidence and harness version. Use [broccoli-adopt](../.agents/skills/broccoli-adopt/SKILL.md) for existing products. Roll back registry, snapshots, notices and adaptation together.
 
@@ -129,7 +133,7 @@ The [GitHub survey](skills-github.md) uses a threshold above 10,000 stars. It in
 
 | Goal | Candidate and conditions | Source |
 | --- | --- | --- |
-| New product UX and initial tokens | The optional upstream UI UX Pro Max data search supplements the local adaptation. Review against the user scenario and design system. Smoke test in Codex and test KMP and desktop recommendations before adoption | MIT, [v2.15.0](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/releases/tag/v2.15.0) · [Codex template](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5/src/ui-ux-pro-max/templates/platforms/codex.json) |
+| New product UX and initial tokens | The bundled UI UX Pro Max search and data can be used locally when the owner authorizes the Python helper. Review against the user scenario and design system. Smoke test in Codex and test KMP and desktop recommendations before adoption | MIT, [v2.15.0](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/releases/tag/v2.15.0) · [Codex template](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/a38d04c3d5c298c851dbe5e6ee1965ee3de42cb5/src/ui-ux-pro-max/templates/platforms/codex.json) |
 | Web review and motion | Jakub Krehel `better-interface` for a deep review, with seven dependencies including `better-motion` and `better-accessibility`. Use the bundled Vercel Web Design Guidelines adaptation for a quick audit | MIT, [Jakub pin](https://github.com/jakubkrehel/skills/tree/0a657eaee0c43cbc6ec32ccb92abe9a946c972a6/skills) · [Vercel v1.1.0 pin](https://github.com/vercel-labs/agent-skills/blob/5a37a6329fbad3666c3207392a6a7c0110e92efb/skills/web-design-guidelines/SKILL.md) |
 | Web components and rendered QA | `shadcn` with shadcn/ui. `frontend-testing-debugging` for rendered QA, interactions and viewport checks. Prefer project components and tokens | Codex skills. [shadcn docs](https://ui.shadcn.com/docs) · [Playwright](https://playwright.dev/docs/intro) |
 | Raster illustrations | `imagegen` for bitmap output. Record usage terms and provenance. For books, follow editorial criteria, reference approval and release checks | Codex skill. [Image generation](https://platform.openai.com/docs/guides/image-generation) |

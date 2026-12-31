@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "files": {
+    "BROCCOLI.md": "913a834750598dd3992efe50643f33e9e424fa78a6ed33451a69fb56db616b8d",
+    "SKILL.md": "61e2d7a619c3f9dcc8377fff0b7a4052e96e9e1307b75af0343f6da6105a2602",
+    "agents/openai.yaml": "98699206d4fb00b72bcaf69bb446f541644cc0cc3d23967e266731e100a55563",
+    "focus-and-keyboard.md": "4269eb91cf977b184b43b27e0c432fe5a22bc5dcf364d8f49b571618ad6b8d1f",
+    "forms.md": "ed63f7424eb1d3515e4261504467d77840317dda7c0df86c965ee334b3499589",
+    "hit-areas.md": "c723a5c5a0935148dbf54dcc1b9fa140251f50a6e953ed79f77af498eae3b615",
+    "motion-and-zoom.md": "2b494485f8bdbf559bc118c04374696a55bae8b9fb55cddcf376b2a84a968d2b",
+    "reporting.md": "6203f74162d308d844bd6db8b677502757da922b274ef72cacdba63819073659",
+    "screen-readers.md": "c160daac50123b9ea42cdb57f2c08aaebe6184b8b975f945c90bb6506f25d660",
+    "semantics-and-aria.md": "5e9da08a9564797894c977e91352f895211184e0d71c790fcbf58403da52c9a7"
+  },
+  "noticeSha256": "ed1dfe988fc40511b4845ccd9050a143a2002fee3bedc8064c47fa342b5d8d4f"
+}

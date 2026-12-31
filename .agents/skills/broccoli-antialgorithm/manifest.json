@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "files": {
+    "BROCCOLI.md": "cd26c24448fb283af16e0a9e9e70ce84bb56a7bdf08b72d714f2291a862973ea",
+    "LICENSE": "c951367e9bd58667a98ab957c3546b59578ebc17d25bff0077635b2fb3c22c59",
+    "SKILL.md": "32551777372feaea199b6de484dbab9fc72755f8abb8aac33b372f148a2c35b1",
+    "agents/openai.yaml": "af522d32aad52e94e48052ddd115aa682241661bfab7b7b2168c02ae5f9be720",
+    "scripts/check.py": "5194bfce70d086d4079bafacb3fb3c3f0aac39a4c98729ae9b0891a49017dd28",
+    "scripts/history.py": "5ab86b9fdbbf909c33efe687fa6976dd170acecfa171d51e5ea0cd9da0da189a",
+    "scripts/moves.py": "d6f32eb8007cd2fe147add4c97e4cb45020602b5cf912ef763e99e92abae5894",
+    "scripts/pyproject.toml": "488b886e7783a4dc09da9dc025ea5993466ad14acbb346c5db435c8fd74b0cf7",
+    "scripts/rough.py": "92a324dc5b82f285703939ab6086e7846611d097fd1bb744866f573cd3b7b93b",
+    "scripts/seed.py": "a6935d6ce9969c532054ee820f6e67094ecab6529dd2c815b0f6952a9c4b3971",
+    "visuals.md": "5b6658079b9b3c28acd4e60db93c16cfce8a27bfa58032af7f1bf73f5b3d3981"
+  },
+  "external": [
+    "The upstream plugin metadata, translated repository readmes and showcase images are optional project materials."
+  ],
+  "noticeSha256": "c951367e9bd58667a98ab957c3546b59578ebc17d25bff0077635b2fb3c22c59"
+}

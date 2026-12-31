@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "files": {
+    "BROCCOLI.md": "6bf8c3adf8cdf3bd5e3e59ce1c1e0c8149e25265663bf201029b95a1a0782740",
+    "SKILL.md": "c1fa2280856f1fe61c3b2c06069b1073fa7567b052c94694141eefba711b8aa6",
+    "agents/openai.yaml": "866418aab96e384f10fa3ab96392ee2c9a9fa878198dfb14500e2ef748392b74",
+    "references/android-applications.md": "faa7f9a4030e2398d3f0588acab7c9b32ae3d51c3f8c9c3a0df74b243530f4a7",
+    "references/connection-and-recovery.md": "b2b3744ff23546da2c3d43e3cd0b1985327ce6351cb28253dc2a7fadaac227d5",
+    "references/desktop-build.md": "cebc42b6e07a55d6b66bf245f5910802a339f28476768f3e783fe4326c97a0e3",
+    "references/environments.md": "6743d75ca06653199b5e6263f9a3d6c7ffd5b4fd7f89b5c352b81f4c44cd3d17",
+    "references/evidence-workflows.md": "a6e4046221337b0e000d4723880645a4e91384e15bea9ee804a9a0473e99a0db",
+    "references/javascript-applications.md": "46e1ec451bb7d1a08c2d0607dd9d441914fcba540efe4ba8703c8e44f64811dd",
+    "references/native-and-artifacts.md": "cf382b167c14c2bb932e04c479821733d52df3f8884ac6544d6978ea26356663",
+    "references/runtime-observation.md": "4692b593e1f8b2472f14bde4ee3c0cd35869e67f55d3813b59e12abc1caf8b19",
+    "references/vb6-native-ocx.md": "d8d91338d4324d1a38b304c39f101473c894318c57b9a5699a0fe5436e34137b"
+  },
+  "external": [
+    "Optional REA CLI and integrations require separate installation and authorization."
+  ],
+  "noticeSha256": "798f9e4d18e49b30bf2f12696c8ced73dc4e1413da375a333d01281543a1ea8b"
+}

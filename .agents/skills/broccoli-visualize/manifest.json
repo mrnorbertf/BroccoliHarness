@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "files": {
+    "BROCCOLI.md": "9d27d267f47c4fbec2933d7c69b827404e9569c7bfc52d54274a122516af76c9",
+    "LICENSE": "347f1b25cac6bd6f563a248d91a389d342996b6ea1eb451a6f8ef1f74729ab7d",
+    "SKILL.md": "a37126a80349b52ccf2163d09dc9639b3882f4dc27bd0e78f4df571f88033a07",
+    "agents/openai.yaml": "ebe0df5769a28926aed599bd34d39ce9fd4d45d0670a7716956173fc57546cb2",
+    "references/authoring.md": "266f370829faa9571b136cef55ac2ef7ebbc3da2c0b80434b1d14896fd915ffb",
+    "references/concept-rig.md": "0b7bb8494a28e8f3035b5b6c9413a3e88f6b8dfc2d2e5ae2cd75a1f80af677e8",
+    "references/craft.md": "ee20650406035d1b82875d3d84311b1e3830cf8e19f842a712bfe511bbebf04b",
+    "references/drawing.md": "3e23c2a9aa2bfd8439392833f153a8fcb329cabdbfc614cc1d041001d94d03c7",
+    "references/evidence.md": "99c943715b8691fe8383cb34381bc698c32244596036bea49e55904fa5fc8e4d",
+    "references/figures.md": "8e052323056373af8883da99460cb9bc827f89554e62c1d9b85d425ceeb576b0",
+    "references/kit.md": "097560fe4fa3a59c2462fa482f7b87934fdd99e29544e2a62e0e456bd5e32c1c",
+    "references/layout.md": "fff15f9c409d069be1b8c49c2db9e59d21d07bf3a9b97b9e7d8661399420f938",
+    "references/legacy-v2-drawing.md": "2eec01da47d573f8afff36c1903e0c97fe5a17e918411ad2b5d3b7951e1e0037",
+    "references/look.md": "9614472ad64efe8ae6413666d9a702f5a7f17731f4dc9e1b0be97ac5983ec381",
+    "references/objects.md": "16392e8e26b3879bc80fd3b7da8f88c5ccafeae8e40a7f149d8b1a6d372592d3",
+    "references/spreads.md": "8cb0a61b609e0dfb13526d385ababae88dcb94b390f2b51898dd3758151823a5",
+    "references/studio-director.md": "1993c52fb09e87ee2f52009444f139fca1c604fa7629a8f0f739241e48b435b5",
+    "references/studio-engines.md": "200514510ff0d2e307e9687192d74f5f05b552d9d215885e72f4505f1436b9fe",
+    "references/studio-qa.md": "d059de07e1572ebff672e33ee7ddb2ef134953fd0c5750d3063eeebd49b6a394",
+    "references/usage.md": "cee58914fbc26625d20543cab7670c5d8c408fc3c814910ba69fa8acde6880de",
+    "references/verify.md": "c06c0c308d7865021e7e50229a192603be905f902cf58dfa642865a7d69724e6",
+    "trust/README.md": "ee8fa73c46f37c03a5660189d77592d4fa25faa952fe36ca5f680c8ef64f3ecb"
+  },
+  "external": [
+    "Visualize Studio engine, tools, examples, gallery and publishing workflow require a separately installed pinned upstream checkout. The local package contains the complete entry and reference manuals."
+  ],
+  "noticeSha256": "347f1b25cac6bd6f563a248d91a389d342996b6ea1eb451a6f8ef1f74729ab7d",
+  "links": {
+    "trust/README.md": {
+      "../domains/README.md": "https://github.com/Aaryan1524/Visualize/blob/b4811cfd3c1b7ebb3907979a22be6879c86052d2/domains/README.md"
+    }
+  }
+}

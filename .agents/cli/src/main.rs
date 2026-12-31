@@ -6,6 +6,7 @@ mod client;
 mod components;
 mod dashboard;
 mod design;
+mod design_bundle;
 mod distribution;
 mod extension;
 mod feedback;
@@ -50,6 +51,7 @@ const HELP: &str = r#"Broccoli · workflow tools for coding agents
 
 With --profile custom use --checks lint,test,build to choose existing package scripts.
 Run inside the target repository. Use --dry-run with init, update or uninstall.
+Use --design-bundle DIR on create or init for local Refero sources and optional owner overrides.
 The generator also accepts --config FILE, --design-md FILE and --brief TEXT --reference ID."#;
 
 fn main() -> ExitCode {

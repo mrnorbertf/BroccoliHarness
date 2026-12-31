@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "files": {
+    "BROCCOLI.md": "d981ac05b13234ebe6b862272fc44467d9a4cfb868fe89ab91e2fedc3219a961",
+    "SKILL.md": "5b08bc5017bbdcaa36f4cc7ad5b1698f552a8c43222ebddb5ef52c5a2cf8c50a",
+    "agents/openai.yaml": "210d8b08391277ec7b4a2831f48d93b5846d24f043ac9d8775f963ce45560838",
+    "references/CONCEPT-ROUNDS.md": "686b1d0a65faa635e54376040bab75926899e0db9f8df13b9aa95e74a5c009d0",
+    "references/ISOLATION-PROTOCOL.md": "3f1dace07793da680a7832236a6e4ada34e7694bd12cab0fd881925331d13596",
+    "references/PRODUCTION-SYSTEM.md": "b58a05d17c63f08dc49905b9890e02a24eec8512fd50f40b350aecfaa6695a6a",
+    "references/VERIFICATION.md": "c747e534dcd8a92d68ad5edc6d40b1f90f8c9222d411e707b0b2ffd111db1b1d"
+  },
+  "noticeSha256": "8ddb298e2e45c0743a8acdbde7a18a51262b10183da39187b44cde85532169b0"
+}

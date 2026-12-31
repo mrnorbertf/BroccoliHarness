@@ -437,7 +437,18 @@ fn payload(
             files
                 .insert(
                     destination,
-                    install_file(path, body, native, roadmap).into_bytes()
+                    if path.starts_with(".agents/skills/")
+                        && path.split('/').nth(2).is_some_and(|id| source
+                            .join(".agents/skills")
+                            .join(id)
+                            .join("manifest.json")
+                            .is_file())
+                    {
+                        body
+                    } else {
+                        install_file(path, body, native, roadmap)
+                    }
+                    .into_bytes()
                 )
                 .is_none(),
             "Duplicate distribution path: {path}"
@@ -545,6 +556,7 @@ fn validate(root: &Path, adopted: bool) -> Result<()> {
 
 #[derive(Default)]
 struct Options {
+    design_bundle: Option<String>,
     engine: Option<bool>,
     skills: Option<String>,
     profile: Option<String>,
@@ -874,6 +886,16 @@ fn manage(source: &Path, root: &Path, action: &str, options: &Options) -> Result
             queue(&mut changes, path, before, Some(body.clone()));
         }
     }
+    if let Some(dir) = &options.design_bundle {
+        for (path, text) in crate::design_bundle::sources(dir)? {
+            let before = local(root, &path)?;
+            ensure!(
+                before.as_deref().is_none_or(|old| old == text.as_bytes()),
+                "Design source conflict at {path}"
+            );
+            queue(&mut changes, path, before, Some(text.into_bytes()));
+        }
+    }
     files.clear();
     let blocks = block_changes(root, &mut changes, &config, roadmap, old, removing)?;
 
@@ -1118,6 +1140,7 @@ fn parse_options(command: &str, args: &[String]) -> Result<Options> {
     let mut options = Options::default();
     let allowed: &[&str] = match command {
         "init" => &[
+            "design-bundle",
             "skills",
             "no-engine",
             "yes",
@@ -1162,6 +1185,7 @@ fn parse_options(command: &str, args: &[String]) -> Result<Options> {
         match option {
             "skills" => options.skills = Some(value()?),
             "agents" => options.agents = Some(value()?),
+            "design-bundle" => options.design_bundle = Some(value()?),
             "profile" => options.profile = Some(value()?),
             "checks" => options.checks = Some(value()?).filter(|value| !value.is_empty()),
             _ => {

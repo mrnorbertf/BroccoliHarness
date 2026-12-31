@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "files": {
+    "BROCCOLI.md": "84f683c44b472b39d3b48d94ba8f3d70e407131371516c734f652a454482a553",
+    "SKILL.md": "c309dae7396185c286cfa0dd8960110f5b6bd89b00e459ecf4b35db2d24a5cee",
+    "agents/openai.yaml": "60cb519058aaaeed586d316af88608289ea6afd9294dfd6b5c59522ca7470da9",
+    "references/api-mocking.md": "e4f788c6355a79c9baa21b232f55788cc80620d735d29d43dea62667120fde45",
+    "references/configuration.md": "f65f5eb5a91d3a13dafb845026ee07f41353e3b82bbb6def4fc7054e55b6f2aa",
+    "references/debugging-flaky.md": "e559423dad74e5c384ba3de0a1c0db8d7f7723bd1a19cdc46f25b0f7622d5627",
+    "references/page-object-model.md": "256aa9f89ed8ef2a8ca0126007f44fa1324414197130455a48455b1184ab7226",
+    "references/selectors-locators.md": "659941eebd0f53ecde7dba938ec035d76673b6b0bb7cba06441a06e46922e134"
+  },
+  "noticeSha256": "06dcddbb6908a0c6dd4a9e8ec822eea41d5a460a53089fecccc8a68049e99241"
+}

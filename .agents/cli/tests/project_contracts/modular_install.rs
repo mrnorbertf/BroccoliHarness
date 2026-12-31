@@ -198,6 +198,21 @@ fn update_owned_skill_selection_atomically(package: &Package) {
     package.cli(&app, &["init", "--skills", "none", "--yes"], 0);
     package.cli(&app, &["update", "--skills", "recommended"], 0);
     has(&app, &[VISUALIZE, TAILWIND]);
+    let skill = ".agents/skills/broccoli-ui-ux-pro-max";
+    let catalog = format!("{skill}/data/products.csv");
+    let installed = json_file(&app, &format!("{skill}/manifest.json"));
+    for path in installed["files"].as_object().unwrap().keys() {
+        let path = format!("{skill}/{path}");
+        assert_eq!(
+            fs::read(repo().join(&path)).unwrap(),
+            fs::read(app.join(&path)).unwrap()
+        );
+    }
+    let data = fs::read(app.join(&catalog)).unwrap();
+    fs::remove_file(app.join(&catalog)).unwrap();
+    assert!(run(&app, &["skills:check"], 1).contains("data/products.csv"));
+    fs::write(app.join(&catalog), data).unwrap();
+    run(&app, &["skills:check"], 0);
     let recommended = files(&app);
     package.cli(&app, &["update", "--skills", "visualize", "--dry-run"], 0);
     assert_eq!(files(&app), recommended);
@@ -291,7 +306,14 @@ fn manage_skills_without_engine(package: &Package) {
         &["init", "--no-engine", "--skills", "visualize", "--yes"],
         0,
     );
-    has(&app, &[VISUALIZE, ".agents/licenses/Aaryan1524.md"]);
+    let reference = ".agents/skills/broccoli-visualize/references/studio-engines.md";
+    has(
+        &app,
+        &[VISUALIZE, reference, ".agents/licenses/Aaryan1524.md"],
+    );
+    for file in [VISUALIZE, reference] {
+        assert_eq!(read(&app, file), read(repo(), file));
+    }
     absent(
         &app,
         &[

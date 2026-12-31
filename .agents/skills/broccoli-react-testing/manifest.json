@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "files": {
+    "BROCCOLI.md": "950fdb0b25023a2e23c79a91e047b82737a49ea24c97171e4d02555bd967323a",
+    "SKILL.md": "51c18b4e28285bb876ef469e47c6f53108b5a9f900950a60e897c3c24826a65e",
+    "agents/openai.yaml": "2e19c0df8072a953b3c38482bc12945bce1b0dcd9d2e9e01cc7a42b9b7f07c6e",
+    "references/accessibility.md": "09910fdadf0d7e6ce8a40708f02909491b22a1964aa5f71f7fa3258921c6d300",
+    "references/e2e-testing.md": "17ad3a105a38c18ecfb44b576764ee893a44aa0dd9cd74c99d8afe5e46754733",
+    "references/react-patterns.md": "f3208d44a5d553038c42e046cec4dc16e4a3d90a9dbf931f883a2e21919a64a9",
+    "references/react-testing-rules.md": "ae5d05b9e4f706f73f741c3591e880b873da49a7efd02253a381960245bf655f",
+    "references/tdd-workflow.md": "3fce3cbbb8d4568532a7cc9d62178674558b142ca0a6346e99deab334490f4da"
+  },
+  "noticeSha256": "326146379f01bb137c0a5d3c54770c1aa31076705c8b88a7f6b26a460f6221b2",
+  "links": {
+    "SKILL.md": {
+      "../accessibility/SKILL.md": "references/accessibility.md",
+      "../e2e-testing/SKILL.md": "references/e2e-testing.md",
+      "../../rules/react/testing.md": "references/react-testing-rules.md",
+      "../react-patterns/SKILL.md": "references/react-patterns.md",
+      "../tdd-workflow/SKILL.md": "references/tdd-workflow.md"
+    },
+    "references/react-patterns.md": {
+      "../../rules/react/hooks.md": "https://github.com/affaan-m/ECC/blob/555c441111f6f208982c5f46f8e2c6805e9f91fa/rules/react/hooks.md",
+      "../react-testing/SKILL.md": "SKILL.md",
+      "../accessibility/SKILL.md": "references/accessibility.md",
+      "../react-performance/SKILL.md": "https://github.com/affaan-m/ECC/blob/555c441111f6f208982c5f46f8e2c6805e9f91fa/skills/react-performance/SKILL.md",
+      "../frontend-patterns/SKILL.md": "https://github.com/affaan-m/ECC/blob/555c441111f6f208982c5f46f8e2c6805e9f91fa/skills/frontend-patterns/SKILL.md",
+      "../angular-developer/SKILL.md": "https://github.com/affaan-m/ECC/blob/555c441111f6f208982c5f46f8e2c6805e9f91fa/skills/angular-developer/SKILL.md"
+    },
+    "references/react-testing-rules.md": {
+      "../typescript/testing.md": "https://github.com/affaan-m/ECC/blob/555c441111f6f208982c5f46f8e2c6805e9f91fa/rules/typescript/testing.md",
+      "../common/testing.md": "https://github.com/affaan-m/ECC/blob/555c441111f6f208982c5f46f8e2c6805e9f91fa/rules/common/testing.md",
+      "../../skills/e2e-testing/SKILL.md": "references/e2e-testing.md"
+    }
+  }
+}

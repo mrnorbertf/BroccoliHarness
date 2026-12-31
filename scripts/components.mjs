@@ -42,7 +42,8 @@ export function selectSkills(files, choice = "recommended", engine = true) {
 	}
 	// Preserve external provenance links and only link local files actually installed.
 	for (const [path, body] of files) {
-		if (!skill.test(path) || !path.endsWith(".md")) continue;
+		const id = path.match(skill)?.[1];
+		if (!id || !path.endsWith(".md") || Object.hasOwn(skills[id] ?? {}, "package")) continue;
 		const text = body.toString().replace(/\[([^\]]+)\]\((\.\.?\/[^)#]+)(?:#[^)]*)?\)/g,
 			(link, label, target) => files.has(posix.join(posix.dirname(path), target)) ? link : label);
 		files.set(path, engine ? text : text.replace(/^(# .+)$/m,

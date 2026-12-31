@@ -340,7 +340,10 @@ fn selected_skills(
         {
             let meta = skill_metadata(&read(root, &skill_path(id))?)?;
             ensure!(
-                field(&meta["metadata"], "parent").is_empty(),
+                field(&meta["metadata"], "parent").is_empty()
+                    && !root
+                        .join(format!(".agents/skills/{id}/manifest.json"))
+                        .exists(),
                 "{id}: missing parent in skill-sources.yaml"
             );
         }
@@ -397,6 +400,132 @@ fn verify_routing(
                 "Missing required stage routing for {id}"
             );
         }
+    }
+    Ok(())
+}
+
+pub(crate) fn packaged_skill_link(
+    root: &Path,
+    file: &str,
+    body: &[u8],
+    target: &str,
+) -> Result<bool> {
+    let Some((id, relative)) = file
+        .strip_prefix(".agents/skills/")
+        .and_then(|path| path.split_once('/'))
+    else {
+        return Ok(false);
+    };
+    if !regex!(r"^broccoli-[a-z0-9-]+$").is_match(id) || relative == "BROCCOLI.md" {
+        return Ok(false);
+    }
+    let package = format!(".agents/skills/{id}");
+    let manifest_path = format!("{package}/manifest.json");
+    if !root.join(&manifest_path).is_file() {
+        return Ok(false);
+    }
+    let registry = yaml(&read(root, ".agents/skill-sources.yaml")?)?;
+    let source = &registry["skills"][id];
+    let manifest_bytes = read_bytes(root, &manifest_path)?;
+    if sha256(&manifest_bytes) != field(source, "package") {
+        return Ok(false);
+    }
+    let manifest: Value = serde_json::from_slice(&manifest_bytes)?;
+    if sha256(body) != field(&manifest["files"], relative) {
+        return Ok(false);
+    }
+    let Some(destination) = manifest["links"][relative][target].as_str() else {
+        return Ok(false);
+    };
+    let upstream = format!(
+        "https://github.com/{}/blob/{}/",
+        field(source, "repo"),
+        field(source, "commit")
+    );
+    if destination.starts_with(&upstream) {
+        return Ok(true);
+    }
+    if !destination
+        .split('/')
+        .all(|part| !matches!(part, "." | "..") && regex!(r"^[A-Za-z0-9_.-]+$").is_match(part))
+    {
+        return Ok(false);
+    }
+    let candidate = root.join(&package).join(destination);
+    Ok(candidate.canonicalize().is_ok_and(|path| path == candidate)
+        && fs::symlink_metadata(&candidate)?.is_file()
+        && sha256(&fs::read(candidate)?) == field(&manifest["files"], destination))
+}
+
+fn verify_skill_package(root: &Path, id: &str, source: &Value, body: &str) -> Result<()> {
+    let package = format!(".agents/skills/{id}");
+    let canonical_root = root.canonicalize()?;
+    let file_bytes = |name: &str| -> Result<Vec<u8>> {
+        let relative = format!("{package}/{name}");
+        let path = root.join(&relative);
+        ensure!(
+            path.canonicalize().ok().as_ref() == Some(&canonical_root.join(&relative))
+                && fs::symlink_metadata(&path)?.is_file(),
+            "{id}: missing or unsafe packaged file {name}"
+        );
+        read_bytes(root, &relative)
+    };
+    let hash = |value: &str| regex!(r"^[a-f0-9]{64}$").is_match(value);
+    let pin = field(source, "package");
+    let manifest_bytes = file_bytes("manifest.json")?;
+    ensure!(
+        hash(pin) && sha256(&manifest_bytes) == pin,
+        "{id}: skill package manifest digest"
+    );
+    let manifest: Value = serde_json::from_slice(&manifest_bytes)?;
+    let path = field(source, "path");
+    let prefix = if path == "." {
+        String::new()
+    } else {
+        format!("{path}/")
+    };
+    let url = format!(
+        "https://github.com/{}/blob/{}/{prefix}SKILL.md)",
+        field(source, "repo"),
+        field(source, "commit")
+    );
+    ensure!(
+        String::from_utf8(file_bytes("BROCCOLI.md")?)?.contains(&url),
+        "{id}: broken parent link"
+    );
+    let notice = format!(".agents/licenses/{}", field(source, "notice"));
+    ensure!(
+        sha256(&read_bytes(root, &notice)?) == field(&manifest, "noticeSha256"),
+        "{id}: skill package license notice digest"
+    );
+    ensure!(
+        manifest["version"] == 1,
+        "{id}: skill package manifest version"
+    );
+    let files = manifest["files"]
+        .as_object()
+        .context("Expected skill package files")?;
+    ensure!(
+        field(&manifest["files"], "SKILL.md") == field(source, "sha256")
+            && files.contains_key("BROCCOLI.md")
+            && skill_metadata(body)?["name"] == source["parent"],
+        "{id}: upstream entry or integration missing from package"
+    );
+    for (name, digest) in files {
+        let digest = digest.as_str().unwrap_or_default();
+        ensure!(
+            name.len() < 512
+                && name.split('/').all(|part| {
+                    !matches!(part, "." | "..") && regex!(r"^[A-Za-z0-9_.-]+$").is_match(part)
+                })
+                && name != "manifest.json"
+                && hash(digest),
+            "{id}: invalid packaged file name or digest"
+        );
+        ensure!(
+            sha256(&file_bytes(name)?) == digest,
+            "{id}: modified packaged file {name}"
+        );
     }
     Ok(())
 }
@@ -460,30 +589,37 @@ pub fn check_skills(root: &Path, originals: bool) -> Result<usize> {
             "{id}: unknown scope"
         );
         let body = read(root, &skill_path(id))?;
-        let meta = skill_metadata(&body)?;
-        ensure!(
-            meta["name"] == id.as_str() && meta["metadata"]["parent"] == parent,
-            "{id}: parent in metadata"
-        );
-        let file = if path == "." {
-            "SKILL.md".to_owned()
-        } else {
-            format!("{path}/SKILL.md")
-        };
-        ensure!(
-            body.contains(&format!("https://github.com/{repo}/blob/{commit}/{file})")),
-            "{id}: parent link"
-        );
         let notice = field(source, "notice");
         ensure!(
-            meta["license"] == source["license"]
-                && regex!(r"^[A-Za-z0-9_-]+\.md$").is_match(notice)
-                && body.contains(&format!("(../../licenses/{notice})"))
+            regex!(r"^[A-Za-z0-9_-]+\.md$").is_match(notice)
                 && !read(root, &format!(".agents/licenses/{notice}"))?
                     .trim()
                     .is_empty(),
             "{id}: license"
         );
+        if source.get("package").is_some() {
+            verify_skill_package(root, id, source, &body)?;
+        } else {
+            let meta = skill_metadata(&body)?;
+            ensure!(
+                meta["name"] == id.as_str() && meta["metadata"]["parent"] == parent,
+                "{id}: parent in metadata"
+            );
+            let file = if path == "." {
+                "SKILL.md".to_owned()
+            } else {
+                format!("{path}/SKILL.md")
+            };
+            ensure!(
+                body.contains(&format!("https://github.com/{repo}/blob/{commit}/{file})")),
+                "{id}: parent link"
+            );
+            ensure!(
+                meta["license"] == source["license"]
+                    && body.contains(&format!("(../../licenses/{notice})")),
+                "{id}: license"
+            );
+        }
         if originals {
             let bytes = read_bytes(root, &format!("vendor/skills/{id}.md.orig"))?;
             ensure!(
@@ -657,13 +793,13 @@ mod checkout_tests {
         let body = read(&root, skill)?;
         fs::write(
             root.join(skill),
-            body.replace("github.com/affaan-m/ECC/", "github.com/invalid/invalid/"),
+            format!("{body}\nChanged upstream guidance\n"),
         )?;
         assert!(
             check_skills(&root, false)
                 .unwrap_err()
                 .to_string()
-                .contains("broccoli-rust-patterns: parent link")
+                .contains("broccoli-rust-patterns: modified packaged file SKILL.md")
         );
         fs::write(root.join(skill), body)?;
         let registry_file = ".agents/skill-sources.yaml";

@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "check": "biome check src vite.config.ts && tsc --noEmit && vitest run"
+    "check": "node design-boundaries.mjs && biome check src vite.config.ts && tsc --noEmit && vitest run"
   },
   "dependencies": {
     "@base-ui/react": "^1.0.0",

@@ -1,22 +1,89 @@
 ---
-name: broccoli-vercel-composition-patterns
-description: Design React and Base UI component APIs, compound components, state ownership, and presentation variants.
+name: vercel-composition-patterns
+description:
+  React composition patterns that scale. Use when refactoring components with
+  boolean prop proliferation, building flexible component libraries, or
+  designing reusable APIs. Triggers on tasks involving compound components,
+  render props, context providers, or component architecture. Includes React 19
+  API changes.
 license: MIT
 metadata:
-  parent: vercel-composition-patterns
+  author: vercel
+  version: '1.0.0'
 ---
 
-# React composition
+# React Composition Patterns
 
-List two real uses. Look for flags that allow incompatible states. Explicit props suffice for a single simple component.
+Composition patterns for building flexible, maintainable React components. Avoid
+boolean prop proliferation by using compound components, lifting state, and
+composing internals. These patterns make codebases easier for both humans and AI
+agents to work with as they scale.
 
-1. Separate behavior, shared markup, and content. Split variants with different actions into named compositions. Use children or explicit slots.
-2. Lift state to the nearest common owner. For related parts in a deep tree, a provider can expose state, actions, and metadata. Keep server cache in its owner.
-3. Preserve controlled and uncontrolled contracts. Verify Base UI forwards refs, handlers, accessible name, and disabled state to the final element. Avoid nested buttons.
-4. Support both public APIs during migration. Check all TypeScript callers.
+## When to Apply
 
-Show a small before-and-after example. Test keyboard use, exactly one handler call, and focus restoration. Run `pnpm --filter web check`.
+Reference these guidelines when:
 
-## Provenance
+- Refactoring components with many boolean props
+- Building reusable component libraries
+- Designing flexible component APIs
+- Reviewing component architecture
+- Working with compound components or context providers
 
-Adapted for Broccoli from [vercel-composition-patterns](https://github.com/vercel-labs/agent-skills/blob/18e8440f8e9eebe072fe1617bf19af957e942a97/skills/composition-patterns/SKILL.md) · Vercel Engineering · [MIT](../../licenses/vercel-labs.md).
+## Rule Categories by Priority
+
+| Priority | Category                | Impact | Prefix          |
+| -------- | ----------------------- | ------ | --------------- |
+| 1        | Component Architecture  | HIGH   | `architecture-` |
+| 2        | State Management        | MEDIUM | `state-`        |
+| 3        | Implementation Patterns | MEDIUM | `patterns-`     |
+| 4        | React 19 APIs           | MEDIUM | `react19-`      |
+
+## Quick Reference
+
+### 1. Component Architecture (HIGH)
+
+- `architecture-avoid-boolean-props` - Don't add boolean props to customize
+  behavior; use composition
+- `architecture-compound-components` - Structure complex components with shared
+  context
+
+### 2. State Management (MEDIUM)
+
+- `state-decouple-implementation` - Provider is the only place that knows how
+  state is managed
+- `state-context-interface` - Define generic interface with state, actions, meta
+  for dependency injection
+- `state-lift-state` - Move state into provider components for sibling access
+
+### 3. Implementation Patterns (MEDIUM)
+
+- `patterns-explicit-variants` - Create explicit variant components instead of
+  boolean modes
+- `patterns-children-over-render-props` - Use children for composition instead
+  of renderX props
+
+### 4. React 19 APIs (MEDIUM)
+
+> **⚠️ React 19+ only.** Skip this section if using React 18 or earlier.
+
+- `react19-no-forwardref` - Don't use `forwardRef`; use `use()` instead of `useContext()`
+
+## How to Use
+
+Read individual rule files for detailed explanations and code examples:
+
+```
+rules/architecture-avoid-boolean-props.md
+rules/state-context-interface.md
+```
+
+Each rule file contains:
+
+- Brief explanation of why it matters
+- Incorrect code example with explanation
+- Correct code example with explanation
+- Additional context and references
+
+## Full Compiled Document
+
+For the complete guide with all rules expanded: `REFERENCE.md`

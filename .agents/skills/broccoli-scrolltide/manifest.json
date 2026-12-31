@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "files": {
+    "BROCCOLI.md": "262cdf3fda034b36819675e48a7343c984727451c14feec59f36bfd629a442dc",
+    "SKILL.md": "21318d49bdde15d5f5ff601c7e6ca5c2d74e294865fcc62a4d4378edb6daad10",
+    "agents/openai.yaml": "6e218acae22f641f2bed68cc26425a752d47597ce4fb58c25fc310edef2837a2",
+    "checks.md": "2a97b4b963df3d34ad437a9b700d5699751f7dd53f9006142a098ded3e194ae3",
+    "handoff.md": "f397b8e74e96c0fcc90e67572f0157260b51c11b62c65db1c996f2d67e4e7911",
+    "house-style.md": "dfc65cd216251338b8dc24dfc16e4b8e709135293267d66063054d37adfd4b7a",
+    "library/INDEX.md": "8c6622dff08e52c0e26f257a0c6b5dbeb026fc28dc4e191319d87c9c1408aa65",
+    "patterns/INDEX.md": "c23d73d87e3a6b20853c3dc283a78ba622451bca7cbf2955f3ce83e86fda0560",
+    "patterns/drawn.md": "0c0acc0ea287e9ae917b8bda6f8244deae3ed4911007e5007a62a3779df2ae14",
+    "patterns/engine.md": "d9a98aa55e6251073002528ed08564cb2b5204e85d3eabbd4712d98b02a9126c",
+    "patterns/film.md": "d6958462b8485380991dd8e01db547fa220d950abf4f8df34ba656ea07341c4f",
+    "patterns/layers.md": "6e089e711f8effd831f9f3dec962ee8212d0c17464e46d3e8d085f8c1696468e",
+    "patterns/reel.md": "895a2e7a0006bf880652b7d0a939c8a815878f2bf593924f47944aac30adc68a",
+    "patterns/reveals.md": "b4943723cacdd81a84ede001b4c8980a389799cd72cbd257336febc02e985f37",
+    "patterns/type.md": "d23dae9cd938d3daa7939b7c4952de49322435b7a2ea7c4ea8e3612f433a414a",
+    "patterns/video-hero.md": "50c65bd3f7de0e506e5ed5fcf53bc7d9d781a876dc599851e2a7f60e46183716",
+    "scripts/scrollshot.mjs": "7f457017d4f32cc79341e70f1fad2a20b19f6a04eeb3d5a632465eeaf51a94e7"
+  },
+  "external": [
+    "Scrolltide library builds and downloaded assets require direct licensed access. The redistribution license covers the skill, patterns, library index and screenshot script."
+  ],
+  "noticeSha256": "fea3186e7b88fc7a057b9955e7c13b891474569b766b4f8da21ffed088064ac4"
+}

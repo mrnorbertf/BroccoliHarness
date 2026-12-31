@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "files": {
+    "BROCCOLI.md": "247c0050174d74896a4586b02e3673a6c44338c3579f661e52799a905d74c62a",
+    "SKILL.md": "02a9a40dcc42dd21d14730d29b13ee0a8b274694360585dc0fadb2602eb56ddf",
+    "agents/openai.yaml": "c1cbec585c8c47d1a6d3bdf87a31dfe075e49c72dabdea2c9e17011a2e1c31a9"
+  },
+  "noticeSha256": "326146379f01bb137c0a5d3c54770c1aa31076705c8b88a7f6b26a460f6221b2"
+}

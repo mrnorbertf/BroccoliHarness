@@ -1,3 +1,5 @@
 vendor/skills/*.md.orig -text
 vendor/roles/*.orig -text
 .agents/licenses/*.md text eol=lf
+# Upstream skill resources retain source bytes and formatting.
+.agents/skills/** -text -whitespace

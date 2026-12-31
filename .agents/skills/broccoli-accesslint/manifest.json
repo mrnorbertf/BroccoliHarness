@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "files": {
+    "BROCCOLI.md": "7578df13dedfdfc4baa4e78504c59c37ad076cfbab72ef4b56835ad99dafaa93",
+    "SKILL.md": "3a3ac56289191371509130a83f3b86152174c8464ad2464e0d9b49c7d2e86b94",
+    "agents/openai.yaml": "d79098954394dfd5e90955d4596c14b91b8fbbdc26945ba8a3e4ef984ada003f",
+    "references/checkpoints.md": "d106c35d0cb447aea0dd2d02db3a4fa72917e32fef18afe70674a6da52b96801",
+    "references/methodology.md": "b233748dabc23fed4d7ff74235fd87408f395045894880ca6316fc36c45846a8"
+  },
+  "external": [
+    "Optional AccessLint runtime requires separate installation and authorization."
+  ],
+  "noticeSha256": "e8dd86f7575b09ceec01e6e8660c50e0525d14dd3d3a280d261f22a0ad90430b",
+  "links": {
+    "SKILL.md": {
+      "../shared/methodology.md": "references/methodology.md"
+    }
+  }
+}

@@ -314,7 +314,13 @@ fn markdown(root: &Path, files: &[String]) -> Result<()> {
                 ensure!(
                     destination
                         .canonicalize()
-                        .is_ok_and(|real| real.starts_with(root)),
+                        .is_ok_and(|real| real.starts_with(root))
+                        || crate::registry::packaged_skill_link(
+                            root,
+                            file,
+                            source.as_bytes(),
+                            &target,
+                        )?,
                     "{file} has an unavailable Markdown link to {target}"
                 );
             }
@@ -1964,6 +1970,39 @@ mod tests {
             prioritized(batches[0].clone(), &IndexSet::from(["Rust format"]));
         assert_eq!(names(&prioritized), ["Rust format"]);
         assert!(!names(&remaining).is_empty());
+        Ok(())
+    }
+
+    #[cfg(harness_checkout)]
+    #[test]
+    fn permits_only_mapped_links_from_intact_skill_packages() -> Result<()> {
+        let fixture = tempfile::tempdir()?;
+        let root = fixture.path().canonicalize()?;
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let package = ".agents/skills/broccoli-accesslint";
+        let entry = format!("{package}/SKILL.md");
+        let dependency = format!("{package}/references/methodology.md");
+        for path in [
+            ".agents/skill-sources.yaml",
+            &entry,
+            &format!("{package}/manifest.json"),
+            &format!("{package}/references/checkpoints.md"),
+            &dependency,
+        ] {
+            let dest = root.join(path);
+            fs::create_dir_all(dest.parent().context("Fixture parent")?)?;
+            fs::copy(source.join(path), dest)?;
+        }
+        markdown(&root, std::slice::from_ref(&entry))?;
+        fs::write(root.join(&dependency), "Wrong methodology")?;
+        assert!(markdown(&root, std::slice::from_ref(&entry)).is_err());
+        fs::copy(source.join(&dependency), root.join(&dependency))?;
+        let body = fs::read_to_string(root.join(&entry))?;
+        fs::write(
+            root.join(&entry),
+            format!("{body}\n[Missing](unknown.md)\n"),
+        )?;
+        assert!(markdown(&root, std::slice::from_ref(&entry)).is_err());
         Ok(())
     }
 

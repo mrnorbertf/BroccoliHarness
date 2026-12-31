@@ -1,8 +1,9 @@
 import { uiInstructions } from "./ui-review.mjs";
 import { coreScopes, includesSkill, matchesSkillScope, resolveExtensions, skillRegistry, uiScopes } from "./extensions.mjs";
 import { createHash } from "node:crypto";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { parse } from "yaml";
+import { resolve } from "node:path";
 import { ensure, read, route, routes } from "./tasks.mjs";
 
 const registry = skillRegistry(read(".agents/skill-sources.yaml"));
@@ -48,6 +49,33 @@ export function showSkills(stage, scope) {
 	}
 }
 
+function verifySkillPackage(id, source, body, check) {
+	const root = realpathSync(".");
+	const fileBytes = (name) => {
+		const path = resolve(root, ".agents/skills", id, name);
+		check(existsSync(path) && realpathSync(path) === path && lstatSync(path).isFile(),
+			"missing or unsafe packaged file " + name);
+		return readFileSync(path);
+	};
+	const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
+	const manifestBytes = fileBytes("manifest.json");
+	check(digest(manifestBytes) === source.package, "skill package manifest digest");
+	const manifest = JSON.parse(manifestBytes);
+	const prefix = source.path === "." ? "" : source.path + "/";
+	check(fileBytes("BROCCOLI.md").toString().includes("https://github.com/"+source.repo+"/blob/"+source.commit+"/"+prefix+"SKILL.md)"), "broken parent link");
+	check(digest(readFileSync(`.agents/licenses/${source.notice}`)) === manifest.noticeSha256,
+		"skill package license notice digest");
+	check(manifest.version === 1 && manifest.files && !Array.isArray(manifest.files) &&
+		manifest.files["SKILL.md"] === source.sha256 && Object.hasOwn(manifest.files, "BROCCOLI.md") &&
+		parse(body.split("---")[1]).name === source.parent, "upstream entry or integration missing from package");
+	for (const [name, expected] of Object.entries(manifest.files)) {
+		check(name.length < 512 && name !== "manifest.json" &&
+			name.split("/").every(part => part !== "." && part !== ".." && /^[A-Za-z0-9_.-]+$/.test(part)) &&
+			typeof expected === "string" && /^[a-f0-9]{64}$/.test(expected), "invalid packaged file name or digest");
+		check(digest(fileBytes(name)) === expected, "modified packaged file " + name);
+	}
+}
+
 export function checkSkills({ originals = false } = {}) {
 	const stages = stageNames();
 	for (const name of ["broccoli-tailwind-design-system", "broccoli-better-accessibility"]) {
@@ -78,7 +106,8 @@ export function checkSkills({ originals = false } = {}) {
 		for (const dir of readdirSync(".agents/skills", { withFileTypes: true })) {
 			if (!dir.isDirectory() || !dir.name.startsWith("broccoli-") || Object.hasOwn(skills, dir.name)) continue;
 			const meta = parse(read(local(dir.name)).split("---")[1] ?? "");
-			ensure(!meta?.metadata?.parent, `${dir.name}: missing parent in skill-sources.yaml`);
+			ensure(!meta?.metadata?.parent && !existsSync(`.agents/skills/${dir.name}/manifest.json`),
+				`${dir.name}: missing parent in skill-sources.yaml`);
 		}
 	} else {
 		for (const id of registry.selection) {
@@ -112,23 +141,16 @@ export function checkSkills({ originals = false } = {}) {
 			"unknown scope",
 		);
 		const body = read(local(id));
-		const meta = parse(body.split("---")[1]);
-		check(
-			meta.name === id && meta.metadata?.parent === s.parent,
-			"parent in metadata",
-		);
-		const file = s.path === "." ? "SKILL.md" : `${s.path}/SKILL.md`;
-		check(
-			body.includes(`https://github.com/${s.repo}/blob/${s.commit}/${file})`),
-			"parent link",
-		);
-		check(
-			meta.license === s.license &&
-				/^[\w-]+\.md$/.test(s.notice) &&
-				body.includes(`(../../licenses/${s.notice})`) &&
-				read(`.agents/licenses/${s.notice}`).trim(),
-			"license",
-		);
+		check(/^[\w-]+\.md$/.test(s.notice) && read(`.agents/licenses/${s.notice}`).trim(), "license");
+		if (Object.hasOwn(s, "package")) {
+			verifySkillPackage(id, s, body, check);
+		} else {
+			const meta = parse(body.split("---")[1]);
+			check(meta.name === id && meta.metadata?.parent === s.parent, "parent in metadata");
+			const file = s.path === "." ? "SKILL.md" : `${s.path}/SKILL.md`;
+			check(body.includes(`https://github.com/${s.repo}/blob/${s.commit}/${file})`), "parent link");
+			check(meta.license === s.license && body.includes(`(../../licenses/${s.notice})`), "license");
+		}
 		if (originals) {
 			const bytes = readFileSync(`vendor/skills/${id}.md.orig`);
 			check(

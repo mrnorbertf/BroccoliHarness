@@ -153,7 +153,13 @@ pub fn select(files: &mut BTreeMap<String, String>, choice: &str, engine: bool) 
     }
     let installed: BTreeSet<_> = files.keys().cloned().collect();
     for (path, body) in files.iter_mut() {
-        if skill_id(path).is_none() || !path.ends_with(".md") {
+        if !path.ends_with(".md")
+            || skill_id(path).is_none_or(|id| {
+                skills
+                    .get(id)
+                    .is_some_and(|source| source.get("package").is_some())
+            })
+        {
             continue;
         }
         let text = re!(r"\[([^\]]+)\]\((\.\.?/[^)#]+)(?:#[^)]*)?\)").replace_all(

@@ -104,3 +104,9 @@ return settled;
         assert_eq!(result, true);
     }
 }
+
+#[path = "project_contracts/skill_design_delivery.rs"]
+mod skill_design_delivery;
+
+#[path = "project_contracts/design_delivery.rs"]
+mod design_delivery;

@@ -65,6 +65,10 @@ function payload(source, config, roadmap) {
 		const dest = path.startsWith("docs/") ? ".broccoli/" + path :
 			nativeRoles ? path : path.replace(".codex/agents/", ".agents/roles/");
 		let body = read(source, path);
+		if (path.startsWith(".agents/skills/") && local(source,path.split("/").slice(0,3).join("/")+"/manifest.json")) {
+			files.set(dest,body);
+			continue;
+		}
 		if (path.endsWith(".toml") || path === ".agents/CONTEXT.md") body = body
 			.replace("Rust domain logic", "Domain logic")
 			.replace("Axum, Tower, OpenAPI, and Rust route tests", "API contracts and route tests")
@@ -185,6 +189,11 @@ export async function manage(source, root, action, options) {
 		if (body === undefined ? before !== undefined : !before?.equals(Buffer.from(body)))
 			changes.push({path, old:before, body});
 	};
+	for (const [path,body] of options.designSources ?? []) {
+		const before = local(root,path);
+		if (before && !before.equals(Buffer.from(body))) conflict(path);
+		queue(path,before,body);
+	}
 	if (old) {
 		if (version.localeCompare(old.version, "en", {numeric:true}) < 0 && action === "update") throw Error("Refusing downgrade");
 		for (const [path,hash] of Object.entries(old.files)) {

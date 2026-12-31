@@ -23,7 +23,7 @@ const help = `Broccoli · workflow tools for coding agents
 
 With --profile custom use --checks lint,test,build to choose existing package scripts.
 Run inside the target repository. Use --dry-run with init, update or uninstall.
-The generator also accepts --config FILE, --design-md FILE and --brief TEXT --reference ID.`;
+Use --design-bundle DIR on create or init for local Refero sources and optional owner overrides.\nThe generator also accepts --config FILE, --design-md FILE and --brief TEXT --reference ID.`;
 
 function run(command, args, cwd) {
 	const result = spawnSync(command,args,{cwd,stdio:"inherit"});
@@ -82,19 +82,19 @@ async function main([command,...args]) {
 	if (command === "create") {
 		const {values,positionals} = parseArgs({args, allowPositionals:true, options:{
 			"no-install":{type:"boolean"}, "no-engine":{type:"boolean"},
-			...Object.fromEntries(["out","template","skills","config","design-md","brief","reference"].map(key=>[key,{type:"string"}])),
+			...Object.fromEntries(["out","template","skills","config","design-md","design-bundle","brief","reference"].map(key=>[key,{type:"string"}])),
 		}});
 		const {template = "react-rust", skills, config, out} = values;
 		const empty = template === "none";
 		const engine = !values["no-engine"];
 		if ((!empty && template !== "react-rust") || positionals.length !== (config ? 0 : 1) ||
-			(empty && ["config","design-md","brief","reference"].some(key=>key in values))) throw Error(help);
+			(empty && ["config","design-md","design-bundle","brief","reference"].some(key=>key in values))) throw Error(help);
 		return withDistribution(async source => {
 			const {loadProfile,plan} = await import(pathToFileURL(join(source,".agents/scripts/profile.mjs")));
 			const name = config ? loadProfile(config).result.product : plan({product:positionals[0],platforms:{web:true}}).product;
 			const dest = resolve(root,out ?? name);
 			const options = config ? ["--config",config] : [name];
-			for (const key of ["out","design-md","brief","reference"]) if (key in values) options.push("--"+key,values[key]);
+			for (const key of ["out","design-md","design-bundle","brief","reference"]) if (key in values) options.push("--"+key,values[key]);
 			if (!engine || empty) {
 				if (empty && !engine && skills === "none") throw Error("Select at least one component");
 				const paths = readFileSync(join(source,"templates/files.txt"),"utf8").split("\n");
@@ -119,12 +119,12 @@ async function main([command,...args]) {
 		});
 	}
 	const flags = {
-		init:["skills","no-engine","yes","agents","profile","checks","dry-run"], update:["dry-run","skills","engine","no-engine","resume-workflows"], doctor:["fix"],
+		init:["design-bundle","skills","no-engine","yes","agents","profile","checks","dry-run"], update:["dry-run","skills","engine","no-engine","resume-workflows"], doctor:["fix"],
 		uninstall:["yes","dry-run"], dashboard:["port"],
 	};
 	if (!Object.hasOwn(flags,command)) throw Error(help);
 	const {values} = parseArgs({args,options:Object.fromEntries(flags[command].map(name=>
-		[name,{type:["skills","agents","profile","port","checks"].includes(name)?"string":"boolean",...(name==="yes"?{short:"y"}:{})}]))});
+		[name,{type:["design-bundle","skills","agents","profile","port","checks"].includes(name)?"string":"boolean",...(name==="yes"?{short:"y"}:{})}]))});
 	if (values.engine && values["no-engine"]) throw Error("Choose either --engine or --no-engine");
 	const dryRun = Boolean(values["dry-run"]);
 	if (command === "uninstall" && !dryRun && !values.yes)
@@ -152,6 +152,8 @@ async function main([command,...args]) {
 	await withDistribution(async source => {
 		const {parseAdoption} = await import(pathToFileURL(join(source,".agents/scripts/adopted.mjs")));
 		const validate = () => run(process.execPath,[join(source,".agents/scripts/workflow.mjs"),"check"],root);
+		const {designBundle} = await import(pathToFileURL(join(source,".agents/scripts/design-bundle.mjs")));
+		options.designSources = designBundle(values["design-bundle"]);
 		await manage(source,root,values.fix ? "update" : command,{...options,skills:values.skills,engine:values["no-engine"] ? false : values.engine,dryRun,parseAdoption,validate,repair:values.fix,resume:values["resume-workflows"]});
 		if (command === "doctor" || (command === "init" && !dryRun)) {
 			if (installed(root)?.data.engine === false) return;

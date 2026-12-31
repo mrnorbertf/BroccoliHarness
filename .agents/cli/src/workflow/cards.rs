@@ -347,6 +347,21 @@ pub(super) fn build(
                 .into(),
         );
     }
+    for path in &skills {
+        let Some(dir) = path
+            .strip_prefix(".agents/skills/")
+            .and_then(|p| p.strip_suffix("/SKILL.md"))
+        else {
+            continue;
+        };
+        if !dir.starts_with("broccoli-") || dir.contains('/') {
+            continue;
+        }
+        let integration = format!(".agents/skills/{dir}/BROCCOLI.md");
+        if files.local(&integration, false, false)?.is_some() {
+            instructions.push(files.read(&integration)?);
+        }
+    }
     for path in embedded {
         instructions.push(files.read(&path)?);
     }

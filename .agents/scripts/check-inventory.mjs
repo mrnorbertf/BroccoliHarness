@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { parse } from "yaml";
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { readAdoption } from "./adopted.mjs";
@@ -70,6 +72,30 @@ function documentation(cwd) {
 	return files.filter(file => existsSync(resolve(cwd, file)));
 }
 
+function packagedSkillLink(cwd, file, source, target) {
+	const entry = /^\.agents\/skills\/(broccoli-[a-z0-9-]+)\/(.+)$/.exec(file);
+	if (!entry || entry[2] === "BROCCOLI.md") return false;
+	const [, id, relative] = entry;
+	const directory = resolve(cwd, ".agents/skills", id);
+	const manifestPath = join(directory, "manifest.json");
+	if (!existsSync(manifestPath)) return false;
+	const registry = parse(readFileSync(resolve(cwd, ".agents/skill-sources.yaml"), "utf8"));
+	const record = registry?.skills?.[id];
+	const sha256 = value => createHash("sha256").update(value).digest("hex");
+	const bytes = readFileSync(manifestPath);
+	if (sha256(bytes) !== record?.package) return false;
+	const manifest = JSON.parse(bytes);
+	if (sha256(source) !== manifest.files?.[relative]) return false;
+	const destination = manifest.links?.[relative]?.[target];
+	if (typeof destination !== "string") return false;
+	if (destination.startsWith(`https://github.com/${record.repo}/blob/${record.commit}/`)) return true;
+	if (!destination.split("/").every(segment =>
+		segment !== "." && segment !== ".." && /^[A-Za-z0-9_.-]+$/.test(segment))) return false;
+	const path = join(directory, destination);
+	return existsSync(path) && realpathSync(path) === path && lstatSync(path).isFile() &&
+		sha256(readFileSync(path)) === manifest.files?.[destination];
+}
+
 function markdown(cwd, files) {
 	for (const file of files) {
 		if (!/\.md$/i.test(file) || !existsSync(resolve(cwd, file))) continue;
@@ -90,7 +116,8 @@ function markdown(cwd, files) {
 				if (!target || isAbsolute(target) || /^[a-z][a-z\d+.-]*:/i.test(target) ||
 					!/\.md$/i.test(target)) continue;
 				const destination = resolve(dirname(path), target);
-				if (!existsSync(destination) || !inside(cwd, destination))
+				if ((!existsSync(destination) || !inside(cwd, destination)) &&
+					!packagedSkillLink(cwd, file, source, target))
 					throw new Error(`${file} has an unavailable Markdown link to ${target}`);
 			}
 		}

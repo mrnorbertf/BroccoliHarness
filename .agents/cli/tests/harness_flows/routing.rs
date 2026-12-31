@@ -94,7 +94,7 @@ fn generated_ai_and_mcp_workflows_select_ai_once() {
 #[test]
 fn product_check_rejects_a_broken_parent_link() {
     let (_temp, root) = project();
-    let path = ".agents/skills/broccoli-rust-patterns/SKILL.md";
+    let path = ".agents/skills/broccoli-rust-patterns/BROCCOLI.md";
     put(
         &root,
         path,

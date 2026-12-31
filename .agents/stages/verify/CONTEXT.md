@@ -25,3 +25,5 @@ Compare each attempt’s selected groups with the initial verification plan. Acc
 Inspect the [report](../../../docs/harness.md#workflow-reports) from each verification attempt. Match the screenshots and annotations to the acceptance criteria. Explain missing evidence and repeat affected checks when needed.
 
 **Exit** — Confirm mandatory scenarios and successful [risk-based verification](../../../docs/harness.md#verification-levels). Require full CI for integration and release. Record command, revision, environment, results, and gaps. Fix failures and verify again.
+
+For a new or substantially revised journey, follow [independent review](../../../docs/design-delivery.md#independent-review). Give a separate evaluator only the goal and starting data before sharing routes or test steps. Block on unresolved visual defects, missed outcomes or a required hint. Record wrong turns and a regression case. Use the calibrated controls when changing the review method.
