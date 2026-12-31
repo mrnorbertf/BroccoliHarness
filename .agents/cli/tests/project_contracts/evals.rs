@@ -591,6 +591,23 @@ mod verification_feedback {
 
     #[test]
     fn measure_retries() {
+        let legacy = tempdir().unwrap();
+        for (at, expected) in [(3, json!(6000)), (9, json!(6000)), (12, V::Null)] {
+            let delivery = if at == 12 { 20 } else { 10 };
+            checkpoint(
+                legacy.path(),
+                "private-clock",
+                &[
+                    event(0, "start", "active"),
+                    attempt(2, "verify", "blocked", 500),
+                    note(3, "private retry"),
+                    attempt(at, "verify", "active", 6000),
+                    event(delivery, "pass", "done"),
+                ],
+            );
+            assert_eq!(report(legacy.path())["retryMsPerAccepted"], expected);
+        }
+
         let root = tempdir().unwrap();
         let mut recovered = attempt(7, "verify", "active", 4000);
         recovered["sharedFrom"] = json!("secret-sibling");

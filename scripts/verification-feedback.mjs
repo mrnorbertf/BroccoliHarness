@@ -33,6 +33,16 @@ function union(intervals) {
 	return total;
 }
 
+// Native workflows stamp the start, JS workflows stamp the end.
+function retryInterval(times, i, timing) {
+	if (!times || !timing) return;
+	const at = times[i], duration = timing.durationMs;
+	const start = at + duration <= times[i + 1];
+	const end = at - duration >= times[i - 1];
+	if (duration && start === end) return;
+	return start ? [at, at + duration] : [at - duration, at];
+}
+
 function lane(event) {
 	if (event.action !== "series") return event.action;
 	const ids = event.series?.ids;
@@ -66,9 +76,8 @@ export function verificationFeedback(tasks) {
 			if (episode.length) {
 				retries++;
 				if (i <= delivery) {
-					const timing = verificationTiming(event);
-					if (times && timing && times[i] + timing.durationMs <= times[delivery])
-						runtime.push([times[i], times[i] + timing.durationMs]);
+					const interval = retryInterval(times, i, verificationTiming(event));
+					if (interval) runtime.push(interval);
 					else missingRetries++;
 				}
 			}
