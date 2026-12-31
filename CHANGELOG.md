@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.5
+
+- Run module checks independently and select affected tests from a Git comparison. Fall back to full CI when coverage is uncertain.
+- Merge related managed tasks with one full check of the combined commit using the native workflow series command.
+- Check starter markup before browser acceptance. Set `BROCCOLI_UI_WORKERS=1` to capture both widths sequentially with less memory.
+- Record keyboard focus after the final action settles and keep viewport order stable.
+- Require reviewers to check state and permissions after waits and before applying effects.
+
 ## 0.9.4
 
 - Retire integrated task branches and worktrees while keeping recoverable local archives.

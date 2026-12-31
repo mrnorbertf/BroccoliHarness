@@ -686,19 +686,19 @@ fn promoting_a_lesson_preserves_the_core_inventory() {
     assert!(f.upgrade(&["--dry-run"], 0).contains("0 changes"));
 }
 
-mod release_0_9_4 {
+mod release_0_9_5 {
     use super::*;
 
     #[test]
     fn preserve_workflow_resume() {
         let mut f = Upgrade::new();
-        f.set_version("0.9.3");
+        f.set_version("0.9.4");
         let original = f.read(INVENTORY);
         assert!(
             f.upgrade(&["--resume-workflows"], 1)
-                .contains("--resume-workflows requires a 0.9.0 to 0.9.4 workflow upgrade")
+                .contains("--resume-workflows requires a 0.9.0 to 0.9.5 workflow upgrade")
         );
-        assert_eq!(f.read(VERSION), "0.9.3\n");
+        assert_eq!(f.read(VERSION), "0.9.4\n");
         assert_eq!(f.read(INVENTORY), original);
         assert!(!f.project.join(".work/legacy-acceptance.json").exists());
 
@@ -725,7 +725,7 @@ mod release_0_9_4 {
         assert_eq!(f.read(task), checkpoint);
         assert!(
             f.upgrade(&["--resume-workflows"], 0)
-                .contains("Upgrade 0.9.0 → 0.9.4")
+                .contains("Upgrade 0.9.0 → 0.9.5")
         );
         assert_eq!(f.read(task), checkpoint);
         let snapshot: Value = serde_json::from_str(&f.read(snapshot)).unwrap();
